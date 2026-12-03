@@ -37,6 +37,10 @@ export default function MonthlyPlan(){
   const [activeProj, setActiveProj] = useState(projects[0]?.id);
   const projMeta = projects.find((p: any) => p.id === activeProj) || {};
   const [monthKey, setMonthKey] = useState(S.monthKeyOf());
+  // Only a Super Admin can reopen a Final (frozen) plan -- see unfreezePlan below.
+  const iAmSuperAdmin = S.isSuperAdmin(myEmail, admin);
+  const [confirmUnfreeze, setConfirmUnfreeze] = useState(false);
+  React.useEffect(() => { setConfirmUnfreeze(false); }, [activeProj, monthKey]);
 
   const hasPlan = !!(plan[activeProj] && plan[activeProj][monthKey]);
   const planData = (plan[activeProj] && plan[activeProj][monthKey]) || { objectives: [], activities: [] };
@@ -171,6 +175,14 @@ export default function MonthlyPlan(){
     }
   };
   const approvePlan = () => { if (iAmApprover) finalizePlan(); };
+  // Super Admin only: reopen a Final plan as an editable Draft. Clears the approval stamp (so it has to be
+  // confirmed/approved again to freeze it) and leaves an audit trail on the plan plus in the activity log.
+  const unfreezePlan = () => {
+    if (!iAmSuperAdmin || !isFinal) return;
+    setPlanData((pd: any) => ({ ...pd, confirmStatus: 'Draft', pendingLevel: undefined, approvedBy: '', approvedAt: '', unfrozenBy: myProfile?.name || myEmail, unfrozenAt: S.TODAY_ISO }));
+    logActivity({ module: 'Monthly Plan', action: `Unfroze the ${S.monthLabel(monthKey)} plan (reopened for editing)`, project: projMeta.name });
+    setConfirmUnfreeze(false);
+  };
 
   const fmtDDMY = (iso: string) => {
     if (!iso) return '—';
@@ -336,6 +348,15 @@ export default function MonthlyPlan(){
               )}
             </div>
             <div className="flex items-center gap-2">
+              {iAmSuperAdmin && isFinal && (confirmUnfreeze ? (
+                <span className="flex items-center gap-1.5 text-xs bg-amber-50 border border-amber-200 rounded-lg pl-3 pr-1.5 py-1 pop-scale">
+                  <span className="text-amber-800">Reopen this plan for editing?</span>
+                  <button onClick={unfreezePlan} className="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-white font-medium">Yes, unfreeze</button>
+                  <button onClick={() => setConfirmUnfreeze(false)} className="px-2 py-1 rounded-md text-slate-500 hover:bg-white">Cancel</button>
+                </span>
+              ) : (
+                <button onClick={() => setConfirmUnfreeze(true)} title="Super Admin only: reopen this finalized plan for editing" className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100"><S.Icon name="lock" className="w-3.5 h-3.5" />Unfreeze plan</button>
+              ))}
               {draftEdit && confirmStatus === 'Draft' && <button onClick={syncFromPhases} className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><S.Icon name="refresh" className="w-3.5 h-3.5" />Sync from Phases</button>}
               <button onClick={exportPdf} onMouseEnter={() => { import('jspdf'); import('jspdf-autotable'); }} disabled={exporting || (!activities.length && !objectives.length)} className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-40 disabled:cursor-not-allowed text-white"><S.Icon name="filepdf" className="w-3.5 h-3.5" />{exporting ? 'Preparing…' : 'Export PDF'}</button>
             </div>
