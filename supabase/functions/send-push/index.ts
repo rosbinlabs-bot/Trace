@@ -10,6 +10,8 @@
 //
 // Secrets (supabase secrets set --env-file supabase/.env.push):
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
+// Email alerts (Resend) -- optional, silently skipped when RESEND_API_KEY is not set:
+//   RESEND_API_KEY, EMAIL_FROM (e.g. 'Trace PMT <alerts@rosbinlabs.com>', domain verified in Resend), APP_URL
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
@@ -31,6 +33,35 @@ webpush.setVapidDetails(
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const norm = (s: unknown) => String(s || '').trim().toLowerCase();
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+// One individual email per recipient (so nobody sees anyone else's address), via Resend's batch endpoint.
+// Never throws: a mail problem must not break push delivery or the in-app notification.
+async function sendEmails(to: string[], title: string, body: string, project: string): Promise<number> {
+  const key = Deno.env.get('RESEND_API_KEY');
+  if (!key || !to.length) return 0;
+  const from = Deno.env.get('EMAIL_FROM') || 'Trace PMT <alerts@rosbinlabs.com>';
+  const appUrl = Deno.env.get('APP_URL') || 'https://trace.rosbinlabs.com';
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1e293b">
+<div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#64748b;margin-bottom:8px">Trace PMT${project ? ' &middot; ' + esc(project) : ''}</div>
+<div style="font-size:18px;font-weight:600;margin-bottom:12px">${esc(title)}</div>
+<div style="font-size:14px;line-height:1.6;margin-bottom:20px">${esc(body)}</div>
+<a href="${esc(appUrl)}" style="display:inline-block;background:#3b5bdb;color:#fff;text-decoration:none;font-size:14px;font-weight:500;padding:10px 18px;border-radius:8px">Open Trace PMT</a>
+<div style="font-size:11px;color:#94a3b8;margin-top:24px">You can change or turn off email alerts from your profile menu in Trace PMT.</div></div>`;
+  const text = `${title}\n\n${body}\n\nOpen Trace PMT: ${appUrl}\n\nChange or turn off email alerts from your profile menu in Trace PMT.`;
+  const mails = to.map((addr) => ({ from, to: [addr], subject: title, html, text }));
+  let sent = 0;
+  try {
+    for (let i = 0; i < mails.length; i += 100) {
+      const chunk = mails.slice(i, i + 100);
+      const res = await fetch('https://api.resend.com/emails/batch', {
+        method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(chunk),
+      });
+      if (res.ok) sent += chunk.length; else console.error('resend failed', res.status, await res.text());
+    }
+  } catch (e) { console.error('resend error', e); }
+  return sent;
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -79,12 +110,22 @@ Deno.serve(async (req) => {
     emails.delete('');
     if (!emails.size) return json({ sent: 0, reason: 'no recipients' });
 
-    // 4. Their devices.
-    const { data: subs } = await admin.from('push_subscriptions').select('endpoint, p256dh, auth, user_email').eq('tenant_id', tenantId).in('user_email', [...emails]);
-    if (!subs?.length) return json({ sent: 0, reason: 'no subscribed devices' });
-
     const title = [n.type, n.project].filter(Boolean).join(' · ') || 'Trace PMT';
     const body = String(n.message || n.text || n.title || n.desc || n.body || n.type || 'You have a new notification').slice(0, 180);
+
+    // 4a. Email alerts -- team members only (client contacts get push only). Each person's choice lives in
+    //     email_prefs: 'off' | 'high' | 'all'; with no row (or if the table isn't created yet) the default is
+    //     'high' = high-priority notifications only.
+    const teamEmails = new Set(users.map((x: any) => norm(x?.email)));
+    const { data: prefRows } = await admin.from('email_prefs').select('user_email, mode').eq('tenant_id', tenantId).in('user_email', [...emails]);
+    const modeOf = new Map((prefRows || []).map((r: any) => [norm(r.user_email), r.mode]));
+    const isHigh = n.priority === 'high';
+    const mailTo = [...emails].filter((e) => teamEmails.has(e)).filter((e) => { const m = modeOf.get(e) || 'high'; return m === 'all' || (m === 'high' && isHigh); });
+    const emailed = await sendEmails(mailTo, title, body, String(n.project || ''));
+
+    // 4b. Their devices.
+    const { data: subs } = await admin.from('push_subscriptions').select('endpoint, p256dh, auth, user_email').eq('tenant_id', tenantId).in('user_email', [...emails]);
+    if (!subs?.length) return json({ sent: 0, emailed, reason: 'no subscribed devices' });
     const payload = JSON.stringify({ title, body, url: '/', tag: String(n.id || row.id) });
 
     // 5. Send; prune devices that have unsubscribed (404/410 from the push service).
@@ -99,7 +140,7 @@ Deno.serve(async (req) => {
       }
     }));
     if (dead.length) await admin.from('push_subscriptions').delete().in('endpoint', dead);
-    return json({ sent, pruned: dead.length });
+    return json({ sent, emailed, pruned: dead.length });
   } catch (e) {
     console.error(e);
     return json({ error: String((e as Error)?.message || e) }, 500);

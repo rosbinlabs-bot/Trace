@@ -84,6 +84,21 @@ export async function enablePush(email: string): Promise<'granted' | 'denied' | 
   return 'granted';
 }
 
+export type EmailMode = 'off' | 'high' | 'all';
+// Per-person email alert preference ('high' = high-priority only, the default). Read by the send-push edge function.
+export async function getEmailMode(email: string): Promise<EmailMode> {
+  const tenant_id = getTenantId();
+  if (!tenant_id) return 'high';
+  const { data } = await supabase.from('email_prefs').select('mode').eq('tenant_id', tenant_id).eq('user_email', email.toLowerCase()).maybeSingle();
+  return ((data as any)?.mode as EmailMode) || 'high';
+}
+export async function setEmailMode(email: string, mode: EmailMode) {
+  const tenant_id = getTenantId();
+  if (!tenant_id) throw new Error('No workspace');
+  const { error } = await supabase.from('email_prefs').upsert({ tenant_id, user_email: email.toLowerCase(), mode, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,user_email' });
+  if (error) throw error;
+}
+
 export async function disablePush() {
   const sub = await currentPushSubscription();
   if (!sub) return;

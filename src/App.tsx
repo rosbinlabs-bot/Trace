@@ -4,7 +4,7 @@ import * as S from './shared';
 import * as db from './db';
 import { supabase } from './supabaseClient';
 import Login from './Login';
-import PwaPrompts, { PushToggle } from './PwaPrompts';
+import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 
 // Every screen below is only needed once a session exists AND the person navigates to it, so each is
@@ -485,6 +485,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                       <div className="text-[10px] text-slate-400 mt-0.5">{myDesignation}{role!=='client' ? ` · ${myPermLevel}` : ''}</div>
                     </div>
                     <PushToggle email={email} />
+                    {role!=='client' && <EmailAlertsToggle email={email} />}
                     <button onClick={onSignOut} className="w-full text-left text-sm text-red-600 hover:bg-red-50 rounded-lg px-2 py-1.5">Sign Out</button>
                   </div>
                 )}
