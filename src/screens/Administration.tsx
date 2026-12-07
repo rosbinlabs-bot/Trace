@@ -1093,31 +1093,94 @@ function NotificationsPanel(){
   const { email } = React.useContext(S.CurrentUserContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const canEdit = S.capAtLeast(S.capabilityFor('Administration', email, admin), 'Edit');
-  const toggle = (key, channel) => {
+  const CH: [S.NotifChannel, string][] = [['inApp','In-app'],['push','Push'],['email','Email']];
+  const GROUPS: [S.NotifGroup, string][] = [['teammates','Teammates'],['clients','Clients']];
+  const sections = React.useMemo(() => {
+    const m = new Map<string, S.NotifEvent[]>();
+    S.NOTIFICATION_EVENTS.forEach(e => { if(!m.has(e.group)) m.set(e.group, []); m.get(e.group)!.push(e); });
+    return [...m.entries()];
+  }, []);
+  const val = (e: S.NotifEvent, g: S.NotifGroup, c: S.NotifChannel) => S.notifSetting(admin, e.key, g, c);
+  const writeMany = (changes: { key: string; group: S.NotifGroup; channel: S.NotifChannel; value: boolean }[]) => {
+    patchAdmin('notifications', (n: any) => {
+      const events: any = { ...(n.events || {}) };
+      for(const ch of changes){
+        const ev = S.NOTIFICATION_EVENTS.find(x => x.key === ch.key)!;
+        const cur = events[ch.key] || {};
+        const entry: any = { teammates: { ...ev.defaults.teammates, ...(cur.teammates || {}) }, clients: { ...ev.defaults.clients, ...(cur.clients || {}) } };
+        entry[ch.group] = { ...entry[ch.group], [ch.channel]: ch.value };
+        events[ch.key] = entry;
+      }
+      return { ...n, events };
+    });
+  };
+  const toggle = (e: S.NotifEvent, g: S.NotifGroup, c: S.NotifChannel) => {
     if(!canEdit) return;
-    let next = false;
-    patchAdmin('notifications', n => ({ ...n, categories: n.categories.map(c=>{ if(c.key!==key) return c; next = !c[channel]; return {...c,[channel]:next}; }) }));
-    const cat = (admin.notifications?.categories||[]).find((c:any)=>c.key===key);
-    logActivity({ module:'Notifications', action: `${next?'Enabled':'Disabled'} ${channel==='inApp'?'in-app':'email'} notifications for "${cat?.label||key}"` });
+    const next = !val(e, g, c);
+    writeMany([{ key: e.key, group: g, channel: c, value: next }]);
+    logActivity({ module:'Notifications', action: `${next?'Enabled':'Disabled'} ${c==='inApp'?'in-app':c} notifications for ${g} on "${e.label}"` });
+  };
+  const setColumn = (g: S.NotifGroup, c: S.NotifChannel) => {
+    if(!canEdit) return;
+    const rows = S.NOTIFICATION_EVENTS.filter(e => g === 'teammates' || e.clients);
+    const next = !rows.every(e => val(e, g, c));
+    writeMany(rows.map(e => ({ key: e.key, group: g, channel: c, value: next })));
+    logActivity({ module:'Notifications', action: `${next?'Enabled':'Disabled'} ${c==='inApp'?'in-app':c} notifications for all ${g} notification types` });
+  };
+  const resetAll = () => {
+    if(!canEdit) return;
+    patchAdmin('notifications', (n: any) => { const { events, ...rest } = n; return rest; });
+    logActivity({ module:'Notifications', action: 'Reset notification rules to defaults' });
   };
   return (
     <div>
       {!canEdit && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4">You have view-only access here — ask a Super Admin for Edit access on Administration to change notification rules.</div>}
-      <div className="text-sm text-slate-500 mb-4 max-w-2xl">Choose how each category of activity reaches your team — by email, in-app, or both.</div>
-      <S.Card className="overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Category</S.Th><S.Th>Email</S.Th><S.Th>In-App</S.Th></tr></thead>
-          <tbody className="divide-y divide-slate-100">
-            {admin.notifications.categories.map(c=>(
-              <tr key={c.key}>
-                <S.Td className="font-medium">{c.label}</S.Td>
-                <S.Td><input type="checkbox" checked={c.email} disabled={!canEdit} onChange={()=>toggle(c.key,'email')}/></S.Td>
-                <S.Td><input type="checkbox" checked={c.inApp} disabled={!canEdit} onChange={()=>toggle(c.key,'inApp')}/></S.Td>
-              </tr>
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div className="text-sm text-slate-500 max-w-2xl">
+          Choose exactly which activity reaches whom, and how. Each notification type has its own In-app (the bell), Push and Email switches, separately for <b className="text-slate-700">Teammates</b> and <b className="text-slate-700">Clients</b>. Only what is switched on here is delivered. Click a column name to switch that whole column on or off.
+        </div>
+        {canEdit && <button onClick={resetAll} className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">Reset to defaults</button>}
+      </div>
+      <S.Card className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[760px]">
+          <thead>
+            <tr className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+              <th rowSpan={2} className="text-left px-3 py-2 font-medium uppercase tracking-wide">Notification</th>
+              {GROUPS.map(([g,l],gi)=>(<th key={g} colSpan={3} className={`px-3 py-2 text-center font-semibold text-slate-700 ${gi===1?'border-l border-slate-200':''}`}>{l}</th>))}
+            </tr>
+            <tr className="bg-slate-50 border-b border-slate-200">
+              {GROUPS.flatMap(([g],gi)=>CH.map(([c,cl],ci)=>(
+                <th key={g+c} className={`px-2 py-1.5 text-center text-[11px] font-medium text-slate-500 ${gi===1&&ci===0?'border-l border-slate-200':''}`}>
+                  <button disabled={!canEdit} onClick={()=>setColumn(g,c)} title="Switch this whole column on or off" className="hover:text-brand-600 disabled:cursor-default disabled:hover:text-slate-500">{cl}</button>
+                </th>)))}
+            </tr>
+          </thead>
+          <tbody>
+            {sections.map(([group, evs])=>(
+              <React.Fragment key={group}>
+                <tr className="bg-slate-50/60"><td colSpan={7} className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{group}</td></tr>
+                {evs.map(e=>(
+                  <tr key={e.key} className="border-t border-slate-100">
+                    <td className="px-3 py-2"><div className="font-medium text-slate-800">{e.label}</div><div className="text-[11px] text-slate-400">{e.hint}</div></td>
+                    {GROUPS.flatMap(([g],gi)=>CH.map(([c],ci)=>{
+                      const na = g==='clients' && !e.clients;
+                      return (
+                        <td key={g+c} className={`px-2 py-2 text-center ${gi===1&&ci===0?'border-l border-slate-100':''}`}>
+                          {na ? <span className="text-slate-300" title="Clients never receive this notification">—</span>
+                              : <input type="checkbox" checked={val(e,g,c)} disabled={!canEdit} onChange={()=>toggle(e,g,c)} aria-label={`${e.label}: ${g} ${c}`}/>}
+                        </td>
+                      );
+                    }))}
+                  </tr>
+                ))}
+              </React.Fragment>
             ))}
           </tbody>
         </table>
       </S.Card>
+      <div className="text-[11px] text-slate-400 mt-3 max-w-3xl">
+        Switching In-app off hides that type from the bell for that audience, including earlier entries. Push also needs the person to have turned notifications on for their device. Email is sent only to people with a valid address, and each teammate can still reduce their own email alerts from their profile menu.
+      </div>
     </div>
   );
 }

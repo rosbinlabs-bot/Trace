@@ -923,6 +923,52 @@ export const DEFAULT_NOTIFICATION_SETTINGS: any = {
   ],
 };
 
+// ---- Notification rules (Administration -> Notifications) ----
+// One row per notification `type` the app raises. Each has its own In-app / Push / Email switches for
+// Teammates and for Clients. In-app is enforced when a person's bell is built (App.tsx), Push and Email
+// by the send-push edge function (supabase/functions/send-push, which carries a copy of these defaults --
+// keep the two in step). A type with no saved rule uses the defaults below; an unknown type is never dropped.
+export type NotifGroup = 'teammates' | 'clients';
+export type NotifChannel = 'inApp' | 'push' | 'email';
+export type NotifFlags = { inApp: boolean; push: boolean; email: boolean };
+export interface NotifEvent { group: string; key: string; label: string; hint: string; clients: boolean; defaults: Record<NotifGroup, NotifFlags>; }
+const nf = (a: number[]): NotifFlags => ({ inApp: !!a[0], push: !!a[1], email: !!a[2] });
+const nev = (group: string, key: string, label: string, hint: string, t: number[], c?: number[]): NotifEvent =>
+  ({ group, key, label, hint, clients: !!c, defaults: { teammates: nf(t), clients: nf(c || [1, 0, 0]) } });
+export const NOTIFICATION_EVENTS: NotifEvent[] = [
+  nev("Delivery progress", "Status Update", "Status changes", "A phase, milestone or sub task changes status", [1, 1, 0], [1, 1, 0]),
+  nev("Delivery progress", "Sub Task Completed", "Sub task completed", "A sub task is approved and completed", [1, 1, 0], [1, 0, 0]),
+  nev("Delivery progress", "Milestone Completed", "Milestone completed", "A milestone is approved and completed", [1, 1, 1], [1, 1, 0]),
+  nev("Delivery progress", "Phase Completed", "Phase completed", "A phase is confirmed complete", [1, 1, 1], [1, 1, 0]),
+  nev("Delivery progress", "Pending Review", "Waiting for approval", "An item is sent up for review or sign-off", [1, 1, 1], [1, 1, 0]),
+  nev("Delivery progress", "Remark Added", "Remarks added", "Someone adds a remark on a milestone or sub task", [1, 1, 0], [1, 1, 0]),
+  nev("Delivery progress", "Implemented", "Marked Implemented", "An item is marked Implemented and goes to the client for sign-off", [1, 1, 1], [1, 1, 0]),
+  nev("Client sign-off", "Client Requested Changes", "Client requested changes", "A client asks for changes on an item", [1, 1, 1], [1, 0, 0]),
+  nev("Client sign-off", "Client Remark", "Client remarks", "A client posts a remark", [1, 1, 1], [1, 0, 0]),
+  nev("Issues and risks", "Issue Raised", "Issue raised", "A new issue is raised", [1, 1, 1], [1, 1, 0]),
+  nev("Issues and risks", "Issue Assigned", "Issue assigned", "An issue is assigned to someone", [1, 1, 1]),
+  nev("Issues and risks", "Issue Tagged", "Tagged on an issue", "Someone is tagged on an issue", [1, 1, 0]),
+  nev("Issues and risks", "Issue Pending Sign-off", "Issue waiting for sign-off", "An issue is resolved and needs sign-off", [1, 1, 1], [1, 1, 0]),
+  nev("Issues and risks", "Issue Resolved", "Issue resolved", "An issue is signed off as Resolved", [1, 1, 0], [1, 0, 0]),
+  nev("Issues and risks", "Issue Closed", "Issue closed", "An issue is signed off as Closed", [1, 1, 0], [1, 0, 0]),
+  nev("Issues and risks", "Risk Support Assigned", "Risk support assigned", "Someone is tagged as Supporting By on a risk", [1, 1, 1]),
+  nev("Calendar and Ping", "Calendar Reminder", "Calendar reminders", "A meeting, task or visit is scheduled", [1, 1, 0], [1, 1, 0]),
+  nev("Calendar and Ping", "Calendar Cancelled", "Calendar cancellations", "A scheduled event is cancelled", [1, 1, 1], [1, 1, 0]),
+  nev("Calendar and Ping", "Mentioned", "Mentioned in Ping", "Someone @mentions a person in Ping", [1, 1, 1]),
+  nev("Project governance", "Project Termination Request", "Termination requested", "A project termination is requested (Admins)", [1, 1, 1]),
+  nev("Project governance", "Project Terminated", "Project terminated", "A project is terminated", [1, 1, 1]),
+  nev("Project governance", "Project Termination Rejected", "Termination rejected", "A termination request is rejected", [1, 1, 0]),
+  nev("Billing and subscription", "Billing Due Soon", "Billing due", "A project billing date is close or overdue (Admins)", [1, 1, 1]),
+  nev("Billing and subscription", "Subscription Renewal Reminder", "Subscription renewal", "The subscription is due for renewal (Admins)", [1, 1, 1]),
+  nev("Billing and subscription", "Subscription Payment Overdue", "Subscription payment overdue", "The subscription payment is overdue (Admins)", [1, 1, 1]),
+];
+export const notifSetting = (admin: any, type: string, group: NotifGroup, channel: NotifChannel): boolean => {
+  const saved = admin?.notifications?.events?.[type]?.[group]?.[channel];
+  if (typeof saved === 'boolean') return saved;
+  const d = NOTIFICATION_EVENTS.find((e) => e.key === type);
+  return d ? d.defaults[group][channel] : channel !== 'email';
+};
+
 export const DEFAULT_ADMIN_EXTRAS: any = {
   branches: [],
   holidays: [],

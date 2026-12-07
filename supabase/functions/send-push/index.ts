@@ -33,6 +33,36 @@ webpush.setVapidDetails(
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const norm = (s: unknown) => String(s || '').trim().toLowerCase();
+
+// Defaults for notification types the admin has not configured (mirror of S.NOTIFICATION_EVENTS in
+// src/shared.tsx -- keep in step). Administration -> Notifications overrides these per type, per audience.
+const DEFAULTS: Record<string, Record<'teammates' | 'clients', { push: boolean; email: boolean }>> = {
+  "Status Update": { teammates: { push: true, email: false }, clients: { push: true, email: false } },
+  "Sub Task Completed": { teammates: { push: true, email: false }, clients: { push: false, email: false } },
+  "Milestone Completed": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
+  "Phase Completed": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
+  "Pending Review": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
+  "Remark Added": { teammates: { push: true, email: false }, clients: { push: true, email: false } },
+  "Implemented": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
+  "Client Requested Changes": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+  "Client Remark": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+  "Issue Raised": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
+  "Issue Assigned": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+  "Issue Tagged": { teammates: { push: true, email: false }, clients: { push: false, email: false } },
+  "Issue Pending Sign-off": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
+  "Issue Resolved": { teammates: { push: true, email: false }, clients: { push: false, email: false } },
+  "Issue Closed": { teammates: { push: true, email: false }, clients: { push: false, email: false } },
+  "Risk Support Assigned": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+  "Calendar Reminder": { teammates: { push: true, email: false }, clients: { push: true, email: false } },
+  "Calendar Cancelled": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
+  "Mentioned": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+  "Project Termination Request": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+  "Project Terminated": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+  "Project Termination Rejected": { teammates: { push: true, email: false }, clients: { push: false, email: false } },
+  "Billing Due Soon": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+  "Subscription Renewal Reminder": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+  "Subscription Payment Overdue": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
+};
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 // One individual email per recipient (so nobody sees anyone else's address), via Resend's batch endpoint.
@@ -84,9 +114,10 @@ Deno.serve(async (req) => {
     // 3. Recipients: people named in tags (the project roster), else the project's team; Admin/Super
     //    Admin people for admin-audience notices (and billing notices). Client contacts named in tags
     //    are resolved from the project's clients list.
-    const { data: adminRows } = await admin.from('admin_data').select('key, value').eq('tenant_id', tenantId).in('key', ['users', 'designationLevel']);
+    const { data: adminRows } = await admin.from('admin_data').select('key, value').eq('tenant_id', tenantId).in('key', ['users', 'designationLevel', 'notifications']);
     const users: any[] = (adminRows || []).find((r: any) => r.key === 'users')?.value || [];
     const levels: Record<string, string> = (adminRows || []).find((r: any) => r.key === 'designationLevel')?.value || {};
+    const settings: any = (adminRows || []).find((r: any) => r.key === 'notifications')?.value || {};
     const isAdminPerson = (usr: any) => /admin/i.test(String(usr?.permissionOverride || levels[usr?.designation] || ''));
 
     const tagged = new Set<string>((n.tags || []).map((t: string) => norm(t)));
@@ -106,6 +137,21 @@ Deno.serve(async (req) => {
     if (proj && n.audience !== 'admins') {
       for (const c of (proj.clients as any[]) || []) if (c?.email && tagged.has(norm(c.name))) emails.add(norm(c.email));
     }
+    // Teammate or client? Client logins are users of type 'Client'; the project's client contacts count as clients too.
+    const groupOf = new Map<string, 'teammates' | 'clients'>();
+    for (const usr of users) { const e = norm(usr?.email); if (e) groupOf.set(e, usr?.type === 'Client' ? 'clients' : 'teammates'); }
+    if (proj) for (const c of (proj.clients as any[]) || []) { const e = norm(c?.email); if (e && !groupOf.has(e)) groupOf.set(e, 'clients'); }
+    // Administration -> Notifications decides, per notification type and audience, whether push / email go out.
+    // Unknown types: push everyone, email high-priority teammates only (the previous behaviour).
+    const isHigh = n.priority === 'high';
+    const allowed = (e: string, channel: 'push' | 'email'): boolean => {
+      const g = groupOf.get(e) || 'teammates';
+      const saved = settings?.events?.[n.type]?.[g]?.[channel];
+      if (typeof saved === 'boolean') return saved;
+      const d = DEFAULTS[n.type]?.[g]?.[channel];
+      if (typeof d === 'boolean') return d;
+      return channel === 'push' ? true : (g === 'teammates' && isHigh);
+    };
     emails.delete(senderEmail);           // don't buzz the person who just did the thing
     emails.delete('');
     if (!emails.size) return json({ sent: 0, reason: 'no recipients' });
@@ -113,24 +159,22 @@ Deno.serve(async (req) => {
     const title = [n.type, n.project].filter(Boolean).join(' · ') || 'Trace PMT';
     const body = String(n.message || n.text || n.title || n.desc || n.body || n.type || 'You have a new notification').slice(0, 180);
 
-    // 4a. Email alerts -- team members only (client contacts get push only). Each person's choice lives in
-    //     email_prefs: 'off' | 'high' | 'all'; with no row (or if the table isn't created yet) the default is
-    //     'high' = high-priority notifications only.
-    const teamEmails = new Set(users.map((x: any) => norm(x?.email)));
+    // 4a. Email alerts. The admin rules above decide whether this type is emailed to this person's audience;
+    //     on top of that each person can pick 'off' | 'high' (important only) | 'all' in email_prefs (default 'all').
     const { data: prefRows } = await admin.from('email_prefs').select('user_email, mode').eq('tenant_id', tenantId).in('user_email', [...emails]);
     const modeOf = new Map((prefRows || []).map((r: any) => [norm(r.user_email), r.mode]));
-    const isHigh = n.priority === 'high';
-    const mailTo = [...emails].filter((e) => teamEmails.has(e)).filter((e) => { const m = modeOf.get(e) || 'high'; return m === 'all' || (m === 'high' && isHigh); });
+    const mailTo = [...emails].filter((e) => allowed(e, 'email')).filter((e) => { const m = modeOf.get(e) || 'all'; return m === 'all' || (m === 'high' && isHigh); });
     const emailed = await sendEmails(mailTo, title, body, String(n.project || ''));
 
     // 4b. Their devices.
     const { data: subs } = await admin.from('push_subscriptions').select('endpoint, p256dh, auth, user_email').eq('tenant_id', tenantId).in('user_email', [...emails]);
-    if (!subs?.length) return json({ sent: 0, emailed, reason: 'no subscribed devices' });
+    const pushSubs = (subs || []).filter((s: any) => allowed(norm(s.user_email), 'push'));
+    if (!pushSubs.length) return json({ sent: 0, emailed, reason: 'no subscribed devices (or push is switched off for these recipients)' });
     const payload = JSON.stringify({ title, body, url: '/', tag: String(n.id || row.id) });
 
     // 5. Send; prune devices that have unsubscribed (404/410 from the push service).
     let sent = 0; const dead: string[] = [];
-    await Promise.all(subs.map(async (s) => {
+    await Promise.all(pushSubs.map(async (s: any) => {
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 24 });
         sent++;

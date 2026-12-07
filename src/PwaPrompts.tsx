@@ -96,7 +96,7 @@ export default function PwaPrompts({ email }: { email: string }) {
 export function EmailAlertsToggle({ email }: { email: string }) {
   const [mode, setMode] = useState<P.EmailMode | null>(null);
   const [note, setNote] = useState('');
-  useEffect(() => { P.getEmailMode(email).then(setMode).catch(() => setMode('high')); }, [email]);
+  useEffect(() => { P.getEmailMode(email).then(setMode).catch(() => setMode('all')); }, [email]);
   const change = async (m: P.EmailMode) => {
     const prev = mode; setMode(m); setNote('');
     try { await P.setEmailMode(email, m); } catch { setMode(prev); setNote('Could not save. Try again.'); }
@@ -104,10 +104,10 @@ export function EmailAlertsToggle({ email }: { email: string }) {
   return (
     <div className="mb-1 px-2 py-1.5">
       <label className="block text-sm text-slate-700 mb-1">Email alerts</label>
-      <select value={mode || 'high'} disabled={mode === null} onChange={(e) => change(e.target.value as P.EmailMode)}
+      <select value={mode || 'all'} disabled={mode === null} onChange={(e) => change(e.target.value as P.EmailMode)}
         className="w-full border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white text-slate-700 disabled:opacity-60">
+        <option value="all">Everything allowed</option>
         <option value="high">Important only</option>
-        <option value="all">Everything</option>
         <option value="off">Off</option>
       </select>
       {note && <div className="text-[11px] text-red-500 mt-0.5">{note}</div>}

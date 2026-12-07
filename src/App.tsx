@@ -1393,13 +1393,16 @@ export default function App() {
   // isn't 'admin' (Admin/Super Admin permission level, per S.deriveRole; clients are excluded below
   // regardless since their branch never reaches this list at all).
   const isAdminAudience = (n: any) => n.audience === 'admins';
-  const visibleNotifications = role === 'client'
+  const notifGroup: S.NotifGroup = role === 'client' ? 'clients' : 'teammates';
+  const visibleNotifications = (role === 'client'
     ? notifications.filter((n: any) => n.projectId === myProfile?.project && !String(n.type || '').startsWith('Project Termina'))
     : isProjectScoped
       // isProjectScoped is only ever true for non-admin staff roles (see its own definition below),
       // so an admin-audience notice never belongs here regardless of the exact role value.
       ? notifications.filter((n: any) => !isAdminAudience(n) && (hasNoProject(n) || (n.projectId ? (visibleProjectIds.has(n.projectId) || n.projectId===S.TEAM_CHANNEL_ID) : visibleProjectNames.has(n.project))))
-      : notifications.filter((n: any) => !isAdminAudience(n) || role === 'admin');
+      : notifications.filter((n: any) => !isAdminAudience(n) || role === 'admin'))
+    // Administration -> Notifications: drop types switched off in-app for this person's group (teammate / client).
+    .filter((n: any) => S.notifSetting(admin, n.type, notifGroup, 'inApp'));
   const visibleRisks = isProjectScoped ? risks.filter((r: any) => visibleProjectNames.has(r.project)) : risks;
   const visibleIssues = isProjectScoped ? issues.filter((i: any) => visibleProjectNames.has(i.project)) : issues;
   const visibleDeliverables = isProjectScoped ? deliverables.filter((d: any) => visibleProjectNames.has(d.project)) : deliverables;
