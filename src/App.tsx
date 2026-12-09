@@ -6,6 +6,7 @@ import { supabase } from './supabaseClient';
 import Login from './Login';
 import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
+import PingLauncher from './PingLauncher';
 
 // Every screen below is only needed once a session exists AND the person navigates to it, so each is
 // its own lazily-fetched chunk instead of being bundled into the one script every visitor has to
@@ -562,6 +563,10 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
             </Routes>
             </Suspense>
           </main>
+          {/* Floating Ping launcher -- staff with Communication access only; hidden on the Ping screen itself. */}
+          {role !== 'client' && S.capAtLeast(S.capabilityFor('Communication', email, admin), 'View') && (
+            <PingLauncher email={email} messages={pingMessages} unread={pingUnread} raised={isMobileStaff} hidden={active === 'communication'} onOpen={() => navigate('/communication')} />
+          )}
           {/* Bottom tab bar -- the mobile-staff equivalent of the sidebar, same S.MOBILE_NAV list so
               it can never drift out of sync with what's actually reachable (the redirect effect
               above enforces the same list for direct URLs). Fixed to the viewport, not the scrolling
