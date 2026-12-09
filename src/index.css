@@ -199,3 +199,8 @@ body {
   .prog-ring { animation: none !important; transition: none; }
   .bar-sheen::after { animation: none !important; display: none; }
 }
+
+/* Ping launcher: blue beacon rings, played 3 times whenever a new message arrives. */
+@keyframes ping-beacon { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(2.4); opacity: 0; } }
+.ping-beacon { animation: ping-beacon 1s ease-out 3 both; }
+@media (prefers-reduced-motion: reduce) { .ping-beacon { animation: none !important; opacity: 0; } }

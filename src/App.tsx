@@ -565,7 +565,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
           </main>
           {/* Floating Ping launcher -- staff with Communication access only; hidden on the Ping screen itself. */}
           {role !== 'client' && S.capAtLeast(S.capabilityFor('Communication', email, admin), 'View') && (
-            <PingLauncher email={email} messages={pingMessages} unread={pingUnread} raised={isMobileStaff} hidden={active === 'communication'} onOpen={() => navigate('/communication')} />
+            <PingLauncher raised={isMobileStaff} hidden={active === 'communication'} onOpenFull={() => navigate('/communication')} />
           )}
           {/* Bottom tab bar -- the mobile-staff equivalent of the sidebar, same S.MOBILE_NAV list so
               it can never drift out of sync with what's actually reachable (the redirect effect
