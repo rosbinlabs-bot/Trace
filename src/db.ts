@@ -198,6 +198,14 @@ export async function loadAll() {
   // the Administration and Project Master screens read these fields unguarded.
   const adminData: any = { ...DEFAULT_ADMIN_DATA };
   (admin.data || []).forEach((row: any) => { adminData[row.key] = row.value; });
+  // Clients can't read the full 'users' row (it lists every account in the tenant) -- the database
+  // hides it from them and serves just themselves + their own project's people through this RPC.
+  // For everyone else the row is present and this never runs. If the RPC isn't deployed yet the
+  // call simply errors and the (still-readable) row is used as before.
+  if (!(admin.data || []).some((row: any) => row.key === 'users')) {
+    const r = await supabase.rpc('client_visible_users');
+    if (!r.error && Array.isArray(r.data)) adminData.users = r.data;
+  }
 
   return {
     projects: (projects.data || []).map(projectFromDb),

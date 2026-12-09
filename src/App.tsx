@@ -1405,6 +1405,27 @@ export default function App() {
     .filter((n: any) => S.notifSetting(admin, n.type, notifGroup, 'inApp'));
   const visibleRisks = isProjectScoped ? risks.filter((r: any) => visibleProjectNames.has(r.project)) : risks;
   const visibleIssues = isProjectScoped ? issues.filter((i: any) => visibleProjectNames.has(i.project)) : issues;
+  // Invoices carry the project ID in `project`. Dashboard/Reports/Budget aggregate whatever list they
+  // are handed (collections aging, revenue trend, receivables), so non-Admins must only be handed
+  // invoices of projects they can see. Writes (setInvoices) still act on the full list, unchanged.
+  const visibleInvoices = isProjectScoped ? invoices.filter((i: any) => visibleProjectIds.has(i.project)) : invoices;
+  // Clients get a trimmed copy of Administration data: only themselves + their own project's people,
+  // no billing/subscription info, and feedback rows ('cf:<projectId>:...') of their own project only.
+  // The full object stays in state, so patchAdmin / saves are unaffected.
+  const adminView = React.useMemo(() => {
+    if (role !== 'client') return admin;
+    const myProj = visibleProjects[0];
+    const teamNames = new Set((myProj?.team || []).map((t: any) => t.name));
+    const me = (myEmail || '').toLowerCase();
+    const out: any = {};
+    Object.keys(admin).forEach((k) => {
+      if (k.startsWith('cf:')) { if (myProj && k.startsWith(`cf:${myProj.id}:`)) out[k] = admin[k]; return; }
+      out[k] = admin[k];
+    });
+    out.users = (admin.users || []).filter((u: any) => (u.email || '').toLowerCase() === me || teamNames.has(u.name) || (u.type === 'Client' && myProj && u.project === myProj.id));
+    out.billing = S.DEFAULT_ADMIN_DATA.billing;
+    return out;
+  }, [admin, role, visibleProjects, myEmail]);
   const visibleDeliverables = isProjectScoped ? deliverables.filter((d: any) => visibleProjectNames.has(d.project)) : deliverables;
   // Communication is staff-only (never reaches Client Portal or its route table), so this only ever
   // needs the same non-admin project-scoping every other project-tagged list above already uses --
@@ -1428,7 +1449,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <S.AdminDataContext.Provider value={{ admin, patchAdmin }}>
+      <S.AdminDataContext.Provider value={{ admin: adminView, patchAdmin }}>
         <S.SettingsContext.Provider value={{ settings, setSettings }}>
           <S.AllProjectsDataContext.Provider value={{ projects }}>
           <S.ProjectsDataContext.Provider value={{ projects: visibleProjects, setProjects }}>
@@ -1439,7 +1460,7 @@ export default function App() {
                   <S.CalendarDataContext.Provider value={{ events: visibleCalendarEvents, setEvents: setCalendarEvents }}>
                     <S.LibraryDataContext.Provider value={{ docs: libraryDocs, setDocs: setLibraryDocs }}>
                       <S.DeliverablesDataContext.Provider value={{ deliverables: visibleDeliverables, setDeliverables }}>
-                        <S.InvoicesDataContext.Provider value={{ invoices, setInvoices }}>
+                        <S.InvoicesDataContext.Provider value={{ invoices: visibleInvoices, setInvoices }}>
                           <S.MonthlyPlanDataContext.Provider value={{ plan: monthlyPlan, setPlan: setMonthlyPlan }}>
                             <S.RoleContext.Provider value={{ role, setRole:()=>{} }}>
                               <S.CurrentUserContext.Provider value={{ email: myEmail, profile: myProfile }}>
