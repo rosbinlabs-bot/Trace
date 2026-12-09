@@ -172,7 +172,9 @@ export async function loadAll() {
     supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(300),
     supabase.from('invoices').select('*').order('created_at'),
     supabase.from('monthly_plans').select('*'),
-    supabase.from('channel_messages').select('*').order('created_at'),
+    // Newest 1500 only (2026-12 perf pass): Ping history grows forever and every user downloaded all of it on
+    // every load. Fetched newest-first so the cap keeps the recent ones, then flipped back to oldest-first below.
+    supabase.from('channel_messages').select('*').order('created_at', { ascending: false }).limit(1500),
     // Tiny table (one row per user per project, not per message) -- see channel_seen migration.
     supabase.from('channel_seen').select('*'),
   ]);
@@ -180,6 +182,8 @@ export async function loadAll() {
   for (const r of [projects, phaseTrees, risks, issues, changes, events, docs, deliverables, team, admin, settings, notifications, invoices, monthlyPlans, channelMessages, channelSeenRows]) {
     if (r.error) throw r.error;
   }
+
+  if (channelMessages.data) channelMessages.data = channelMessages.data.slice().reverse();
 
   const tree: any = {};
   (phaseTrees.data || []).forEach((row: any) => { tree[row.project_id] = row.tree || []; });
