@@ -70,6 +70,7 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
 
   const TEAM = S.TEAM_CHANNEL_ID;
   const [open, setOpen] = React.useState(false);
+  const [mounted, setMounted] = React.useState(false); // stays true briefly after closing so the exit animation can play
   const [view, setView] = React.useState<string>('list'); // 'list' = all channels, otherwise a channel id
   const [q, setQ] = React.useState('');
   const [draft, setDraft] = React.useState('');
@@ -141,6 +142,11 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
     return () => window.removeEventListener('keydown', onKey);
   }, [open, view]);
   React.useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
+  React.useEffect(() => {
+    if (open) { setMounted(true); return; }
+    const t = window.setTimeout(() => setMounted(false), 200);
+    return () => window.clearTimeout(t);
+  }, [open]);
 
   const send = () => {
     const text = draft.trim();
@@ -165,8 +171,8 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
 
   return (
     <div className={`fixed right-5 z-40 flex flex-col items-end gap-3 ${raised ? 'bottom-24' : 'bottom-5'}`}>
-      {open && (
-        <div role="dialog" aria-label="Ping chat" className="flex flex-col w-[24rem] max-w-[calc(100vw-2.5rem)] h-[34rem] max-h-[75vh] bg-white rounded-2xl ring-1 ring-slate-900/10 shadow-2xl shadow-slate-900/20 overflow-hidden pop-scale">
+      {mounted && (
+        <div role="dialog" aria-label="Ping chat" className={`flex flex-col w-[20rem] max-w-[calc(100vw-2.5rem)] h-[27rem] max-h-[65vh] bg-white rounded-2xl ring-1 ring-slate-900/10 shadow-2xl shadow-slate-900/20 overflow-hidden ${open ? 'ping-panel-in' : 'ping-panel-out'}`}>
           {/* header */}
           <div className="bg-gradient-to-br from-violet-600 to-indigo-600 text-white px-3 py-3 flex items-center gap-2.5">
             {cur ? (
@@ -195,7 +201,7 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
 
           {!cur ? (
             /* all channels */
-            <div className="flex-1 min-h-0 flex flex-col bg-white">
+            <div key="list" className="flex-1 min-h-0 flex flex-col bg-white feed-swap">
               <div className="p-3 pb-2">
                 <div className="flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-slate-400 focus-within:ring-2 focus-within:ring-violet-300">
                   <Ic d="m21 21-4.3-4.3M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z" />
@@ -204,12 +210,12 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
               </div>
               <div className="flex-1 overflow-y-auto pb-2">
                 {ordered.length === 0 && <div className="text-center text-xs text-slate-400 py-10">No channels match “{q}”.</div>}
-                {ordered.map((c) => {
+                {ordered.map((c, ci) => {
                   const lm = lastBy[c.id]; const n = chUnread(c.id);
                   return (
-                    <button key={c.id} type="button" onClick={() => { setView(c.id); setQ(''); }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-violet-50/70 active:bg-violet-100/70 transition-colors">
-                      <Avatar name={c.name} id={c.id} team={c.team} />
+                    <button key={c.id} type="button" onClick={() => { setView(c.id); setQ(''); }} style={{ ['--i' as any]: ci }}
+                      className="row-slide w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-violet-50/70 active:bg-violet-100/70 transition-colors">
+                      <Avatar name={c.name} id={c.id} team={c.team} size="w-9 h-9 text-xs" />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
                           <span className={`truncate text-sm ${n > 0 ? 'font-semibold text-slate-900' : 'font-medium text-slate-800'}`}>{c.name}</span>
@@ -227,8 +233,8 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
             </div>
           ) : (
             /* conversation */
-            <>
-              <div ref={feedRef} className="flex-1 min-h-0 overflow-y-auto px-3 py-3 bg-gradient-to-b from-slate-50 to-slate-100/60">
+            <React.Fragment key={cur.id}>
+              <div ref={feedRef} className="feed-swap flex-1 min-h-0 overflow-y-auto px-3 py-3 bg-gradient-to-b from-slate-50 to-slate-100/60">
                 {feed.length === 0 && (
                   <div className="h-full flex flex-col items-center justify-center text-center px-8 text-slate-400">
                     <Avatar name={cur.name} id={cur.id} team={cur.team} size="w-14 h-14 text-lg" />
@@ -278,7 +284,7 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
                   </div>
                 ) : <div className="text-xs text-slate-400 text-center py-1.5">You have read-only access to this channel.</div>}
               </div>
-            </>
+            </React.Fragment>
           )}
         </div>
       )}

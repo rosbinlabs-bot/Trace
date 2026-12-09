@@ -204,3 +204,10 @@ body {
 @keyframes ping-beacon { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(2.4); opacity: 0; } }
 .ping-beacon { animation: ping-beacon 1s ease-out 3 both; }
 @media (prefers-reduced-motion: reduce) { .ping-beacon { animation: none !important; opacity: 0; } }
+
+/* Ping panel: grows out of the launcher button (bottom-right corner) and shrinks back into it. */
+@keyframes ping-panel-in { 0% { opacity:0; transform: translateY(14px) scale(.55); } 60% { opacity:1; } 100% { opacity:1; transform:none; } }
+@keyframes ping-panel-out { from { opacity:1; transform:none; } to { opacity:0; transform: translateY(12px) scale(.6); } }
+.ping-panel-in  { transform-origin: bottom right; animation: ping-panel-in .34s cubic-bezier(.34,1.4,.64,1) both; }
+.ping-panel-out { transform-origin: bottom right; animation: ping-panel-out .18s ease-in both; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .ping-panel-in, .ping-panel-out { animation: none !important; } }
