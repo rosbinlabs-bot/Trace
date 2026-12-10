@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import * as S from '../shared';
+import PersonMonthReport from './PersonMonthReport';
 
 // Benchmark vs actual for one Team Productivity metric — green + filled bar once the actual meets
 // or exceeds the benchmark (or, for a not-yet-benchmarked metric, once there's any actual at all),
@@ -454,6 +455,7 @@ export default function Team(){
                 <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400 uppercase tracking-wide">Availability</label><div className="text-sm font-semibold text-slate-700">{dirPerson.avail}</div></div>
               </div>
               <PersonDetail m={dirPerson}/>
+              <PersonMonthReport key={dirPerson.id||dirPerson.name} person={dirPerson} projects={projects} tree={tree} admin={admin}/>
             </S.Card>
           ) : (
             <S.Card className="p-8 text-center text-sm text-slate-400">No one matches these filters.</S.Card>
