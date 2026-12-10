@@ -66,6 +66,7 @@ export const monthsReceived = (invoices: any[], projectId: string) =>
 // Received Date). Billing Tracker invoices are used only for money that has no Project Master receipt behind it
 // (e.g. the auto-generated monthly invoices, whose due day is itself set from Project Master's Billing Day), and
 // never twice: an invoice already written for a confirmed receipt is skipped.
+const prevMonthSameDay = (iso: string) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); const last = new Date(y, m - 1, 0).getDate(); const dt = new Date(y, m - 2, Math.min(d, last)); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`; };
 export type Coll = { id: string; project: string; due: string; amount: number; received: number; receivedDate: string; source: string; effDue: string };
 export function collectionsFor(p: any, invoices: any[]): Coll[] {
   const mine = (invoices || []).filter((i) => i.project === p.id);
@@ -95,7 +96,14 @@ export function collectionsFor(p: any, invoices: any[]): Coll[] {
   if (p.billing === 'Monthly') {
     const dues = [...new Set(out.map((c) => c.due))].sort();
     out.forEach((c) => {
-      if (c.received > 0 && c.receivedDate && c.receivedDate < c.due) { const prior = dues.filter((d) => d <= c.receivedDate).pop(); if (prior) c.effDue = prior; }
+      if (c.received > 0 && c.receivedDate && c.receivedDate < c.due) {
+        // The previous bill: the latest scheduled due on or before the payment date; if the schedule has none
+        // (earlier months were never logged), the same day one month before this due date -- as long as the
+        // project had already started by then (a first-ever bill has no previous bill to be late for).
+        let prior = dues.filter((d) => d <= c.receivedDate).pop();
+        if (!prior) { const cand = prevMonthSameDay(c.due); if (cand <= c.receivedDate && (!p.start || p.start <= cand)) prior = cand; }
+        if (prior) c.effDue = prior;
+      }
     });
   }
   return out;
