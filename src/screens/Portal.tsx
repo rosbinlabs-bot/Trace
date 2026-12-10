@@ -33,8 +33,18 @@ export default function Portal(){
   // files the project team attached to the milestone/sub task they're being asked to sign off on.
   const [downloadingDocId, setDownloadingDocId] = useState<string|null>(null);
   const [docErr, setDocErr] = useState('');
-  const downloadDoc = async (d:any) => {
+  // A client can only download attachments once the item they belong to is Completed or Implemented -- work still
+  // in progress / not started stays private to the project team. (Staff previewing the portal are not restricted.)
+  const docsOpen = (it:any) => !isClientUser || it?.status==='Completed' || it?.status==='Implemented';
+  const lockedNote = (n:number) => (
+    <div className="flex items-center gap-2 text-xs text-slate-400 bg-slate-50 rounded-lg px-2.5 py-1.5">
+      <S.Icon name="lock" className="w-3.5 h-3.5 shrink-0"/>
+      {n} attachment{n>1?'s':''} — available to download once this is marked Completed or Implemented.
+    </div>
+  );
+  const downloadDoc = async (d:any, owner?:any) => {
     if(!d.path) return;
+    if(owner && !docsOpen(owner)) { setDocErr('Attachments become available once this item is Completed or Implemented.'); return; }
     setDocErr(''); setDownloadingDocId(d.id||d.path);
     try { window.open(await db.getPhaseDocDownloadUrl(d.path, d.n), '_blank', 'noopener,noreferrer'); logActivity({ module: 'Client Portal', action: `Downloaded document "${d.n}"` }); }
     catch(e:any) { setDocErr(e.message || 'Could not generate a download link.'); }
@@ -387,13 +397,13 @@ export default function Portal(){
                       <label className="text-[10px] text-slate-400 block mb-1.5">Attachments</label>
                       {(item.docs||[]).length===0 ? (
                         <div className="text-xs text-slate-300">No attachments on this item.</div>
-                      ) : (
+                      ) : !docsOpen(item) ? lockedNote(item.docs.length) : (
                         <div className="space-y-1">
                           {(item.docs||[]).map((d:any,i:number)=>(
                             <div key={d.id||i} className="flex items-center gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs">
                               <S.Icon name={downloadingDocId===(d.id||d.path) ? 'refresh' : S.docIcon(d.n)} className={`w-3.5 h-3.5 shrink-0 ${downloadingDocId===(d.id||d.path) ? 'text-brand-500' : S.docIconTone(d.n)}`}/>
                               {d.path ? (
-                                <button onClick={()=>downloadDoc(d)} className="flex-1 min-w-0 truncate text-left hover:underline hover:text-brand-700" title="Download">{d.n}</button>
+                                <button onClick={()=>downloadDoc(d,item)} className="flex-1 min-w-0 truncate text-left hover:underline hover:text-brand-700" title="Download">{d.n}</button>
                               ) : (
                                 <span className="flex-1 min-w-0 truncate text-slate-400" title="No file on record">{d.n}</span>
                               )}
@@ -539,11 +549,11 @@ export default function Portal(){
                       </button>
                       {msOpen && (ms.docs||[]).length>0 && (
                         <div className="pl-16 pr-3 py-2 bg-slate-50/60 space-y-1">
-                          {ms.docs.map((d:any,i:number)=>(
+                          {!docsOpen(ms) ? lockedNote(ms.docs.length) : ms.docs.map((d:any,i:number)=>(
                             <div key={d.id||i} className="flex items-center gap-2 bg-white border border-slate-100 rounded-lg px-2.5 py-1.5 text-xs">
                               <S.Icon name={downloadingDocId===(d.id||d.path) ? 'refresh' : S.docIcon(d.n)} className={`w-3.5 h-3.5 shrink-0 ${downloadingDocId===(d.id||d.path) ? 'text-brand-500' : S.docIconTone(d.n)}`}/>
                               {d.path ? (
-                                <button onClick={()=>downloadDoc(d)} className="flex-1 min-w-0 truncate text-left hover:underline hover:text-brand-700" title="Download">{d.n}</button>
+                                <button onClick={()=>downloadDoc(d,ms)} className="flex-1 min-w-0 truncate text-left hover:underline hover:text-brand-700" title="Download">{d.n}</button>
                               ) : (
                                 <span className="flex-1 min-w-0 truncate text-slate-400" title="No file on record">{d.n}</span>
                               )}
@@ -563,11 +573,11 @@ export default function Portal(){
                           </div>
                           {(s.docs||[]).length>0 && (
                             <div className="pl-20 pr-3 pb-2 space-y-1">
-                              {s.docs.map((d:any,i:number)=>(
+                              {!docsOpen(s) ? lockedNote(s.docs.length) : s.docs.map((d:any,i:number)=>(
                                 <div key={d.id||i} className="flex items-center gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5 text-xs">
                                   <S.Icon name={downloadingDocId===(d.id||d.path) ? 'refresh' : S.docIcon(d.n)} className={`w-3.5 h-3.5 shrink-0 ${downloadingDocId===(d.id||d.path) ? 'text-brand-500' : S.docIconTone(d.n)}`}/>
                                   {d.path ? (
-                                    <button onClick={()=>downloadDoc(d)} className="flex-1 min-w-0 truncate text-left hover:underline hover:text-brand-700" title="Download">{d.n}</button>
+                                    <button onClick={()=>downloadDoc(d,s)} className="flex-1 min-w-0 truncate text-left hover:underline hover:text-brand-700" title="Download">{d.n}</button>
                                   ) : (
                                     <span className="flex-1 min-w-0 truncate text-slate-400" title="No file on record">{d.n}</span>
                                   )}
