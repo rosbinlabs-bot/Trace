@@ -35,20 +35,6 @@ function CountUp({ value, duration=1000 }:{ value:string|number; duration?:numbe
   return <>{text.replace(/\d+(?:\.\d+)?/g, m=>{ const v = shown[n++]; return v===undefined ? m : v.toFixed((m.split('.')[1]||'').length); })}</>;
 }
 
-// One benchmark-vs-actual cell for the Team Performance card (same colouring rules as Team Management's MetricCell).
-const PerfCell = ({ actual, benchmark, pct, lowerIsBetter }: any) => {
-  if (actual == null) return <span className="text-xs text-slate-300">No data yet</span>;
-  const met = lowerIsBetter ? (benchmark > 0 ? actual <= benchmark : true) : (benchmark > 0 ? actual >= benchmark : actual > 0);
-  const w = benchmark > 0 ? Math.min(100, Math.round(actual / benchmark * 100)) : (actual > 0 ? 100 : 0);
-  const f = (v: any) => pct ? `${v}%` : v;
-  return (
-    <div>
-      <div className="flex items-baseline gap-1"><span className={`text-sm font-semibold ${met ? 'text-emerald-600' : 'text-slate-700'}`}>{f(actual)}</span><span className="text-[10px] text-slate-400">/ {f(benchmark)}</span></div>
-      <div className="h-1 bg-slate-200 rounded-full mt-1 overflow-hidden"><div className={`h-full ${met ? 'bg-emerald-500' : 'bg-amber-400'}`} style={{ width: w + '%' }}></div></div>
-    </div>
-  );
-};
-
 export default function Dashboard(){
   const navigate = useNavigate();
   const { tree } = React.useContext(S.PhaseDataContext);
@@ -693,18 +679,30 @@ export default function Dashboard(){
             <Link to="/team" className="text-xs text-brand-600 hover:text-brand-700">Team Management →</Link>
           </div>
           {pmsPerf.length===0 ? <div className="text-sm text-slate-400">No active PMS team members yet.</div> : (
-            <div className="space-y-2">
-              <div className="grid grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))] gap-2 text-[10px] uppercase tracking-wide text-slate-400 px-2">
-                <span>Member</span><span>On-time delivery</span><span>Projects at a time</span><span>On-time sign-off</span>
-              </div>
-              {pmsPerf.map((r:any)=>(
-                <div key={r.m.id||r.m.name} className="grid grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))] gap-2 items-center bg-slate-50 rounded-lg px-2 py-2">
-                  <div className="min-w-0"><div className="text-sm text-slate-700 truncate">{r.m.name}</div><div className="text-[10px] text-slate-400 truncate">{[r.m.level, r.m.role].filter(Boolean).join(' · ')}</div></div>
-                  <PerfCell actual={r.p.onTimeDelivery.actual} benchmark={r.p.onTimeDelivery.benchmark} pct/>
-                  <PerfCell actual={r.p.concurrentProjects.actual} benchmark={r.p.concurrentProjects.benchmark} lowerIsBetter/>
-                  <PerfCell actual={r.p.onTimeClientSignoff.actual} benchmark={r.p.onTimeClientSignoff.benchmark} pct/>
-                </div>
-              ))}
+            <div className="space-y-1.5">
+              {pmsPerf.map((r:any)=>{
+                const chips = [
+                  { k:'On-time', v:r.p.onTimeDelivery, pct:true },
+                  { k:'Projects', v:r.p.concurrentProjects, low:true },
+                  { k:'Sign-off', v:r.p.onTimeClientSignoff, pct:true },
+                ].map((c:any)=>{ const a=c.v.actual, bm=c.v.benchmark; const has=a!=null; const met = has && (c.low ? (bm>0?a<=bm:true) : (bm>0?a>=bm:a>0)); return { ...c, has, met, text: has ? (c.pct?`${a}%`:a) : '–' }; });
+                const scored = chips.filter((c:any)=>c.has);
+                const status = scored.length===0 ? { t:'No data', cls:'bg-slate-100 text-slate-500' } : scored.every((c:any)=>c.met) ? { t:'On track', cls:'bg-emerald-100 text-emerald-700' } : { t:'Needs attention', cls:'bg-amber-100 text-amber-700' };
+                return (
+                  <div key={r.m.id||r.m.name} className="flex items-center justify-between gap-3 bg-slate-50 rounded-lg px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="text-sm text-slate-700 truncate">{r.m.name}</div>
+                      <div className="flex gap-1.5 mt-1 flex-wrap">
+                        {chips.map((c:any)=>(
+                          <span key={c.k} title={c.has?`Target ${c.pct?c.v.benchmark+'%':c.v.benchmark}`:'No data yet'} className={`text-[11px] px-1.5 py-0.5 rounded ${!c.has?'bg-white text-slate-300':c.met?'bg-white text-emerald-600':'bg-white text-amber-600'}`}>{c.k} <b>{c.text}</b></span>
+                        ))}
+                      </div>
+                    </div>
+                    <span className={`text-xs px-2 py-1 rounded-full whitespace-nowrap ${status.cls}`}>{status.t}</span>
+                  </div>
+                );
+              })}
+              <div className="text-[10px] text-slate-400 pt-1">On-time = deliverables finished by deadline · Projects = active projects now · Sign-off = client sign-offs on time. Hover a chip for the target.</div>
             </div>
           )}
         </S.Card>
