@@ -70,7 +70,7 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const dueIn = (y: number, m0: number, day: number) => ymd(new Date(y, m0, Math.min(day, new Date(y, m0 + 1, 0).getDate())));
 // Monthly billing: the day of month set as "Billing Day of Month" in Project Master (clamped to short months).
 const billingDay = (p: any) => { if (p?.billing !== 'Monthly' || !p.billingDueDate) return 0; const d = Number(String(p.billingDueDate).slice(8, 10)); return d > 0 && d <= 31 ? d : 0; };
-const cycleMode = (p: any) => !!billingDay(p) && (Number(p.monthlyFee) || 0) > 0;
+const cycleMode = (p: any) => !!billingDay(p);
 // The bill a payment belongs to: the latest billing-day on or before the payment date. Paid within the window after
 // it = on time; paid after the window but before the next billing day = late for that bill.
 const cycleFor = (p: any, receivedDate: string) => {
@@ -135,7 +135,9 @@ export function scheduleFor(p: any, items: Coll[], ym: string): { due: string; a
     const [y, m] = ym.split('-').map(Number); const due = dueIn(y, m - 1, billingDay(p));
     if (p.start && due < p.start) return [];
     if (['Completed', 'Dropped'].includes(p.status) && p.end && due > p.end) return [];
-    return [{ due, amount: Number(p.monthlyFee) || 0 }];
+    // Monthly Fee from Project Master; if it is blank, the amount of the most recent payment stands in for it.
+    const latest = [...items].sort((a, b) => String(b.receivedDate).localeCompare(String(a.receivedDate)))[0];
+    return [{ due, amount: Number(p.monthlyFee) || latest?.amount || 0 }];
   }
   const by = new Map<string, number>();
   items.filter((c) => ymOf(c.due) === ym).forEach((c) => by.set(c.due, (by.get(c.due) || 0) + c.amount));
