@@ -185,7 +185,7 @@ export default function Team(){
     const names = activeProjectNames(m.name);
     const p = productivityFor(m);
     return (
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4 items-start">
         <div>
           <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-1.5">Active Projects</div>
           <div className="flex flex-wrap gap-1.5">
@@ -193,12 +193,22 @@ export default function Team(){
           </div>
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-1.5">Next {WEEKS} Weeks</div>
-          <div className="flex items-end gap-1.5 h-10">
-            {weeks.map((w:any,i:number)=>{ const n = loadFor(m.name,i); const h = 8+n*7; const cls = n===0?'bg-slate-200':n<=2?'bg-amber-400':'bg-red-500'; return (
-              <div key={i} title={`${w.start.slice(5)} – ${w.end.slice(5)}: ${n} due`} className={`w-3.5 rounded-t ${cls}`} style={{height:h}}></div>
-            );})}
-          </div>
+          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-1.5">Next {WEEKS} Weeks <span className="normal-case tracking-normal font-normal text-slate-300">· items due</span></div>
+          {(() => {
+            const counts = weeks.map((_:any,i:number)=>loadFor(m.name,i));
+            const max = Math.max(1, ...counts);
+            return (
+              <div className="flex items-end gap-2 h-[4.5rem]">
+                {counts.map((n:number,i:number)=>{ const w = weeks[i]; const cls = n===0?'bg-slate-200':n<=2?'bg-amber-400':'bg-red-500'; const h = n===0 ? 4 : 8 + Math.round(n/max*36); return (
+                  <div key={i} title={`${w.start.slice(5)} – ${w.end.slice(5)}: ${n} due`} className="flex-1 max-w-[2.25rem] flex flex-col items-center justify-end gap-0.5 h-full">
+                    <span className={`text-[10px] leading-none ${n? 'text-slate-600 font-medium':'text-slate-300'}`}>{n}</span>
+                    <div className={`w-full rounded-t ${cls}`} style={{height:h}}></div>
+                    <span className="text-[9px] leading-none text-slate-400 pt-0.5">W{i+1}</span>
+                  </div>
+                );})}
+              </div>
+            );
+          })()}
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-1.5">Productivity</div>

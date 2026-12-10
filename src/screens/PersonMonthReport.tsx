@@ -99,12 +99,12 @@ export default function PersonMonthReport({ person, projects, tree, admin }: { p
     if (overdue >= 3 || (onTimePct !== null && onTimePct < 60)) verdict = { label: 'Needs attention', cls: 'bg-red-100 text-red-700', text: `${overdue} item${overdue === 1 ? ' is' : 's are'} overdue${onTimePct !== null ? ` and ${onTimePct}% of this month's completions were on time` : ''}.` };
     else if (completed > 0 && overdue === 0 && (onTimePct === null || onTimePct >= 85)) verdict = { label: 'Strong', cls: 'bg-emerald-100 text-emerald-700', text: `${completed} item${completed === 1 ? '' : 's'} completed, nothing overdue${onTimePct !== null ? `, ${onTimePct}% on time` : ''}.` };
     else verdict = { label: 'On track', cls: 'bg-blue-100 text-blue-700', text: completed ? `${completed} item${completed === 1 ? '' : 's'} completed${overdue ? `, ${overdue} overdue` : ''}.` : (openAssigned ? `No completions logged this month yet; ${openAssigned} item${openAssigned === 1 ? '' : 's'} open.` : 'No assigned work recorded for this month.') };
-    return { perProject, completed, impl: sum('impl'), phases: sum('phases'), docs: sum('docs'), overdue, openAssigned, onTimePct, deliveryRate, avgDelay, trend: trendMonths.map((m) => ({ m, n: trend[m] })), verdict, clients: new Set(perProject.filter((r) => r.ms + r.st + r.impl + r.phases + r.docs > 0).map((r) => r.client || r.name)).size };
+    return { perProject, completed, impl: sum('impl'), phases: sum('phases'), docs: sum('docs'), overdue, openAssigned, onTimePct, deliveryRate, avgDelay, trend: trendMonths.map((m) => ({ m, n: trend[m] })), verdict, clients: new Set(perProject.filter((r) => r.ms + r.st + r.impl + r.phases + r.docs > 0).map((r) => r.name)).size };
   }, [person, projects, tree, month, email]);
 
   const maxTrend = Math.max(1, ...data.trend.map((t) => t.n));
   const tile = (label: string, value: React.ReactNode, tone = 'text-slate-800', sub?: string) => (
-    <S.Card className="p-3">
+    <S.Card className="p-3.5">
       <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">{label}</div>
       <div className={`text-xl font-semibold mt-0.5 ${tone}`}>{value}</div>
       {sub && <div className="text-[11px] text-slate-400 mt-0.5">{sub}</div>}
@@ -117,7 +117,7 @@ export default function PersonMonthReport({ person, projects, tree, admin }: { p
       <div className="flex items-center gap-2 flex-wrap mb-3">
         <div>
           <div className="text-sm font-semibold text-slate-800">Monthly Work Report</div>
-          <div className="text-[11px] text-slate-400">Client-wise work by {person.name} — completed, implemented, documents, overdue</div>
+          <div className="text-[11px] text-slate-400">Project-wise work by {person.name} — completed, implemented, documents, overdue</div>
         </div>
         <div className="ml-auto flex items-center gap-1 bg-slate-100 rounded-lg p-0.5">
           <button onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Previous month" className="px-2 py-1 rounded-md text-slate-500 hover:bg-white">‹</button>
@@ -132,18 +132,18 @@ export default function PersonMonthReport({ person, projects, tree, admin }: { p
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-4">
-        {tile('Completed', data.completed, 'text-emerald-600', 'milestones + sub tasks')}
+        {tile('Completed', data.completed, 'text-emerald-600', 'MS + sub tasks')}
         {tile('Implemented', data.impl, 'text-violet-600', 'client accepted')}
-        {tile('Phases', data.phases, 'text-slate-800', 'closed with their work')}
+        {tile('Phases', data.phases, 'text-slate-800', 'closed')}
         {tile('Documents', data.docs, 'text-amber-600', 'uploaded')}
-        {tile('On-time', data.onTimePct === null ? '—' : `${data.onTimePct}%`, data.onTimePct === null ? 'text-slate-300' : data.onTimePct >= 85 ? 'text-emerald-600' : data.onTimePct >= 60 ? 'text-amber-600' : 'text-red-600', data.deliveryRate === null ? 'of completions' : `${data.deliveryRate}% of due items done`)}
+        {tile('On-time', data.onTimePct === null ? '—' : `${data.onTimePct}%`, data.onTimePct === null ? 'text-slate-300' : data.onTimePct >= 85 ? 'text-emerald-600' : data.onTimePct >= 60 ? 'text-amber-600' : 'text-red-600', data.deliveryRate === null ? 'of completions' : `${data.deliveryRate}% of due done`)}
         {tile('Overdue now', data.overdue, data.overdue ? 'text-red-600' : 'text-slate-800', data.overdue ? `avg ${data.avgDelay}d late` : `${data.openAssigned} open item${data.openAssigned === 1 ? '' : 's'}`)}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_220px] gap-4 items-start">
         <div className="border border-slate-200 rounded-xl overflow-hidden">
           <div className="grid grid-cols-[1fr_repeat(5,3.2rem)] gap-1 px-3 py-2 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-            <span>Client / Project</span><span className="text-center" title="Milestones completed">MS</span><span className="text-center" title="Sub tasks completed">ST</span><span className="text-center" title="Implemented">Impl</span><span className="text-center" title="Documents uploaded">Docs</span><span className="text-center" title="Overdue now">Late</span>
+            <span>Project</span><span className="text-center" title="Milestones completed">MS</span><span className="text-center" title="Sub tasks completed">ST</span><span className="text-center" title="Implemented">Impl</span><span className="text-center" title="Documents uploaded">Docs</span><span className="text-center" title="Overdue now">Late</span>
           </div>
           {data.perProject.length === 0 && <div className="text-center text-xs text-slate-400 py-8">No work recorded for {person.name} in {monthLabel(month)}.</div>}
           {data.perProject.map((r: any) => {
@@ -154,7 +154,7 @@ export default function PersonMonthReport({ person, projects, tree, admin }: { p
                   className="w-full grid grid-cols-[1fr_repeat(5,3.2rem)] gap-1 items-center px-3 py-2.5 text-left hover:bg-slate-50 transition-colors">
                   <span className="min-w-0 flex items-center gap-1.5">
                     <svg viewBox="0 0 24 24" className={`w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
-                    <span className="min-w-0"><span className="block text-sm font-medium text-slate-800 truncate">{r.client || r.name}</span>{r.client && r.client !== r.name && <span className="block text-[11px] text-slate-400 truncate">{r.name}</span>}</span>
+                    <span className="min-w-0 text-sm font-medium text-slate-800 truncate" title={r.name}>{r.name}</span>
                   </span>
                   {[r.ms, r.st, r.impl, r.docs].map((v: number, i: number) => <span key={i} className={`text-center text-sm ${v ? 'font-semibold text-slate-700' : 'text-slate-300'}`}>{v}</span>)}
                   <span className={`text-center text-sm ${r.overdue ? 'font-semibold text-red-600' : 'text-slate-300'}`}>{r.overdue}</span>
@@ -177,18 +177,22 @@ export default function PersonMonthReport({ person, projects, tree, admin }: { p
           })}
         </div>
 
-        <div className="border border-slate-200 rounded-xl p-3">
-          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-2">Completed per month</div>
-          <div className="flex items-end gap-2 h-24">
+        <div className="border border-slate-200 rounded-xl p-4">
+          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-3">Completed per month</div>
+          <div className="flex items-end gap-2 h-[6.5rem] border-b border-slate-200">
             {data.trend.map((t) => (
-              <div key={t.m} className="flex-1 flex flex-col items-center justify-end gap-1 h-full" title={`${monthLabel(t.m)}: ${t.n} completed`}>
-                <span className="text-[10px] text-slate-500">{t.n || ''}</span>
-                <div className={`w-full rounded-t ${t.m === month ? 'bg-violet-500' : 'bg-slate-300'} bar-up`} style={{ height: `${Math.max(4, Math.round(t.n / maxTrend * 70))}px` }}></div>
-                <span className="text-[9px] text-slate-400">{new Date(+t.m.slice(0, 4), +t.m.slice(5) - 1, 1).toLocaleString('en-US', { month: 'short' })}</span>
+              <div key={t.m} className="flex-1 min-w-0 flex flex-col items-center justify-end gap-1 h-full" title={`${monthLabel(t.m)}: ${t.n} completed`}>
+                <span className={`text-[10px] leading-none ${t.n ? 'text-slate-600 font-medium' : 'text-slate-300'}`}>{t.n}</span>
+                <div className={`w-full max-w-[1.75rem] rounded-t ${t.m === month ? 'bg-violet-500' : 'bg-slate-300'} bar-up`} style={{ height: `${t.n ? 6 + Math.round(t.n / maxTrend * 62) : 3}px` }}></div>
               </div>
             ))}
           </div>
-          <div className="text-[11px] text-slate-400 mt-3 leading-snug">Across {data.clients} client{data.clients === 1 ? '' : 's'} this month. “On-time” compares completion date with deadline; “Late” counts items still open past their deadline.</div>
+          <div className="flex gap-2 pt-1">
+            {data.trend.map((t) => (
+              <span key={t.m} className={`flex-1 min-w-0 text-center text-[10px] ${t.m === month ? 'text-violet-600 font-semibold' : 'text-slate-400'}`}>{new Date(+t.m.slice(0, 4), +t.m.slice(5) - 1, 1).toLocaleString('en-US', { month: 'short' })}</span>
+            ))}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-3 leading-snug">Across {data.clients} project{data.clients === 1 ? '' : 's'} this month. “On-time” compares completion date with deadline; “Late” counts items still open past their deadline.</div>
         </div>
       </div>
     </div>
