@@ -2060,8 +2060,23 @@ export const phaseMilestonesReady = (ph) => ph.milestones.length>0 && ph.milesto
 // Management (same {projectId,phaseId,msId,stId} shape Phases.tsx's own deep-link effect reads),
 // sorted most-overdue-first so the most urgent items lead in either surface.
 // Carry Forwarded by anyone below L2 waits for an L1/L2 decision (item.carryApproval.state === 'Pending').
-export const carryNeedsApproval = (item: any) => item?.status==='Carry Forwarded' && item?.carryApproval?.state==='Pending';
-export const carryDays = (item: any): number | null => item?.carryApproval?.at ? Math.max(0, Math.floor((Date.now() - new Date(item.carryApproval.at).getTime())/86400000)) : null;
+// `team` (project team or roster, [{name, level}]) lets us also catch carry-forwards made before approvals existed: no
+// carryApproval record, but the last carrier is below L2 (or unknown) -> treat as waiting.
+export const carryNeedsApproval = (item: any, team?: any[]) => {
+  if (item?.status!=='Carry Forwarded') return false;
+  if (item.carryApproval) return item.carryApproval.state==='Pending';
+  const last = (item.carryForwards||[]).slice(-1)[0];
+  if (!last || !team) return false;
+  const lvl = (team.find((t: any) => t.name===last.by)||{}).level;
+  return !(lvl==='L1' || lvl==='L2');
+};
+// The pending request for an item, synthesised from the last carry-forward when it predates carryApproval records.
+export const carryRequest = (item: any) => {
+  if (item?.carryApproval) return item.carryApproval;
+  const last = (item?.carryForwards||[]).slice(-1)[0] || {};
+  return { state:'Pending', by:last.by||'', byLevel:'', at:last.at||'', from:last.from||'', to:last.to||item?.deadline||'', prevStatus:'In Progress', reason:last.reason||'' };
+};
+export const carryDays = (item: any): number | null => { const at = carryRequest(item).at; return at ? Math.max(0, Math.floor((Date.now() - new Date(at).getTime())/86400000)) : null; };
 export const myPendingApprovals = (projects: any[], tree: any, myProfile: any, admin: any) => {
   if (!myProfile) return [];
   const out: any[] = [];
@@ -2078,11 +2093,11 @@ export const myPendingApprovals = (projects: any[], tree: any, myProfile: any, a
       (ph.milestones||[]).forEach((ms: any) => {
         if (myLevel===msApprover && ms.review==='Pending Review') out.push({ project:p.name, label:`Approve milestone — ${ms.name}`, days:daysPending(ms), projectId:p.id, phaseId:ph.id, msId:ms.id });
         if (ms.review==='Implemented Review' && !ms.headApprovedImpl && (ms.implChain||[])[0]===myLevel) out.push({ project:p.name, label:`Approve Implemented — ${ms.name}`, days:daysPending(ms), projectId:p.id, phaseId:ph.id, msId:ms.id });
-        if (carryNeedsApproval(ms) && (myLevel==='L1'||myLevel==='L2')) out.push({ project:p.name, label:`Approve carry forward — ${ms.name}`, days:carryDays(ms), projectId:p.id, phaseId:ph.id, msId:ms.id });
+        if (carryNeedsApproval(ms, p.team) && (myLevel==='L1'||myLevel==='L2')) out.push({ project:p.name, label:`Approve carry forward — ${ms.name}`, days:carryDays(ms), projectId:p.id, phaseId:ph.id, msId:ms.id });
         (ms.subtasks||[]).forEach((s: any) => {
           if (myLevel===stApprover && s.review==='Pending Review') out.push({ project:p.name, label:`Approve sub task — ${s.name}`, days:daysPending(s), projectId:p.id, phaseId:ph.id, msId:ms.id, stId:s.id });
           if (s.review==='Implemented Review' && !s.headApprovedImpl && (s.implChain||[])[0]===myLevel) out.push({ project:p.name, label:`Approve Implemented — ${s.name}`, days:daysPending(s), projectId:p.id, phaseId:ph.id, msId:ms.id, stId:s.id });
-          if (carryNeedsApproval(s) && (myLevel==='L1'||myLevel==='L2')) out.push({ project:p.name, label:`Approve carry forward — ${s.name}`, days:carryDays(s), projectId:p.id, phaseId:ph.id, msId:ms.id, stId:s.id });
+          if (carryNeedsApproval(s, p.team) && (myLevel==='L1'||myLevel==='L2')) out.push({ project:p.name, label:`Approve carry forward — ${s.name}`, days:carryDays(s), projectId:p.id, phaseId:ph.id, msId:ms.id, stId:s.id });
         });
       });
       if (myLevel===phApprover && phaseMilestonesReady(ph) && !ph.headConfirmedComplete && !ph.onHold) out.push({ project:p.name, label:`Confirm phase complete — ${ph.name}`, days:null, projectId:p.id, phaseId:ph.id });
@@ -2138,14 +2153,14 @@ export const INACTIVITY_NOTICE_DAYS = 2;
 // `stuck` to decide whether to render red or a neutral color.
 export const totalPendingApprovals = (projects: any[], tree: any): { total: number; stuck: number } => {
   let total = 0, stuck = 0;
-  const tally = (item: any) => { if (item.review) { total++; if ((daysPending(item) ?? 0) >= STUCK_APPROVAL_DAYS) stuck++; } else if (carryNeedsApproval(item)) { total++; if ((carryDays(item) ?? 0) >= STUCK_APPROVAL_DAYS) stuck++; } };
+  const tally = (item: any, team?: any[]) => { if (item.review) { total++; if ((daysPending(item) ?? 0) >= STUCK_APPROVAL_DAYS) stuck++; } else if (carryNeedsApproval(item, team)) { total++; if ((carryDays(item) ?? 0) >= STUCK_APPROVAL_DAYS) stuck++; } };
   // Same On Hold exclusion -- the sidebar's Phase Management/Client Approval badge shouldn't keep
   // counting a held project's frozen-in-place pending items.
   projects.filter((p: any) => !isProjectInactive(p)).forEach((p: any) => {
     (tree[p.id]||[]).forEach((ph: any) => {
       (ph.milestones||[]).forEach((ms: any) => {
-        tally(ms);
-        (ms.subtasks||[]).forEach((s: any) => tally(s));
+        tally(ms, p.team);
+        (ms.subtasks||[]).forEach((s: any) => tally(s, p.team));
       });
     });
   });
