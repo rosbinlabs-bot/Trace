@@ -537,7 +537,7 @@ export default function Phases(){
         if(ms.review==='Implemented Review' && !ms.headApprovedImpl && (ms.implChain||[])[0]===actor && isUrgent(ms.deadline)) myActionItems.push({ ph, ms, label:`Approve Implemented — ${ms.name}` });
         if(canDecideCarry && S.carryNeedsApproval(ms, roster)) myActionItems.push({ ph, ms, label:`Approve carry forward — ${ms.name}` });
         (ms.subtasks||[]).forEach(s=>{
-          if(canDecideCarry && S.carryNeedsApproval(s, roster)) myActionItems.push({ ph, ms, st:s, label:`Approve carry forward — ${s.name}` });
+          if(canDecideCarry && S.carryNeedsApproval(s, roster)) myActionItems.push({ ph, ms, st:s, carry:true, label:`Approve carry forward — ${s.name}` });
           if(!S.isApproved(s) && !s.review && isTagged(s, actor) && isUrgent(s.deadline)) myActionItems.push({ ph, ms, st:s, label:`Update status — ${s.name}` });
           if(actor===stApproverLevel && s.review && s.review!=='Implemented Review' && isUrgent(s.deadline)) myActionItems.push({ ph, ms, st:s, label:`Approve sub task — ${s.name}` });
           if(s.review==='Implemented Review' && !s.headApprovedImpl && (s.implChain||[])[0]===actor && isUrgent(s.deadline)) myActionItems.push({ ph, ms, st:s, label:`Approve Implemented — ${s.name}` });
@@ -546,7 +546,7 @@ export default function Phases(){
       if(actor===phaseApproverLevel && S.phaseMilestonesReady(ph) && !ph.headConfirmedComplete && !ph.onHold && isUrgent(ph.end)) myActionItems.push({ ph, label:`Confirm phase complete — ${ph.name}` });
     });
   }
-  const jumpTo = (a) => { setSelectedPhaseId(a.ph.id); setSelectedMsId(a.ms ? a.ms.id : null); setActionOpen(false); };
+  const jumpTo = (a) => { setSelectedPhaseId(a.ph.id); setSelectedMsId(a.ms ? a.ms.id : null); setActionOpen(false); if(a.carry && a.st) setDetailStIds({ phId:a.ph.id, msId:a.ms.id, stId:a.st.id }); };
   const [actionOpen, setActionOpen] = useState(false);
 
   // ---- Client Remarks: every un-dismissed remark the client has posted on this project ----
