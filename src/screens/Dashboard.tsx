@@ -35,6 +35,20 @@ function CountUp({ value, duration=1000 }:{ value:string|number; duration?:numbe
   return <>{text.replace(/\d+(?:\.\d+)?/g, m=>{ const v = shown[n++]; return v===undefined ? m : v.toFixed((m.split('.')[1]||'').length); })}</>;
 }
 
+// One benchmark-vs-actual cell for the Team Performance card (same colouring rules as Team Management's MetricCell).
+const PerfCell = ({ actual, benchmark, pct, lowerIsBetter }: any) => {
+  if (actual == null) return <span className="text-xs text-slate-300">No data yet</span>;
+  const met = lowerIsBetter ? (benchmark > 0 ? actual <= benchmark : true) : (benchmark > 0 ? actual >= benchmark : actual > 0);
+  const w = benchmark > 0 ? Math.min(100, Math.round(actual / benchmark * 100)) : (actual > 0 ? 100 : 0);
+  const f = (v: any) => pct ? `${v}%` : v;
+  return (
+    <div>
+      <div className="flex items-baseline gap-1"><span className={`text-sm font-semibold ${met ? 'text-emerald-600' : 'text-slate-700'}`}>{f(actual)}</span><span className="text-[10px] text-slate-400">/ {f(benchmark)}</span></div>
+      <div className="h-1 bg-slate-200 rounded-full mt-1 overflow-hidden"><div className={`h-full ${met ? 'bg-emerald-500' : 'bg-amber-400'}`} style={{ width: w + '%' }}></div></div>
+    </div>
+  );
+};
+
 export default function Dashboard(){
   const navigate = useNavigate();
   const { tree } = React.useContext(S.PhaseDataContext);
@@ -125,6 +139,26 @@ export default function Dashboard(){
   const deptTotals: any = {};
   team.forEach((m:any)=>{ if (m.dept==='Management') return; (deptTotals[m.dept]=deptTotals[m.dept]||[]).push(m.util); });
   const deptAvg = Object.entries(deptTotals).map(([d,arr]: any) =>[d, Math.round(arr.reduce((a:number,b:number)=>a+b,0)/arr.length)]).sort((a:any,b:any)=>b[1]-a[1]);
+
+  // Team Performance card: only PMS-department members, scored exactly as Team Management's Team Productivity
+  // (benchmarks from Administration -> Team Productivity; actuals from Phase Management + Project Master).
+  const pmsPerf = React.useMemo(() => {
+    const items: any[] = [];
+    projects.forEach((pr:any) => (tree[pr.id]||[]).forEach((ph:any) => (ph.milestones||[]).forEach((ms:any) => { items.push(ms); (ms.subtasks||[]).forEach((st:any) => items.push(st)); })));
+    return team.filter((m:any) => /^pms$/i.test(String(m.dept||'').trim())).map((m:any) => {
+      const mine = items.filter((it:any) => (it.assignees||[]).includes(m.name));
+      const done = mine.filter((it:any) => S.isApproved(it) && it.deadline && it.actualDate);
+      const onTime = done.length ? Math.round(done.filter((it:any)=>it.actualDate<=it.deadline).length/done.length*100) : null;
+      const signed = mine.filter((it:any) => it.clientApprovedImpl && it.deadline && it.clientAcceptedDate);
+      const signOn = signed.length ? Math.round(signed.filter((it:any)=>it.clientAcceptedDate<=it.deadline).length/signed.length*100) : null;
+      const bench = { ...S.DEFAULT_PRODUCTIVITY_BENCHMARK, ...((m.id && (admin.productivity||{})[m.id]) || {}) };
+      return { m, p: {
+        onTimeDelivery: { benchmark:bench.onTimeDelivery, actual:onTime },
+        concurrentProjects: { benchmark:bench.concurrentProjects, actual:m.activeProjectCount },
+        onTimeClientSignoff: { benchmark:bench.onTimeClientSignoff, actual:signOn },
+      } };
+    }).sort((a:any,b:any)=>String(a.m.name).localeCompare(String(b.m.name)));
+  }, [team, projects, tree, admin.productivity]);
 
   // ---- on-time delivery rate — replaces the old unused `margin`/`sla` legacy columns (never
   // exposed in any edit UI, so always empty for real projects) with something computed live: of
@@ -654,17 +688,25 @@ export default function Dashboard(){
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
         <S.Card className="p-4 dash-rise" style={ri(16)}>
-          <div className="font-semibold text-slate-800 mb-3">Utilization by Department</div>
-          <div className="space-y-2.5">
-            {deptAvg.map(([d,pct]:any)=>(
-              <div key={d} className="flex items-center gap-3">
-                <div className="w-28 text-sm text-slate-600 truncate">{d||'Unassigned'}</div>
-                <div className="flex-1 h-2.5 bg-slate-100 rounded-full"><div className={`h-2.5 rounded-full bar-wipe ${pct>90?'bg-red-500':pct>75?'bg-amber-500':'bg-emerald-500'}`} style={{width:Math.min(100,pct)+'%'}}></div></div>
-                <div className="w-10 text-right text-xs text-slate-500">{pct}%</div>
-              </div>
-            ))}
-            {deptAvg.length===0 && <div className="text-sm text-slate-400">No team members yet.</div>}
+          <div className="flex items-center justify-between mb-3">
+            <div className="font-semibold text-slate-800">Team Performance <span className="text-xs font-normal text-slate-400">· PMS department</span></div>
+            <Link to="/team" className="text-xs text-brand-600 hover:text-brand-700">Team Management →</Link>
           </div>
+          {pmsPerf.length===0 ? <div className="text-sm text-slate-400">No active PMS team members yet.</div> : (
+            <div className="space-y-2">
+              <div className="grid grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))] gap-2 text-[10px] uppercase tracking-wide text-slate-400 px-2">
+                <span>Member</span><span>On-time delivery</span><span>Projects at a time</span><span>On-time sign-off</span>
+              </div>
+              {pmsPerf.map((r:any)=>(
+                <div key={r.m.id||r.m.name} className="grid grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))] gap-2 items-center bg-slate-50 rounded-lg px-2 py-2">
+                  <div className="min-w-0"><div className="text-sm text-slate-700 truncate">{r.m.name}</div><div className="text-[10px] text-slate-400 truncate">{[r.m.level, r.m.role].filter(Boolean).join(' · ')}</div></div>
+                  <PerfCell actual={r.p.onTimeDelivery.actual} benchmark={r.p.onTimeDelivery.benchmark} pct/>
+                  <PerfCell actual={r.p.concurrentProjects.actual} benchmark={r.p.concurrentProjects.benchmark} lowerIsBetter/>
+                  <PerfCell actual={r.p.onTimeClientSignoff.actual} benchmark={r.p.onTimeClientSignoff.benchmark} pct/>
+                </div>
+              ))}
+            </div>
+          )}
         </S.Card>
         <S.Card className="p-4 dash-rise" style={ri(17)}>
           <div className="font-semibold text-slate-800 mb-3">Issue Register</div>
