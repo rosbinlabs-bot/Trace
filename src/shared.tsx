@@ -317,7 +317,7 @@ export const DEFAULT_PROJECT_SETTINGS: any = {
   engagementTypes: ['Fixed Scope','Retainer'],
   // Shared status vocabulary used by Phases, Milestones and Sub Tasks in Phase Management. The
   // derivation rules differ per level (see Phases()), but the label set itself is one shared list.
-  itemStatuses: ['Not Started','In Progress','Completed','On Hold','Implemented'],
+  itemStatuses: ['Not Started','In Progress','Completed','On Hold','Carry Forwarded','Implemented'],
   // Priority Master (Administration -> Masters -> Priority Master) — shared priority vocabulary.
   priorityLevels: ['High','Medium','Normal','Low'],
   // Function Master (Administration -> Masters -> Function Master) — used by the Document Library's
@@ -948,6 +948,7 @@ export const NOTIFICATION_EVENTS: NotifEvent[] = [
   nev("Delivery progress", "Phase Completed", "Phase completed", "A phase is confirmed complete", [1, 1, 1], [1, 1, 0]),
   nev("Delivery progress", "Pending Review", "Waiting for approval", "An item is sent up for review or sign-off", [1, 1, 1], [1, 1, 0]),
   nev("Delivery progress", "Remark Added", "Remarks added", "Someone adds a remark on a milestone or sub task", [1, 1, 0], [1, 1, 0]),
+  nev("Delivery progress", "Carry Forwarded", "Carried forward", "A milestone or sub task is carried forward to a new date", [1, 1, 1], [1, 1, 0]),
   nev("Delivery progress", "Implemented", "Marked Implemented", "An item is marked Implemented and goes to the client for sign-off", [1, 1, 1], [1, 1, 0]),
   nev("Client sign-off", "Client Requested Changes", "Client requested changes", "A client asks for changes on an item", [1, 1, 1], [1, 0, 0]),
   nev("Client sign-off", "Client Remark", "Client remarks", "A client posts a remark", [1, 1, 1], [1, 0, 0]),
@@ -1105,7 +1106,7 @@ export const statusColor = (s) => ({
   'Rejected':'bg-red-100 text-red-700','In Progress ':'bg-blue-100 text-blue-700',
   'Delayed':'bg-orange-100 text-orange-700','Terminated':'bg-red-100 text-red-700',
   'Yet to Start':'bg-slate-100 text-slate-500','Dropped':'bg-rose-100 text-rose-700',
-  'Implemented':'bg-violet-600 text-white',
+  'Implemented':'bg-violet-600 text-white','Carry Forwarded':'bg-sky-100 text-sky-700',
   'Resolved':'bg-emerald-100 text-emerald-700','Closed':'bg-slate-200 text-slate-600',
   'Pending Sign-off':'bg-amber-100 text-amber-700',
 }[s] || 'bg-slate-100 text-slate-600');
@@ -1693,6 +1694,7 @@ export const NOTIF_TONE = {
   'Calendar Reminder':          { icon:'calendar',     bg:'bg-blue-50',    text:'text-blue-500'    },
   'Calendar Cancelled':         { icon:'ban',           bg:'bg-red-50',     text:'text-red-500'     },
   'Implemented':                { icon:'rocket',        bg:'bg-violet-50',  text:'text-violet-500'  },
+  'Carry Forwarded':            { icon:'calendar',      bg:'bg-sky-50',     text:'text-sky-500'     },
   'Client Requested Changes':   { icon:'refresh',       bg:'bg-amber-50',   text:'text-amber-500'   },
   'Client Remark':              { icon:'note',          bg:'bg-blue-50',    text:'text-blue-500'    },
   'User Signup Pending Approval': { icon:'userplus',    bg:'bg-amber-50',   text:'text-amber-500'   },
@@ -2404,6 +2406,7 @@ export const REPORT_CATALOG: any = {
   'Project Reports': [
     { key:'phasecompletion', label:'Phase Completion' },
     { key:'deliverablestatus', label:'Deliverable Status' },
+    { key:'carryforward', label:'Carry Forwarded Items' },
     { key:'overdue', label:'Overdue Activities' },
     { key:'pendingapprovals', label:'Pending Approvals' },
     { key:'deliverablebudget', label:'Deliverable Budget & Hours' },

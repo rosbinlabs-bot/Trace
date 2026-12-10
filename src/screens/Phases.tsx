@@ -63,7 +63,8 @@ export default function Phases(){
   // blocks picker selection; minSelectableDate is undefined (no restriction) for role==='admin'.
   const minSelectableDate = role==='admin' ? undefined : S.addDays(S.TODAY_ISO, -7);
 
-  const ITEM_STATUS_OPTS = (settings.itemStatuses && settings.itemStatuses.length) ? settings.itemStatuses : S.DEFAULT_PROJECT_SETTINGS.itemStatuses;
+  // 'Carry Forwarded' is a built-in status: a saved status list from before it existed still gets it.
+  const ITEM_STATUS_OPTS = (() => { const l = (settings.itemStatuses && settings.itemStatuses.length) ? settings.itemStatuses : S.DEFAULT_PROJECT_SETTINGS.itemStatuses; return l.includes('Carry Forwarded') ? l : [...l, 'Carry Forwarded']; })();
 
   const phases = tree[activeProj] || [];
   const setPhases = (updater) => setTree(t => ({...t, [activeProj]: typeof updater==='function'? updater(t[activeProj]||[]) : updater}));
@@ -135,6 +136,7 @@ export default function Phases(){
   // to hear about, without spamming a notification for every junior contributor's routine edit.
   const isSeniorActor = () => S.levelNum(actor) <= 3;
   const setMsStatus = (phId, msId, val) => {
+    if(val==='Carry Forwarded'){ openCarry('milestone', phId, msId); return; }
     mutMs(phId, msId, m => ({...S.applyStatus(m, val, 'milestone', actor), statusAlert: (val==='On Hold' && isSeniorActor()) ? {status:'On Hold', by:actor, at:new Date().toISOString()} : null}));
     const ph = phases.find(p=>p.id===phId); const ms = ph && ph.milestones.find(m=>m.id===msId);
     if(!ph || !ms) return;
@@ -154,6 +156,7 @@ export default function Phases(){
     }
   };
   const setStStatus = (phId, msId, stId, val) => {
+    if(val==='Carry Forwarded'){ openCarry('subtask', phId, msId, stId); return; }
     mutSt(phId, msId, stId, s => ({...S.applyStatus(s, val, 'subtask', actor), statusAlert: (val==='On Hold' && isSeniorActor()) ? {status:'On Hold', by:actor, at:new Date().toISOString()} : null}));
     const ph = phases.find(p=>p.id===phId); const ms = ph && ph.milestones.find(m=>m.id===msId);
     const st = ms && (ms.subtasks||[]).find(s=>s.id===stId);
@@ -314,6 +317,24 @@ export default function Phases(){
       message:`Phase "${ph.name}" has been confirmed Completed by ${actor}.` });
   };
 
+  // ---- Carry Forwarded: the item is pushed to a new date, picked by whoever is carrying it forward ----
+  const [cf, setCf] = useState<any>(null); // { level, phId, msId, stId?, date, reason }
+  const openCarry = (level, phId, msId, stId?) => setCf({ level, phId, msId, stId, date:'', reason:'' });
+  const cfItem = (() => { if(!cf) return null; const ph = phases.find(p=>p.id===cf.phId); const ms = ph && ph.milestones.find(m=>m.id===cf.msId); const it = cf.stId ? (ms && (ms.subtasks||[]).find(x=>x.id===cf.stId)) : ms; return it ? { ph, ms, it } : null; })();
+  const confirmCarry = () => {
+    if(!cf || !cfItem || !cf.date || cf.date < S.TODAY_ISO) return;
+    const { ph, ms, it } = cfItem; const who = myProfile?.name || myEmail; const at = new Date().toISOString();
+    const apply = (x) => ({ ...S.applyStatus(x, 'Carry Forwarded', cf.level, actor), deadline: cf.date, statusAlert: null,
+      carryForwards:[...(x.carryForwards||[]), { from:x.deadline||'', to:cf.date, by:who, at, reason:(cf.reason||'').trim() }],
+      remarks:[...(x.remarks||[]), { id:S.uid('RMK'), text:`Carried forward from ${x.deadline||'no date'} to ${cf.date}${(cf.reason||'').trim() ? ` — ${(cf.reason||'').trim()}` : ''}`, by:who, at }] });
+    if(cf.stId) mutSt(cf.phId, cf.msId, cf.stId, apply); else mutMs(cf.phId, cf.msId, apply);
+    const label = cf.level==='subtask' ? 'Sub Task' : 'Milestone';
+    logPhase(`Carried forward ${label.toLowerCase()} "${it.name}" from ${it.deadline||'no date'} to ${cf.date}`);
+    notifyProject({ level:cf.level, itemName:it.name, phaseName:ph.name, phaseId:ph.id, msId:ms.id, stId:cf.stId, type:'Carry Forwarded', priority:'normal',
+      message:`${label} "${it.name}" in phase "${ph.name}" was carried forward by ${who} from ${it.deadline||'no date'} to ${cf.date}${(cf.reason||'').trim() ? ` — ${(cf.reason||'').trim()}` : ''}.` });
+    setCf(null);
+  };
+
   const isTagged = (item, level) => (item.assignees||[]).some(nm=>{ const r=roster.find((x:any)=>x.name===nm); return r && r.level===level; });
 
   const inpFor = (lvl) => `border border-slate-200 rounded px-2 py-1 text-xs focus:outline-none ${S.LEVEL[lvl].focus}`;
@@ -371,9 +392,11 @@ export default function Phases(){
     // Sub tasks: anyone can mark progress/completion — who does it decides whether it still needs
     // review (see S.applyStatus). Milestones stay restricted to tagged assignees, same as before.
     // A read-only Guest teammate never gets an editable control, regardless of tagging.
-    const canEdit = !readOnly && (locked ? actor==='L1' : (level==='subtask' ? true : isTagged(item, actor)));
+    const canEdit = !readOnly && ((locked || item.status==='Implemented') ? actor==='L1' : (level==='subtask' ? true : isTagged(item, actor)));
     if(!canEdit) return <S.Badge cls={S.statusColor(displayStatus)}>{displayStatus}</S.Badge>;
-    const opts = pickableStatuses(level, ms);
+    // An Implemented item must show as Implemented (it isn't a normally-pickable status, so add it for display); only
+    // L1 can move it to something else.
+    const opts = item.status==='Implemented' ? ['Implemented', ...pickableStatuses(level, ms)] : pickableStatuses(level, ms);
     return (
       <select className={inpFor(level)} value={item.status} onChange={e=>onChange(e.target.value)}>
         {opts.map(o=><option key={o}>{o}</option>)}
@@ -1001,6 +1024,22 @@ export default function Phases(){
           </div>
         );
       })()}
+      {cf && cfItem && (
+        <div className="pop-fade fixed inset-0 bg-black/30 flex items-center justify-center z-[60] p-4" onClick={()=>setCf(null)}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5" onClick={e=>e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-1"><div className="font-semibold text-slate-800">Carry forward</div><button className="text-slate-400 hover:text-slate-600" onClick={()=>setCf(null)}>✕</button></div>
+            <div className="text-sm text-slate-600">{cf.level==='subtask'?'Sub task':'Milestone'} <b>{cfItem.it.name}</b>{cfItem.it.deadline ? <> is currently due <b>{cfItem.it.deadline}</b>.</> : '.'} Pick the new date it is carried forward to.</div>
+            <label className="text-[11px] text-slate-400 block mt-3 mb-1">New date</label>
+            <input type="date" min={S.TODAY_ISO} value={cf.date} onChange={e=>setCf({...cf, date:e.target.value})} className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"/>
+            <label className="text-[11px] text-slate-400 block mt-3 mb-1">Reason (optional)</label>
+            <input value={cf.reason} onChange={e=>setCf({...cf, reason:e.target.value})} placeholder="e.g. Waiting on client data" className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"/>
+            <div className="flex justify-end gap-2 mt-4">
+              <button onClick={()=>setCf(null)} className="text-sm px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">Cancel</button>
+              <button onClick={confirmCarry} disabled={!cf.date || cf.date < S.TODAY_ISO} className="text-sm px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40">Carry forward</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

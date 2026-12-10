@@ -43,6 +43,7 @@ const DEFAULTS: Record<string, Record<'teammates' | 'clients', { push: boolean; 
   "Phase Completed": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
   "Pending Review": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
   "Remark Added": { teammates: { push: true, email: false }, clients: { push: true, email: false } },
+  "Carry Forwarded": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
   "Implemented": { teammates: { push: true, email: true }, clients: { push: true, email: false } },
   "Client Requested Changes": { teammates: { push: true, email: true }, clients: { push: false, email: false } },
   "Client Remark": { teammates: { push: true, email: true }, clients: { push: false, email: false } },

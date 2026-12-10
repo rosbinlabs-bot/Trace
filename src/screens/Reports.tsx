@@ -450,6 +450,32 @@ export default function Reports(){
           </div>
         );
       }
+      case 'carryforward': {
+        const cfEntries = allEntries.filter(e=>e.item.status==='Carry Forwarded' || (e.item.carryForwards||[]).length>0);
+        if(cfEntries.length===0) return <div className="text-sm text-slate-400">No milestones or sub tasks have been carried forward.</div>;
+        const carriedNow = cfEntries.filter(e=>e.item.status==='Carry Forwarded').length;
+        const byProj: any = {}; cfEntries.forEach(e=>{ byProj[e.project]=(byProj[e.project]||0)+1; });
+        return (
+          <div>
+            <div className="grid grid-cols-3 gap-3 mb-3">
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Items carried forward</div><div className="text-xl font-semibold text-sky-700">{cfEntries.length}</div></div>
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Still carried forward</div><div className="text-xl font-semibold text-slate-800">{carriedNow}</div></div>
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Total carry-forwards</div><div className="text-xl font-semibold text-slate-800">{cfEntries.reduce((a,e)=>a+(e.item.carryForwards||[]).length,0)}</div></div>
+            </div>
+            <Charts.ChartBlock title="Carry Forwarded Items by Project">
+              <Charts.HBarChartMini data={Object.entries(byProj).map(([project,count]:any)=>({project,count}))} xKey="project" barKey="count" color="#0ea5e9" name="Carried forward"/>
+            </Charts.ChartBlock>
+            {miniTable(cfEntries.map((e,i)=>{ const log = e.item.carryForwards||[]; const last = log[log.length-1]; const first = log[0]; return (
+              <tr key={i}>
+                <S.Td>{e.project}</S.Td><S.Td className="font-medium">{e.item.name}</S.Td><S.Td>{e.level}</S.Td>
+                <S.Td>{first?.from||'—'}</S.Td><S.Td>{last?.to||e.item.deadline||'—'}</S.Td>
+                <S.Td>{last?.by||'—'}</S.Td><S.Td>{log.length}×</S.Td>
+                <S.Td><S.Badge cls={S.statusColor(e.item.status)}>{e.item.status}</S.Badge></S.Td>
+              </tr>
+            );}), ['Project','Item','Level','Original Date','Current Date','Carried By','Times','Status'])}
+          </div>
+        );
+      }
       case 'overdue':
         return overdueEntries.length===0
           ? <div className="text-sm text-slate-400">No overdue milestones or sub tasks — everything is on track.</div>
