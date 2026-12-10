@@ -1,11 +1,12 @@
 import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import * as S from '../shared';
+import * as CR from '../clientRemarks';
 import * as db from '../db';
 
 export default function Phases(){
   const location = useLocation();
-  const { tree, setTree, addNotification } = React.useContext(S.PhaseDataContext);
+  const { tree, setTree, addNotification, notifications } = React.useContext(S.PhaseDataContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const { settings } = React.useContext(S.SettingsContext);
   const { projects: allScopedProjects } = React.useContext(S.ProjectsDataContext);
@@ -463,6 +464,20 @@ export default function Phases(){
   const jumpTo = (a) => { setSelectedPhaseId(a.ph.id); setSelectedMsId(a.ms ? a.ms.id : null); setActionOpen(false); };
   const [actionOpen, setActionOpen] = useState(false);
 
+  // ---- Client Remarks: every un-dismissed remark the client has posted on this project ----
+  const remarksOf = (item, phId, msId, stId?) => CR.mergeRemarks(item, notifications, activeProj, phId, msId, stId);
+  const clientRemarkRows = CR.openClientRemarks(phases, notifications, activeProj);
+  const [remarksOpen, setRemarksOpen] = useState(false);
+  const dismissClientRemark = (r) => {
+    const add = (x) => ({...x, crDismissed:[...(x.crDismissed||[]), r.id]});
+    if(r.st) mutSt(r.phase.id, r.ms.id, r.st.id, add); else mutMs(r.phase.id, r.ms.id, add);
+    logPhase(`Dismissed a client remark on ${r.level.toLowerCase()} "${r.itemName}"`);
+  };
+  const openClientRemark = (r) => {
+    setSelectedPhaseId(r.phase.id); setSelectedMsId(r.ms.id); setRemarksOpen(false);
+    if(r.st) setDetailStIds({ phId:r.phase.id, msId:r.ms.id, stId:r.st.id });
+  };
+
   return (
     <div>
       {docErr && <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">{docErr}</div>}
@@ -530,6 +545,48 @@ export default function Phases(){
                     <span className="text-slate-700 truncate">{a.label}</span>
                     <span className="text-xs text-amber-600 whitespace-nowrap">Go →</span>
                   </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </S.Card>
+
+      {/* Client Remarks — same model as "Needs your action": collapsed summary, click to expand. Each remark the
+          client has posted on this project stays here until someone dismisses it (Dismiss hides it from this list
+          only -- the remark itself stays in the task's own Remarks log). */}
+      <S.Card className={`dash-rise mb-4 overflow-hidden ${clientRemarkRows.length>0?'border-blue-200':''}`}>
+        <button onClick={()=>setRemarksOpen(o=>!o)} className={`w-full flex items-center gap-2 px-4 py-3 text-left ${clientRemarkRows.length>0?'bg-blue-50/40':''}`}>
+          <span className={`text-slate-400 text-xs w-3 shrink-0 inline-block transition-transform duration-200 ${remarksOpen?'rotate-90':''}`}>▶</span>
+          <span className="font-semibold text-slate-800">Client Remarks</span>
+          {clientRemarkRows.length>0 && <S.Badge key={clientRemarkRows.length} cls="bg-blue-100 text-blue-700 badge-pop">{clientRemarkRows.length}</S.Badge>}
+          {!remarksOpen && (
+            <span className="text-xs text-slate-400 truncate ml-1">
+              {clientRemarkRows.length===0 ? '— no open client remarks' : `— ${clientRemarkRows[0].itemName}: “${clientRemarkRows[0].text}”${clientRemarkRows.length>1?` +${clientRemarkRows.length-1} more`:''}`}
+            </span>
+          )}
+        </button>
+        {remarksOpen && (
+          <div className="px-4 pb-4 feed-swap">
+            {clientRemarkRows.length===0 ? (
+              <div className="text-sm text-slate-400">No open client remarks on this project.</div>
+            ) : (
+              <div className="space-y-1.5">
+                {clientRemarkRows.map((r,i)=>(
+                  <div key={r.key} style={{['--i' as any]: i}} className="msg-in flex items-start gap-3 bg-white border border-blue-200 rounded-lg px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-blue-600">{r.kind==='change-request'?'Requested changes':'Client remark'}</span>
+                        <span className="text-xs text-slate-500 truncate">{r.level} · {r.itemName} · {r.phase.name}</span>
+                      </div>
+                      <div className="text-sm text-slate-700 whitespace-pre-wrap break-words mt-0.5">{r.text}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">{r.by}{r.at ? ` · ${new Date(r.at).toLocaleString('en-US',{dateStyle:'medium', timeStyle:'short'})}` : ''}</div>
+                    </div>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <button onClick={()=>openClientRemark(r)} className="text-xs text-blue-600 hover:text-blue-700 whitespace-nowrap">Open →</button>
+                      {!readOnly && <button onClick={()=>dismissClientRemark(r)} className="text-xs text-slate-400 hover:text-red-500 whitespace-nowrap">Dismiss</button>}
+                    </div>
+                  </div>
                 ))}
               </div>
             )}
@@ -680,8 +737,8 @@ export default function Phases(){
                 <div className="mb-4 pb-4 border-b border-slate-100">
                   <label className="text-[10px] text-slate-400 block mb-1.5">Remarks</label>
                   <div className="space-y-2 mb-2 max-h-32 overflow-auto">
-                    {(ms.remarks||[]).length===0 && <div className="text-xs text-slate-300">No remarks yet.</div>}
-                    {(ms.remarks||[]).map((r:any)=>(
+                    {remarksOf(ms,ph.id,ms.id).length===0 && <div className="text-xs text-slate-300">No remarks yet.</div>}
+                    {remarksOf(ms,ph.id,ms.id).map((r:any)=>(
                       <div key={r.id} className={`rounded-lg px-2.5 py-1.5 ${r.kind==='change-request'?'bg-amber-50 border border-amber-200':'bg-slate-50'}`}>
                         {r.kind==='change-request' && <div className="text-[10px] font-semibold text-amber-700 uppercase tracking-wide mb-0.5">Client requested changes</div>}
                         {r.kind==='client' && <div className="text-[10px] font-semibold text-blue-600 uppercase tracking-wide mb-0.5">Client</div>}
@@ -917,8 +974,8 @@ export default function Phases(){
               <div>
                 <label className="text-[10px] text-slate-400 block mb-1.5">Remarks</label>
                 <div className="space-y-2 mb-2 max-h-40 overflow-auto">
-                  {(s.remarks||[]).length===0 && <div className="text-xs text-slate-300">No remarks yet.</div>}
-                  {(s.remarks||[]).map((r:any)=>(
+                  {remarksOf(s,ph.id,ms.id,s.id).length===0 && <div className="text-xs text-slate-300">No remarks yet.</div>}
+                  {remarksOf(s,ph.id,ms.id,s.id).map((r:any)=>(
                     <div key={r.id} className={`rounded-lg px-2.5 py-1.5 ${r.kind==='change-request'?'bg-amber-50 border border-amber-200':'bg-slate-50'}`}>
                       {r.kind==='change-request' && <div className="text-[10px] font-semibold text-amber-700 uppercase tracking-wide mb-0.5">Client requested changes</div>}
                       {r.kind==='client' && <div className="text-[10px] font-semibold text-blue-600 uppercase tracking-wide mb-0.5">Client</div>}
