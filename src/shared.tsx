@@ -1050,7 +1050,7 @@ export const computeTeamRoster = (admin: any, projects: any[], tree: any, catego
 //             lateFactor x pct; only if at least minCollectionPct % of what fell due that month was collected that month.
 export const DEFAULT_INCENTIVE_SETTINGS: any = {
   // ratePerMonth = the default rate; rateByCategory['A'] etc. override it for projects of that Project Master category.
-  pm: { ratePerMonth: 0, rateByCategory: {}, payoutDays: 30 },
+  pm: { ratePerMonth: 0, rateByCategory: {}, payoutDays: 30, windowDays: 7, lateFactor: 0.5 },
   associate: { ratePerProject: 0, minCompletionPct: 80, payByDay: 5 },
   head: { pct: 1.5, windowDays: 7, lateFactor: 0.5, minCollectionPct: 90 },
 };

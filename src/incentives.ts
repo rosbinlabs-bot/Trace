@@ -61,6 +61,36 @@ export const completion = (tree: any, projectId: string, asOf?: string) => {
 export const monthsReceived = (invoices: any[], projectId: string) =>
   new Set((invoices || []).filter((i) => i.project === projectId && i.status === 'Received' && i.receivedDate).map((i) => ymOf(i.receivedDate))).size;
 
+// ---- collections, read from Project Master ----------------------------------------------------------------------
+// Due dates come from Project Master -> Payment Receipts (each receipt's Due Date, Amount, Received Amt and
+// Received Date). Billing Tracker invoices are used only for money that has no Project Master receipt behind it
+// (e.g. the auto-generated monthly invoices, whose due day is itself set from Project Master's Billing Day), and
+// never twice: an invoice already written for a confirmed receipt is skipped.
+export type Coll = { id: string; project: string; due: string; amount: number; received: number; receivedDate: string; source: string };
+export function collectionsFor(p: any, invoices: any[]): Coll[] {
+  const mine = (invoices || []).filter((i) => i.project === p.id);
+  const byId = new Map(mine.map((i) => [i.id, i]));
+  const linked = new Set<string>(), seen = new Set<string>();
+  const out: Coll[] = [];
+  (p.paymentReceipts || []).forEach((r: any) => {
+    const amount = Number(r.amount) || 0;
+    if (!r.due || amount <= 0) return;
+    const inv: any = r.invoiceId ? byId.get(r.invoiceId) : undefined;
+    if (r.invoiceId) linked.add(r.invoiceId);
+    seen.add(`${r.due}|${amount}`);
+    const got = Math.min(amount, r.status === 'Received' ? (Number(r.receivedAmount) || amount) : (Number(r.receivedAmount) || 0));
+    const date = got > 0 ? (r.receivedDate || inv?.receivedDate || String(r.confirmedAt || '').slice(0, 10) || r.due) : '';
+    out.push({ id: `pr-${r.id}`, project: p.id, due: r.due, amount, received: got, receivedDate: date, source: 'Project Master' });
+  });
+  mine.forEach((i: any) => {
+    const amount = Number(i.amount) || 0;
+    if (!i.dueDate || amount <= 0 || linked.has(i.id) || seen.has(`${i.dueDate}|${amount}`)) return;
+    const got = i.status === 'Received';
+    out.push({ id: i.id, project: p.id, due: i.dueDate, amount, received: got ? amount : 0, receivedDate: got ? (i.receivedDate || '') : '', source: 'Billing Tracker' });
+  });
+  return out;
+}
+
 // ---- ledger (approvals) ----------------------------------------------------------------------------------------
 export const closureKey = (projectId: string) => `inc:C:${projectId}`;
 export const pmKey = (projectId: string, userId: string) => `inc:P:${projectId}:${userId}`;
@@ -75,7 +105,17 @@ export function pmRows(projects: any[], tree: any, invoices: any[], admin: any, 
     (p.team || []).forEach((t: any) => {
       const u = userByName(admin, t.name);
       if (!u || !isActiveUser(u) || u.designation !== 'Project Manager') return;
-      const months = monthsReceived(invoices, p.id);
+      // Months of billing received, each credited in full if collected within the window after its Project Master
+      // due date, else at the late factor (weighted by amount when a month is part on time, part late).
+      const byMonth = new Map<string, { within: number; late: number }>();
+      collectionsFor(p, invoices).filter((c) => c.received > 0 && c.receivedDate).forEach((c) => {
+        const ym = ymOf(c.receivedDate); const m = byMonth.get(ym) || { within: 0, late: 0 };
+        if (c.receivedDate <= S.addDays(c.due, st.pm.windowDays)) m.within += c.received; else m.late += c.received;
+        byMonth.set(ym, m);
+      });
+      const monthsDetail = [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([ym, m]) => ({ ym, within: m.within, late: m.late, credit: (m.within + st.pm.lateFactor * m.late) / (m.within + m.late) }));
+      const months = monthsDetail.length;
+      const credit = monthsDetail.reduce((a, d) => a + d.credit, 0);
       const reasons: string[] = [];
       if (p.status !== 'Completed') reasons.push(`Project not closed (${p.status})`);
       if (c.total === 0 || c.done < c.total) reasons.push(`Deliverables ${c.pct}% delivered`);
@@ -83,10 +123,10 @@ export function pmRows(projects: any[], tree: any, invoices: any[], admin: any, 
       const eligible = reasons.length === 0;
       const rec = admin?.[pmKey(p.id, u.id)];
       rows.push({
-        project: p, user: u, months, completion: c, cert, reasons, eligible,
+        project: p, user: u, months, credit, monthsDetail, completion: c, cert, reasons, eligible,
         rate: pmRate(st, p),
-        amount: eligible ? pmRate(st, p) * months : 0,
-        projected: pmRate(st, p) * months,
+        amount: eligible ? pmRate(st, p) * credit : 0,
+        projected: pmRate(st, p) * credit,
         due: cert?.date ? S.addDays(cert.date, st.pm.payoutDays) : '',
         rec, status: !eligible ? 'Not eligible' : rec?.confirmedBy ? 'Confirmed' : 'Awaiting confirmation',
       });
@@ -125,16 +165,18 @@ export function headRows(projects: any[], invoices: any[], admin: any, st: Setti
     (p.team || []).forEach((t: any) => {
       const u = userByName(admin, t.name);
       if (!u || !isActiveUser(u) || u.designation !== 'Project Head') return;
-      const mine = (invoices || []).filter((i) => i.project === p.id);
-      const dueReceived = mine.filter((i) => i.status === 'Received' && ymOf(i.dueDate) === ym);
-      const openDue = S.outstandingCollections([p], mine).filter((i: any) => ymOf(i.dueDate) === ym);
-      const dueTotal = dueReceived.reduce((a, i) => a + (Number(i.amount) || 0), 0) + openDue.reduce((a: number, i: any) => a + (Number(i.amount) || 0), 0);
-      const received = mine.filter((i) => i.status === 'Received' && ymOf(i.receivedDate) === ym);
-      const within = received.filter((i) => i.dueDate && i.receivedDate <= S.addDays(i.dueDate, st.head.windowDays)).reduce((a, i) => a + (Number(i.amount) || 0), 0);
-      const total = received.reduce((a, i) => a + (Number(i.amount) || 0), 0);
-      const sameMonth = received.filter((i) => ymOf(i.dueDate) === ym).reduce((a, i) => a + (Number(i.amount) || 0), 0);
+      const items = collectionsFor(p, invoices);
+      const dueItems = items.filter((c) => ymOf(c.due) === ym);
+      const recvItems = items.filter((c) => c.received > 0 && ymOf(c.receivedDate) === ym);
+      const dueTotal = dueItems.reduce((a, c) => a + c.amount, 0);
+      const isWithin = (c: Coll) => c.receivedDate <= S.addDays(c.due, st.head.windowDays);
+      const within = recvItems.filter(isWithin).reduce((a, c) => a + c.received, 0);
+      const total = recvItems.reduce((a, c) => a + c.received, 0);
+      const sameMonth = recvItems.filter((c) => ymOf(c.due) === ym).reduce((a, c) => a + c.received, 0);
+      const lines: any[] = recvItems.map((c) => ({ project: p.name, amount: c.received, due: c.due, received: c.receivedDate, kind: isWithin(c) ? 'within' : 'late', source: c.source }));
+      dueItems.filter((c) => !(c.received > 0 && ymOf(c.receivedDate) === ym)).forEach((c) => lines.push({ project: p.name, amount: c.amount - c.received, due: c.due, kind: 'open', source: c.source }));
       const r = (byUser[u.id] = byUser[u.id] || { user: u, projects: [], dueTotal: 0, within: 0, late: 0, sameMonth: 0 });
-      r.projects.push({ project: p, dueTotal, within, late: total - within, collected: total });
+      r.projects.push({ project: p, dueTotal, within, late: total - within, collected: total, lines });
       r.dueTotal += dueTotal; r.within += within; r.late += total - within; r.sameMonth += sameMonth;
     });
   });

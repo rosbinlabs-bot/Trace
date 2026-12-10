@@ -60,7 +60,6 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
 
           {/* ---------- Project Manager ---------- */}
           {pm.map((r: any) => {
-            const recvMonths = [...new Set((invoices || []).filter((i: any) => i.project === r.project.id && i.status === 'Received' && i.receivedDate).map((i: any) => I.ymOf(i.receivedDate)))].sort() as string[];
             return (
               <Box key={r.project.id} title={<>Project closure · {r.project.name}</>} right={<S.Badge cls={r.eligible ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}>{r.status}</S.Badge>}>
                 <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-0.5">1 · Eligibility</div>
@@ -69,8 +68,18 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
                 <Check ok={!!r.cert?.date} label="Closure certificate recorded" detail={r.cert?.date ? `Certificate dated ${fmtDate(r.cert.date)}${r.cert.by ? `, recorded by ${r.cert.by}` : ''}.` : 'Not recorded yet — a Project Head / Strategic Lead records it on the Incentives tab.'} />
                 <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mt-3 mb-0.5">2 · Calculation</div>
                 <Line label={`Rate per month billed (indicative) · Category ${r.project.category || '—'}`} value={I.inr(r.rate)} />
-                <Line label={<>Months billing received{recvMonths.length ? <span className="text-slate-400"> ({recvMonths.map((m) => I.monthLabel(m).replace(/ \d{4}$/, (y) => ` ’${y.slice(-2)}`)).join(', ')})</span> : null}</>} value={`× ${r.months}`} />
-                <Line label={`${I.inr(r.rate)} × ${r.months}`} value={I.inr(r.projected)} muted={!r.eligible} />
+                <Line label="Months of billing received" value={`${r.months}`} />
+                {r.monthsDetail.length > 0 && (
+                  <div className="my-1.5 rounded-lg border border-slate-100 overflow-hidden">
+                    <table className="w-full text-[11px]"><thead className="bg-slate-50 text-slate-400"><tr><th className="text-left font-medium px-2 py-1">Month received</th><th className="text-right font-medium px-2">On time</th><th className="text-right font-medium px-2">Late</th><th className="text-right font-medium px-2">Credit</th></tr></thead>
+                      <tbody className="divide-y divide-slate-100">{r.monthsDetail.map((d: any) => (
+                        <tr key={d.ym}><td className="px-2 py-1 text-slate-600">{I.monthLabel(d.ym)}</td><td className="px-2 text-right tabular-nums">{I.inr(d.within)}</td><td className="px-2 text-right tabular-nums text-amber-600">{I.inr(d.late)}</td><td className="px-2 text-right tabular-nums font-medium">{(+d.credit.toFixed(2))}</td></tr>
+                      ))}</tbody></table>
+                    <div className="text-[10px] text-slate-400 px-2 py-1 bg-slate-50/60">Due dates are read from Project Master → Payment Receipts. Collected within {st.pm.windowDays} days of the due date = 1 month; later = {st.pm.lateFactor} month (amount-weighted when a month is part on time, part late).</div>
+                  </div>
+                )}
+                <Line label="Months credited" value={`× ${(+r.credit.toFixed(2))}`} />
+                <Line label={`${I.inr(r.rate)} × ${(+r.credit.toFixed(2))}`} value={I.inr(r.projected)} muted={!r.eligible} />
                 <Line strong label={r.eligible ? 'Incentive payable' : 'Incentive payable (not eligible yet)'} value={r.eligible ? I.inr(r.amount) : I.inr(0)} />
                 {!r.eligible && <div className="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5 mt-2">Would be {I.inr(r.projected)} once: {r.reasons.join('; ').toLowerCase()}.</div>}
                 <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mt-3">3 · Timeline</div>
@@ -103,15 +112,7 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
           {/* ---------- Project Head ---------- */}
           {head && (() => {
             const pct = st.head.pct, lateRate = pct * st.head.lateFactor;
-            const lines: any[] = [];
-            head.projects.forEach((hp: any) => {
-              const mine = (invoices || []).filter((i: any) => i.project === hp.project.id);
-              mine.filter((i: any) => i.status === 'Received' && I.ymOf(i.receivedDate) === month).forEach((i: any) => {
-                const within = !!i.dueDate && i.receivedDate <= S.addDays(i.dueDate, st.head.windowDays);
-                lines.push({ project: hp.project.name, amount: Number(i.amount) || 0, due: i.dueDate, received: i.receivedDate, kind: within ? 'within' : 'late', sameMonth: I.ymOf(i.dueDate) === month });
-              });
-              S.outstandingCollections([hp.project], mine).filter((i: any) => I.ymOf(i.dueDate) === month).forEach((i: any) => lines.push({ project: hp.project.name, amount: Number(i.amount) || 0, due: i.dueDate, kind: 'open', sameMonth: true }));
-            });
+            const lines: any[] = head.projects.flatMap((hp: any) => hp.lines);
             lines.sort((a, b) => String(a.due).localeCompare(String(b.due)));
             return (
               <Box title={<>Collections incentive · {monthLabel}</>} right={<S.Badge cls={head.ratio === null ? 'bg-slate-100 text-slate-500' : head.eligible ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}>{head.ratio === null ? 'Nothing due' : head.eligible ? 'Eligible' : `Below ${st.head.minCollectionPct}%`}</S.Badge>}>
@@ -127,7 +128,7 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
                 <Line strong label={head.eligible ? 'Incentive payable' : 'Incentive payable (not eligible)'} value={I.inr(head.amount)} />
                 {lines.length > 0 && (
                   <div className="mt-3 overflow-x-auto">
-                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-1">Invoice-by-invoice</div>
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-1">Collection-by-collection <span className="normal-case font-normal">(due dates from Project Master)</span></div>
                     <table className="w-full text-[11px]"><thead><tr className="text-slate-400 text-left"><th className="py-1 pr-2 font-medium">Project</th><th className="pr-2 font-medium">Due</th><th className="pr-2 font-medium">Received</th><th className="pr-2 font-medium text-right">Amount</th><th className="font-medium text-right">Earns</th></tr></thead>
                       <tbody className="divide-y divide-slate-100">
                         {lines.map((l, i) => (

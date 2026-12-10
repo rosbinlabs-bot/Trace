@@ -1149,9 +1149,11 @@ function IncentiveSettingsPanel(){
                 </label>
               ))}
             </div>
+            <Field group="pm" field="windowDays" label="On-time window after the collection due date" suffix="days" hint="Due dates come from Project Master → Payment Receipts." />
+            <Field group="pm" field="lateFactor" label="Late collections count as this share of a month" hint="0.5 = half a month's rate, same clause as Project Head." step="0.05" />
             <Field group="pm" field="payoutDays" label="Payout due after closure certificate" suffix="days" />
           </div>
-          <Rules items={['Eligible when the project is marked Completed, every deliverable is delivered and the closure certificate is recorded.','Amount = the rate for the project\'s category × months of billing received.','Due 30 days (or the days above) after the closure certificate date.','Confirmed by the Project Head or the Strategic Lead.']} />
+          <Rules items={['Eligible when the project is marked Completed, every deliverable is delivered and the closure certificate is recorded.','Amount = the rate for the project\'s category × months of billing received, with due dates read from Project Master.','Same late clause as Project Head: a month collected within the window counts in full, a later one at the late share.','Due 30 days (or the days above) after the closure certificate date.','Confirmed by the Project Head or the Strategic Lead.']} />
         </S.Card>
         <S.Card className="p-4">
           <div className="flex items-center justify-between mb-3"><div className="font-semibold text-slate-800">Associate</div><S.Badge cls="bg-sky-100 text-sky-700">Monthly</S.Badge></div>
@@ -1170,7 +1172,7 @@ function IncentiveSettingsPanel(){
             <Field group="head" field="lateFactor" label="Late collections earn this share of the rate" hint="0.5 = half of the rate above." step="0.05" />
             <Field group="head" field="minCollectionPct" label="Minimum collected in the month to be eligible" suffix="%" />
           </div>
-          <Rules items={['Based on the amount collected in the month: full rate if received within the window, reduced rate if later.','Eligible only when at least the minimum % of what fell due that month was collected that month.']} />
+          <Rules items={['Due dates are read from Project Master → Payment Receipts. Based on the amount collected in the month: full rate if received within the window, reduced rate if later.','Eligible only when at least the minimum % of what fell due that month was collected that month.']} />
         </S.Card>
       </div>
     </div>

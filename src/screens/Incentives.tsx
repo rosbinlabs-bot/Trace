@@ -163,7 +163,7 @@ export default function Incentives() {
 
       {/* ---------------- Project Managers ---------------- */}
       {pm.length > 0 && (
-        <Section title="Project Managers — project-closure incentive" sub={`rate by project category × months billing received · when the project is closed, every deliverable is delivered and the closure certificate is recorded · due ${st.pm.payoutDays} days after the certificate · confirmed by the Project Head or Strategic Lead`}>
+        <Section title="Project Managers — project-closure incentive" sub={`rate by project category × months billing received (due dates from Project Master; late collections earn ${st.pm.lateFactor} of a month) · when the project is closed, every deliverable is delivered and the closure certificate is recorded · due ${st.pm.payoutDays} days after the certificate · confirmed by the Project Head or Strategic Lead`}>
           <table className="w-full">
             <thead className="bg-slate-50"><tr><Th>Project</Th><Th>Project Manager</Th><Th>Category</Th><Th right>Deliverables</Th><Th right>Months billed</Th><Th right>Rate / month</Th><Th>Closure certificate</Th><Th>Due</Th><Th right>Incentive</Th><Th>Status</Th><Th> </Th></tr></thead>
             <tbody className="divide-y divide-slate-100">
@@ -173,7 +173,7 @@ export default function Incentives() {
                   <Td>{r.user.name}</Td>
                   <Td>{r.project.category ? <S.Badge cls="bg-violet-50 text-violet-700">{r.project.category}</S.Badge> : <span className="text-slate-300">—</span>}</Td>
                   <Td right>{r.completion.pct}%</Td>
-                  <Td right>{r.months}</Td>
+                  <Td right>{r.months}{Math.abs(r.credit - r.months) > 0.005 && <div className="text-[10px] text-amber-600">{(+r.credit.toFixed(2))} credited</div>}</Td>
                   <Td right>{I.inr(r.rate)}</Td>
                   <Td>{r.cert?.date ? fmtDate(r.cert.date) : canRecordCert(r.project) && r.project.status === 'Completed' ? (
                     <span className="inline-flex items-center gap-1"><input type="date" value={certDraft[r.project.id] ?? S.TODAY_ISO} onChange={(e) => setCertDraft({ ...certDraft, [r.project.id]: e.target.value })} className="border border-slate-200 rounded-lg px-1.5 py-1 text-xs" /><Btn onClick={() => recordCert(r.project)}>Record</Btn></span>
