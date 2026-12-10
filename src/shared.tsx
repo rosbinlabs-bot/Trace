@@ -1999,6 +1999,14 @@ export const docIconTone = (n) => {
 };
 
 // A fresh item (milestone or sub task) always starts here.
+// Sub tasks list oldest deadline first, newest last; undated ones (e.g. a just-added "New Sub Task") go to the
+// bottom. Stable, so same-date / undated items keep the order they were created in. Display-only -- the stored
+// array order is untouched, and every edit is keyed by id.
+export const sortSubtasks = (list: any[] | undefined) => (list||[]).map((x,i)=>({x,i})).sort((a,b)=>{
+  const da=a.x.deadline||'', db=b.x.deadline||'';
+  if(da && db) return da<db ? -1 : da>db ? 1 : a.i-b.i;
+  if(da) return -1; if(db) return 1; return a.i-b.i;
+}).map(o=>o.x);
 export const newItem = (name) => ({
   id:uid('IT'), name, assignees:[], deadline:'', actualDate:'', status:'Not Started', review:'',
   approved:false, docs:[], headApprovedImpl:false, clientApprovedImpl:false, clientAcceptedDate:'',

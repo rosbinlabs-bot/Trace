@@ -563,7 +563,7 @@ export default function Portal(){
                           ))}
                         </div>
                       )}
-                      {msOpen && (ms.subtasks||[]).map(s=>{ const stDelayed = S.isOverdue(s); return (
+                      {msOpen && S.sortSubtasks(ms.subtasks).map(s=>{ const stDelayed = S.isOverdue(s); return (
                         <div key={s.id}>
                           <div className={`flex flex-wrap items-center gap-3 px-3 py-2 pl-16 text-left ${stDelayed?'bg-red-50/30':''}`}>
                             <span className="text-sm text-slate-600 flex-1">{s.name}</span>

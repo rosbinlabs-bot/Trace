@@ -88,8 +88,12 @@ export default function MonthlyPlan(){
   // in the viewed month -- the "major deliverables for the month" -- and add one activity per item
   // not already on the plan (tracked by sourceId). A re-sync never duplicates or overwrites an
   // activity already here, so an edit made after syncing sticks even after syncing again.
+  // Allowed in every state (Draft, Pending Approval and Final): sync only ever APPENDS activities for items
+  // that aren't on the plan yet, so a milestone/sub task added in Phase Management after the plan was confirmed
+  // or finalized still gets picked up. Existing rows -- and the plan's status -- are never touched.
+  const [syncMsg, setSyncMsg] = useState('');
   const syncFromPhases = () => {
-    if (!canEdit || isFinal) return;
+    if (!draftEdit) return;
     const found: any[] = [];
     phases.forEach((ph: any) => {
       (ph.milestones || []).forEach((ms: any) => {
@@ -103,6 +107,10 @@ export default function MonthlyPlan(){
         });
       });
     });
+    const haveNow = new Set(activities.map((r: any) => r.sourceId).filter(Boolean));
+    const addedCount = found.filter((f) => !haveNow.has(f.sourceId)).length;
+    setSyncMsg(addedCount ? `Added ${addedCount} new ${addedCount > 1 ? 'activities' : 'activity'} from Phase Management.` : 'Already in sync — nothing new in Phase Management for this month.');
+    if (addedCount && (isFinal || isPending)) logActivity({ module: 'Monthly Plan', action: `Synced ${addedCount} new item${addedCount > 1 ? 's' : ''} from Phase Management into the ${confirmStatus} plan for ${monthKey}`, project: projMeta.name });
     setPlanData((pd: any) => {
       const acts = pd.activities || [];
       const have = new Set(acts.map((r: any) => r.sourceId).filter(Boolean));
@@ -357,7 +365,8 @@ export default function MonthlyPlan(){
               ) : (
                 <button onClick={() => setConfirmUnfreeze(true)} title="Super Admin only: reopen this finalized plan for editing" className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100"><S.Icon name="lock" className="w-3.5 h-3.5" />Unfreeze plan</button>
               ))}
-              {draftEdit && confirmStatus === 'Draft' && <button onClick={syncFromPhases} className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><S.Icon name="refresh" className="w-3.5 h-3.5" />Sync from Phases</button>}
+              {draftEdit && <button onClick={syncFromPhases} title="Adds milestones / sub tasks due this month that aren't on the plan yet -- works even after the plan is confirmed or final" className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><S.Icon name="refresh" className="w-3.5 h-3.5" />Sync from Phases</button>}
+              {syncMsg && <span className="text-xs text-slate-500">{syncMsg}</span>}
               <button onClick={exportPdf} onMouseEnter={() => { import('jspdf'); import('jspdf-autotable'); }} disabled={exporting || (!activities.length && !objectives.length)} className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-40 disabled:cursor-not-allowed text-white"><S.Icon name="filepdf" className="w-3.5 h-3.5" />{exporting ? 'Preparing…' : 'Export PDF'}</button>
             </div>
           </div>

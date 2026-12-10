@@ -825,7 +825,7 @@ export default function Phases(){
                   {!readOnly && <button onClick={()=>addSt(ph.id,ms.id)} className="text-xs text-blue-600 hover:text-blue-700 font-medium">+ Add sub task</button>}
                 </div>
                 <div className={`rounded-xl border border-blue-100 ${S.LEVEL.subtask.tint} divide-y divide-blue-100`}>
-                  {(ms.subtasks||[]).map((s, si)=>{ const stLock=S.isApproved(s); const genDis=readOnly||(stLock&&actor!=='L1'); const overdue=S.isOverdue(s); return (
+                  {S.sortSubtasks(ms.subtasks).map((s, si)=>{ const stLock=S.isApproved(s); const genDis=readOnly||(stLock&&actor!=='L1'); const overdue=S.isOverdue(s); return (
                     <div key={s.id} id={`st-${s.id}`} style={{['--i' as any]: si}} className={`msg-in flex flex-wrap items-center gap-2 px-2 py-2 ${overdue?'bg-red-50':''}`}>
                       {overdue && <span title="Deadline exceeded — not completed" className="text-red-500"><S.Icon name="alert" className="w-3.5 h-3.5"/></span>}
                       <StatusAlertIcon item={s} onClear={()=>clearStAlert(ph.id,ms.id,s.id)}/>

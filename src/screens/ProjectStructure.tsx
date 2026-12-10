@@ -141,7 +141,7 @@ export default function ProjectStructure(){
                       <div className="text-xs text-slate-400 px-4 py-3">No milestones in this phase yet.</div>
                     ) : ph.milestones.map(ms=>{
                       const msOverdue = S.isOverdue(ms);
-                      const subs = ms.subtasks||[];
+                      const subs = S.sortSubtasks(ms.subtasks);
                       const subDone = subs.filter(S.isApproved).length;
                       return (
                         <div key={ms.id} className={`flex flex-wrap items-center gap-2 px-4 py-2.5 ${msOverdue?'bg-red-50/50':''}`}>
