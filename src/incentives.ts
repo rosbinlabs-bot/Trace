@@ -146,6 +146,7 @@ export function scheduleFor(p: any, items: Coll[], ym: string): { due: string; a
 
 // ---- ledger (approvals) ----------------------------------------------------------------------------------------
 export const closureKey = (projectId: string) => `inc:C:${projectId}`;
+export const relKey = (projectId: string, userId: string) => `inc:R:${projectId}:${userId}`;
 export const pmKey = (projectId: string, userId: string) => `inc:P:${projectId}:${userId}`;
 export const assocKey = (projectId: string, userId: string, ym: string) => `inc:A:${projectId}:${userId}:${ym}`;
 
@@ -175,13 +176,19 @@ export function pmRows(projects: any[], tree: any, invoices: any[], admin: any, 
       if (!cert?.date) reasons.push('Closure certificate not recorded');
       const eligible = reasons.length === 0;
       const rec = admin?.[pmKey(p.id, u.id)];
+      // Accrued as on date = rate x months credited so far (late collections at the late share). It builds up as billing
+      // is collected, is released in full once the project is closed, and can be released in parts before that.
+      const accrued = pmRate(st, p) * credit;
+      const releases: any[] = admin?.[relKey(p.id, u.id)]?.releases || [];
+      const released = releases.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+      const balance = Math.max(0, Math.round((accrued - released) * 100) / 100);
       rows.push({
         project: p, user: u, months, credit, monthsDetail, completion: c, cert, reasons, eligible,
-        rate: pmRate(st, p),
-        amount: eligible ? pmRate(st, p) * credit : 0,
-        projected: pmRate(st, p) * credit,
+        rate: pmRate(st, p), accrued, released, balance, releases,
+        amount: eligible ? accrued : 0,
+        projected: accrued,
         due: cert?.date ? S.addDays(cert.date, st.pm.payoutDays) : '',
-        rec, status: !eligible ? 'Not eligible' : rec?.confirmedBy ? 'Confirmed' : 'Awaiting confirmation',
+        rec, status: accrued > 0 && balance <= 0.005 ? 'Released' : !eligible ? 'Accruing' : rec?.confirmedBy ? 'Confirmed' : 'Awaiting confirmation',
       });
     });
   });

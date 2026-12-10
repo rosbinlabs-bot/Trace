@@ -10,7 +10,7 @@ import IncentiveBreakdown from './IncentiveBreakdown';
 // projects they are on themselves.
 
 const STATUS_CLS: Record<string, string> = {
-  'Not eligible': 'bg-slate-100 text-slate-500', 'Not counted': 'bg-slate-100 text-slate-500',
+  'Not eligible': 'bg-slate-100 text-slate-500', Accruing: 'bg-violet-100 text-violet-700', Released: 'bg-emerald-100 text-emerald-700', 'Not counted': 'bg-slate-100 text-slate-500',
   'Awaiting confirmation': 'bg-amber-100 text-amber-700', 'Awaiting PM confirmation': 'bg-amber-100 text-amber-700',
   'Awaiting approval': 'bg-blue-100 text-blue-700', Confirmed: 'bg-emerald-100 text-emerald-700', Approved: 'bg-emerald-100 text-emerald-700',
 };
@@ -47,7 +47,7 @@ export default function Incentives() {
     const roles = ['Project Head', 'Project Manager', 'Associate'];
     return (admin.users || []).filter((u: any) => roles.includes(u.designation) && I.isActiveUser(u) && see(u)).map((u: any) => {
       const p = pm.filter((r) => r.user.id === u.id), a = assoc.filter((r) => r.user.id === u.id), h = heads.find((r: any) => r.user.id === u.id) as any;
-      const closure = p.filter((r) => r.eligible).reduce((x, r) => x + r.amount, 0);
+      const closure = p.reduce((x, r) => x + r.accrued, 0);
       const monthly = a.reduce((x, r) => x + r.amount, 0) + (h ? h.amount : 0);
       const projs = new Set<string>([...p.map((r) => r.project.id), ...a.map((r) => r.project.id), ...(h ? h.projects.map((x: any) => x.project.id) : [])]);
       let elig = 'No project in scope', tone = 'bg-slate-100 text-slate-500';
@@ -74,17 +74,32 @@ export default function Incentives() {
     patchAdmin(I.closureKey(p.id), { date, ...stamp() });
     logActivity({ module: 'Incentives', action: `Recorded closure certificate for "${p.name}" (${date})`, project: p.name });
   };
-  const confirmPm = (r: any) => { patchAdmin(I.pmKey(r.project.id, r.user.id), { confirmedBy: me?.name || email, confirmedAt: new Date().toISOString() }); logActivity({ module: 'Incentives', action: `Confirmed project-closure incentive for ${r.user.name} on "${r.project.name}"`, project: r.project.name }); };
+  const addRelease = (r: any, amount: number, note: string, kind: string) => {
+    const entry = { id: S.uid('REL'), amount: Math.round(amount * 100) / 100, date: S.TODAY_ISO, note, kind, by: me?.name || email, at: new Date().toISOString() };
+    patchAdmin(I.relKey(r.project.id, r.user.id), { releases: [...(r.releases || []), entry] });
+    logActivity({ module: 'Incentives', action: `Released ${I.inr(entry.amount)} (${kind}) of ${r.user.name}'s incentive on "${r.project.name}"`, project: r.project.name });
+  };
+  // Confirming a closed project's incentive releases whatever balance is left.
+  const confirmPm = (r: any) => {
+    patchAdmin(I.pmKey(r.project.id, r.user.id), { confirmedBy: me?.name || email, confirmedAt: new Date().toISOString() });
+    if (r.balance > 0.005) addRelease(r, r.balance, 'Released on project closure', 'closure');
+    logActivity({ module: 'Incentives', action: `Confirmed project-closure incentive for ${r.user.name} on "${r.project.name}"`, project: r.project.name });
+  };
+  const [relOpen, setRelOpen] = useState<string | null>(null);
+  const [relAmt, setRelAmt] = useState('');
+  const [relNote, setRelNote] = useState('');
+  const openRelease = (r: any) => { setRelOpen(r.project.id + r.user.id); setRelAmt(String(Math.floor(r.balance))); setRelNote(''); };
+  const submitRelease = (r: any) => { const a = Number(relAmt); if (!(a > 0) || a > r.balance + 0.005) return; addRelease(r, a, relNote.trim() || 'Partial release', 'partial'); setRelOpen(null); };
   const confirmAssoc = (r: any) => { patchAdmin(I.assocKey(r.project.id, r.user.id, month), { ...(r.rec || {}), confirmedBy: me?.name || email, confirmedAt: new Date().toISOString() }); logActivity({ module: 'Incentives', action: `PM-confirmed ${I.monthLabel(month)} incentive for ${r.user.name} on "${r.project.name}"`, project: r.project.name }); };
   const approveAssoc = (r: any) => { patchAdmin(I.assocKey(r.project.id, r.user.id, month), { ...(r.rec || {}), approvedBy: me?.name || email, approvedAt: new Date().toISOString() }); logActivity({ module: 'Incentives', action: `Approved ${I.monthLabel(month)} incentive for ${r.user.name} on "${r.project.name}"`, project: r.project.name }); };
 
   // ---- summaries ----
   const mine = (uid: string) => me && me.id === uid;
-  const myPm = pm.filter((r) => mine(r.user.id) && r.eligible).reduce((a, r) => a + r.amount, 0);
+  const myPm = pm.filter((r) => mine(r.user.id)).reduce((a, r) => a + r.balance, 0);
   const myAssoc = assoc.filter((r) => mine(r.user.id)).reduce((a, r) => a + r.amount, 0);
   const myHead = heads.filter((r: any) => mine(r.user.id)).reduce((a: number, r: any) => a + r.amount, 0);
   const isBeneficiary = ['Project Manager', 'Associate', 'Project Head'].includes(me?.designation);
-  const totalVisible = pm.filter((r) => r.eligible).reduce((a, r) => a + r.amount, 0) + assoc.reduce((a, r) => a + r.amount, 0) + heads.reduce((a: number, r: any) => a + r.amount, 0);
+  const totalVisible = pm.reduce((a, r) => a + r.accrued, 0) + assoc.reduce((a, r) => a + r.amount, 0) + heads.reduce((a: number, r: any) => a + r.amount, 0);
   const nothing = pm.length + assoc.length + heads.length === 0;
 
   // associate subtotals per person
@@ -126,9 +141,9 @@ export default function Incentives() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {isBeneficiary && <S.Card className="p-3.5"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">My incentive · {I.monthLabel(month)}</div><div className="text-xl font-semibold text-violet-700 mt-0.5">{I.inr(myAssoc + myHead)}</div><div className="text-[11px] text-slate-400 mt-0.5">monthly</div></S.Card>}
-        {isBeneficiary && me?.designation === 'Project Manager' && <S.Card className="p-3.5"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">My closure incentives</div><div className="text-xl font-semibold text-violet-700 mt-0.5">{I.inr(myPm)}</div><div className="text-[11px] text-slate-400 mt-0.5">eligible projects</div></S.Card>}
+        {isBeneficiary && me?.designation === 'Project Manager' && <S.Card className="p-3.5"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">My PM incentive balance</div><div className="text-xl font-semibold text-violet-700 mt-0.5">{I.inr(myPm)}</div><div className="text-[11px] text-slate-400 mt-0.5">accrued, not yet released</div></S.Card>}
         <S.Card className="p-3.5"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">In view · {I.monthLabel(month)}</div><div className="text-xl font-semibold text-slate-800 mt-0.5">{I.inr(assoc.reduce((a, r) => a + r.amount, 0) + heads.reduce((a: number, r: any) => a + r.amount, 0))}</div><div className="text-[11px] text-slate-400 mt-0.5">associates + project heads</div></S.Card>
-        <S.Card className="p-3.5"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Closure incentives</div><div className="text-xl font-semibold text-slate-800 mt-0.5">{I.inr(pm.filter((r) => r.eligible).reduce((a, r) => a + r.amount, 0))}</div><div className="text-[11px] text-slate-400 mt-0.5">{pm.filter((r) => r.eligible).length} eligible project{pm.filter((r) => r.eligible).length === 1 ? '' : 's'}</div></S.Card>
+        <S.Card className="p-3.5"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">PM incentives · as on date</div><div className="text-xl font-semibold text-slate-800 mt-0.5">{I.inr(pm.reduce((a, r) => a + r.accrued, 0))}</div><div className="text-[11px] text-slate-400 mt-0.5">{I.inr(pm.reduce((a, r) => a + r.released, 0))} released · {I.inr(pm.reduce((a, r) => a + r.balance, 0))} balance</div></S.Card>
         {(iAmSuper || !isBeneficiary) && <S.Card className="p-3.5"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Total in view</div><div className="text-xl font-semibold text-slate-800 mt-0.5">{I.inr(totalVisible)}</div><div className="text-[11px] text-slate-400 mt-0.5">closure + this month</div></S.Card>}
       </div>
 
@@ -142,7 +157,7 @@ export default function Incentives() {
             <span className="ml-auto text-[11px] text-slate-400">{shown.length} teammate{shown.length === 1 ? '' : 's'}</span>
           </div>
           <table className="w-full">
-            <thead className="bg-slate-50"><tr><Th>Teammate</Th><Th>Designation</Th><Th>Projects</Th><Th>Eligibility</Th><Th right>Closure</Th><Th right>{I.monthLabel(month).split(' ')[0]}</Th><Th right>Total</Th><Th> </Th></tr></thead>
+            <thead className="bg-slate-50"><tr><Th>Teammate</Th><Th>Designation</Th><Th>Projects</Th><Th>Eligibility</Th><Th right>PM accrued</Th><Th right>{I.monthLabel(month).split(' ')[0]}</Th><Th right>Total</Th><Th> </Th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {shown.map((x: any) => (
                 <tr key={x.u.id} onClick={() => setSel(x.u.id)} className="cursor-pointer hover:bg-violet-50/50 transition-colors group">
@@ -163,26 +178,47 @@ export default function Incentives() {
 
       {/* ---------------- Project Managers ---------------- */}
       {pm.length > 0 && (
-        <Section title="Project Managers — project-closure incentive" sub={`rate by project category × months billing received (due dates from Project Master; late collections earn ${st.pm.lateFactor} of a month) · when the project is closed, every deliverable is delivered and the closure certificate is recorded · due ${st.pm.payoutDays} days after the certificate · confirmed by the Project Head or Strategic Lead`}>
+        <Section title="Project Managers — incentive accrued as on date" sub={`rate by project category × months billing received (due dates from Project Master; late collections earn ${st.pm.lateFactor} of a month) · builds up as billing is collected · released in full once the project is closed, every deliverable delivered and the closure certificate recorded, or in parts earlier · balance due ${st.pm.payoutDays} days after the certificate · confirmed by the Project Head or Strategic Lead`}>
           <table className="w-full">
-            <thead className="bg-slate-50"><tr><Th>Project</Th><Th>Project Manager</Th><Th>Category</Th><Th right>Deliverables</Th><Th right>Months billed</Th><Th right>Rate / month</Th><Th>Closure certificate</Th><Th>Due</Th><Th right>Incentive</Th><Th>Status</Th><Th> </Th></tr></thead>
-            <tbody className="divide-y divide-slate-100">
+            <thead className="bg-slate-50"><tr><Th>Project</Th><Th>Project Manager</Th><Th>Category</Th><Th right>Deliverables</Th><Th right>Months billed</Th><Th right>Rate / month</Th><Th right>Accrued</Th><Th right>Released</Th><Th right>Balance</Th><Th>Closure certificate</Th><Th>Balance due</Th><Th>Status</Th><Th> </Th></tr></thead>
+            <tbody>
               {pm.map((r) => (
-                <tr key={r.project.id + r.user.id} className="hover:bg-slate-50/60">
+                <React.Fragment key={r.project.id + r.user.id}>
+                <tr className="hover:bg-slate-50/60 border-t border-slate-100">
                   <Td className="font-medium text-slate-800">{r.project.name}</Td>
                   <Td>{r.user.name}</Td>
                   <Td>{r.project.category ? <S.Badge cls="bg-violet-50 text-violet-700">{r.project.category}</S.Badge> : <span className="text-slate-300">—</span>}</Td>
                   <Td right>{r.completion.pct}%</Td>
                   <Td right>{r.months}{Math.abs(r.credit - r.months) > 0.005 && <div className="text-[10px] text-amber-600">{(+r.credit.toFixed(2))} credited</div>}</Td>
                   <Td right>{I.inr(r.rate)}</Td>
+                  <Td right className="font-semibold">{I.inr(r.accrued)}</Td>
+                  <Td right className="text-emerald-600">{I.inr(r.released)}</Td>
+                  <Td right className="font-semibold text-violet-700">{I.inr(r.balance)}</Td>
                   <Td>{r.cert?.date ? fmtDate(r.cert.date) : canRecordCert(r.project) && r.project.status === 'Completed' ? (
                     <span className="inline-flex items-center gap-1"><input type="date" value={certDraft[r.project.id] ?? S.TODAY_ISO} onChange={(e) => setCertDraft({ ...certDraft, [r.project.id]: e.target.value })} className="border border-slate-200 rounded-lg px-1.5 py-1 text-xs" /><Btn onClick={() => recordCert(r.project)}>Record</Btn></span>
                   ) : <span className="text-slate-300">—</span>}</Td>
                   <Td>{r.due ? fmtDate(r.due) : <span className="text-slate-300">—</span>}</Td>
-                  <Td right className="font-semibold">{r.eligible ? I.inr(r.amount) : <span className="font-normal text-slate-300" title={`Would be ${I.inr(r.projected)} once eligible`}>{I.inr(0)}</span>}</Td>
                   <Td><div><S.Badge cls={STATUS_CLS[r.status]}>{r.status}</S.Badge></div>{!r.eligible && <div className="text-[10px] text-slate-400 mt-1 max-w-[190px] leading-snug">{r.reasons.join(' · ')}</div>}{r.rec?.confirmedBy && <div className="text-[10px] text-slate-400 mt-1">by {r.rec.confirmedBy}</div>}</Td>
-                  <Td>{r.eligible && !r.rec?.confirmedBy && canConfirmPm(r.project, r.user) && <Btn onClick={() => confirmPm(r)}>Confirm</Btn>}</Td>
+                  <Td><div className="flex flex-col items-start gap-1">
+                    {r.eligible && !r.rec?.confirmedBy && r.balance > 0.005 && canConfirmPm(r.project, r.user) && <Btn onClick={() => confirmPm(r)}>Release balance</Btn>}
+                    {r.eligible && !r.rec?.confirmedBy && r.balance <= 0.005 && canConfirmPm(r.project, r.user) && <Btn onClick={() => confirmPm(r)}>Confirm</Btn>}
+                    {!r.eligible && r.balance > 0.005 && canConfirmPm(r.project, r.user) && <Btn tone="bg-white border border-violet-300 text-violet-700 hover:bg-violet-50" onClick={() => openRelease(r)}>Release part</Btn>}
+                    {r.eligible && !r.rec?.confirmedBy && r.balance > 0.005 && canConfirmPm(r.project, r.user) && <button type="button" onClick={() => openRelease(r)} className="text-[11px] text-violet-600 hover:underline">or part only</button>}
+                  </div></Td>
                 </tr>
+                {relOpen === r.project.id + r.user.id && (
+                  <tr className="bg-violet-50/40"><td colSpan={14} className="px-4 py-3">
+                    <div className="flex flex-wrap items-end gap-2 text-xs">
+                      <div><div className="text-[10px] text-slate-400 mb-0.5">Amount to release (max {I.inr(r.balance)})</div><input type="number" min="1" max={Math.floor(r.balance)} value={relAmt} onChange={(e) => setRelAmt(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 w-32 bg-white" /></div>
+                      <div className="flex-1 min-w-[180px]"><div className="text-[10px] text-slate-400 mb-0.5">Note (optional)</div><input value={relNote} onChange={(e) => setRelNote(e.target.value)} placeholder="e.g. Advance against months billed" className="border border-slate-200 rounded-lg px-2 py-1.5 w-full bg-white" /></div>
+                      <Btn onClick={() => submitRelease(r)}>Release</Btn><Btn tone="bg-slate-100 text-slate-600 hover:bg-slate-200" onClick={() => setRelOpen(null)}>Cancel</Btn>
+                    </div>
+                  </td></tr>
+                )}
+                {r.releases.length > 0 && (
+                  <tr><td colSpan={14} className="px-4 pb-2 pt-0"><div className="text-[10px] text-slate-400 flex flex-wrap gap-x-4 gap-y-0.5">{r.releases.map((x: any) => <span key={x.id}>{fmtDate(x.date)} · <span className="text-emerald-600 font-medium">{I.inr(x.amount)}</span> {x.kind === 'closure' ? 'released on closure' : 'part released'}{x.note && x.kind !== 'closure' ? ` (${x.note})` : ''} · {x.by}</span>)}</div></td></tr>
+                )}
+                </React.Fragment>
               ))}
             </tbody>
           </table>

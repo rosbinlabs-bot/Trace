@@ -33,7 +33,7 @@ const Chain = ({ steps }: { steps: { label: string; who?: string; at?: string }[
 export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st, month, onClose }: any) {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   const desig = user.designation;
-  const closureTotal = pm.filter((r: any) => r.eligible).reduce((a: number, r: any) => a + r.amount, 0);
+  const closureTotal = pm.reduce((a: number, r: any) => a + r.accrued, 0);
   const assocTotal = assoc.reduce((a: number, r: any) => a + r.amount, 0);
   const headTotal = head ? head.amount : 0;
   const monthLabel = I.monthLabel(month);
@@ -53,7 +53,7 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
           <div className="grid grid-cols-3 gap-2">
-            {[['Closure incentive', closureTotal, 'eligible projects'], [`${monthLabel.split(' ')[0]} incentive`, assocTotal + headTotal, 'monthly'], ['Total', closureTotal + assocTotal + headTotal, 'in this view']].map(([l, v, s]: any) => (
+            {[['PM accrued · as on date', pm.reduce((a: number, r: any) => a + r.accrued, 0), `${I.inr(pm.reduce((a: number, r: any) => a + r.released, 0))} released`], [`${monthLabel.split(' ')[0]} incentive`, assocTotal + headTotal, 'monthly'], ['Total', closureTotal + assocTotal + headTotal, 'accrued + this month']].map(([l, v, s]: any) => (
               <div key={l} className="rounded-xl bg-white border border-slate-200 p-3"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">{l}</div><div className="text-lg font-semibold text-violet-700 mt-0.5">{I.inr(v)}</div><div className="text-[10px] text-slate-400">{s}</div></div>
             ))}
           </div>
@@ -61,7 +61,7 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
           {/* ---------- Project Manager ---------- */}
           {pm.map((r: any) => {
             return (
-              <Box key={r.project.id} title={<>Project closure · {r.project.name}</>} right={<S.Badge cls={r.eligible ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}>{r.status}</S.Badge>}>
+              <Box key={r.project.id} title={<>Project Manager incentive · {r.project.name}</>} right={<S.Badge cls={r.eligible ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}>{r.status}</S.Badge>}>
                 <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mb-0.5">1 · Eligibility</div>
                 <Check ok={r.project.status === 'Completed'} label="Project closed" detail={`Status is “${r.project.status}” — must be Completed.`} />
                 <Check ok={r.completion.total > 0 && r.completion.done === r.completion.total} label="All deliverables delivered" detail={`${r.completion.done} of ${r.completion.total} milestones & sub tasks approved (${r.completion.pct}%).`} />
@@ -79,11 +79,16 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
                   </div>
                 )}
                 <Line label="Months credited" value={`× ${(+r.credit.toFixed(2))}`} />
-                <Line label={`${I.inr(r.rate)} × ${(+r.credit.toFixed(2))}`} value={I.inr(r.projected)} muted={!r.eligible} />
-                <Line strong label={r.eligible ? 'Incentive payable' : 'Incentive payable (not eligible yet)'} value={r.eligible ? I.inr(r.amount) : I.inr(0)} />
-                {!r.eligible && <div className="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5 mt-2">Would be {I.inr(r.projected)} once: {r.reasons.join('; ').toLowerCase()}.</div>}
+                <Line label={`${I.inr(r.rate)} × ${(+r.credit.toFixed(2))}`} value={I.inr(r.projected)} />
+                <Line strong label="Accrued as on date" value={I.inr(r.accrued)} />
+                <Line label="Released so far" value={`− ${I.inr(r.released)}`} />
+                {r.releases.map((x: any) => <div key={x.id} className="flex justify-between text-[11px] text-slate-400 pl-3"><span>{fmtDate(x.date)} · {x.kind === 'closure' ? 'released on closure' : `part release${x.note ? ` (${x.note})` : ''}`} · {x.by}</span><span className="tabular-nums">{I.inr(x.amount)}</span></div>)}
+                <Line strong label="Balance" value={I.inr(r.balance)} />
+                <div className={`text-[11px] rounded-lg px-2.5 py-1.5 mt-2 ${r.eligible ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 bg-slate-50'}`}>
+                  {r.eligible ? 'Project closed — the balance is payable and can be released in full.' : 'Not released in full until the project is closed: Completed, every deliverable delivered and the closure certificate recorded. A part can be released earlier.'}
+                </div>
                 <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mt-3">3 · Timeline</div>
-                <Line label={`Due ${st.pm.payoutDays} days after the certificate`} value={r.due ? fmtDate(r.due) : '—'} />
+                <Line label={`Balance due ${st.pm.payoutDays} days after the certificate`} value={r.due ? fmtDate(r.due) : '—'} />
                 <Chain steps={[{ label: 'Certificate', who: r.cert?.date ? fmtDate(r.cert.date) : undefined }, { label: 'Confirmed by Project Head / Strategic Lead', who: r.rec?.confirmedBy, at: r.rec?.confirmedAt }]} />
               </Box>
             );
