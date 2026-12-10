@@ -132,7 +132,7 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
                     <table className="w-full text-[11px]"><thead><tr className="text-slate-400 text-left"><th className="py-1 pr-2 font-medium">Project</th><th className="pr-2 font-medium">Due</th><th className="pr-2 font-medium">Received</th><th className="pr-2 font-medium text-right">Amount</th><th className="font-medium text-right">Earns</th></tr></thead>
                       <tbody className="divide-y divide-slate-100">
                         {lines.map((l, i) => (
-                          <tr key={i}><td className="py-1.5 pr-2 text-slate-700">{l.project}</td><td className="pr-2 text-slate-500">{fmtDate(l.due)}</td>
+                          <tr key={i}><td className="py-1.5 pr-2 text-slate-700">{l.project}</td><td className="pr-2 text-slate-500">{fmtDate(l.due)}{l.effDue && l.effDue !== l.due && <div className="text-[9px] text-amber-600">paid early → counted as late for the {fmtDate(l.effDue)} bill</div>}</td>
                             <td className="pr-2 text-slate-500">{l.kind === 'open' ? <span className="text-red-500">Not received</span> : fmtDate(l.received)}</td>
                             <td className="pr-2 text-right tabular-nums">{I.inr(l.amount)}</td>
                             <td className="text-right tabular-nums">{l.kind === 'open' ? <span className="text-slate-300">—</span> : head.eligible ? I.inr((l.kind === 'within' ? pct : lateRate) / 100 * l.amount) : <span className="text-slate-300">₹0</span>}<div className="text-[9px] text-slate-400">{l.kind === 'within' ? `on time · ${pct}%` : l.kind === 'late' ? `late · ${+lateRate.toFixed(3)}%` : 'open'}</div></td></tr>
