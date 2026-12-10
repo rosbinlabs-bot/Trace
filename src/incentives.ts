@@ -21,6 +21,8 @@ export const getSettings = (admin: any) => {
 export type Settings = ReturnType<typeof getSettings>;
 
 // ---- people ----------------------------------------------------------------------------------------------------
+// Only active accounts take part; suspended/deactivated users are never shown or paid.
+export const isActiveUser = (u: any) => !!u && (!u.status || u.status === 'Active');
 export const userByName = (admin: any, name: string) => (admin?.users || []).find((u: any) => u.name === name);
 export const userByEmail = (admin: any, email: string) => (admin?.users || []).find((u: any) => (u.email || '').toLowerCase() === (email || '').toLowerCase());
 export const levelOf = (u: any, admin: any) => u?.level || S.designationHierarchyLevel(u?.designation, admin) || '';
@@ -69,7 +71,7 @@ export function pmRows(projects: any[], tree: any, invoices: any[], admin: any, 
     const c = completion(tree, p.id);
     (p.team || []).forEach((t: any) => {
       const u = userByName(admin, t.name);
-      if (!u || u.designation !== 'Project Manager') return;
+      if (!u || !isActiveUser(u) || u.designation !== 'Project Manager') return;
       const months = monthsReceived(invoices, p.id);
       const reasons: string[] = [];
       if (p.status !== 'Completed') reasons.push(`Project not closed (${p.status})`);
@@ -99,7 +101,7 @@ export function associateRows(projects: any[], tree: any, admin: any, st: Settin
     const c = completion(tree, p.id, e);
     (p.team || []).forEach((t: any) => {
       const u = userByName(admin, t.name);
-      if (!u || u.designation !== 'Associate') return;
+      if (!u || !isActiveUser(u) || u.designation !== 'Associate') return;
       const counted = c.total > 0 && c.pct >= st.associate.minCompletionPct;
       const rec = admin?.[assocKey(p.id, u.id, ym)];
       rows.push({
@@ -118,7 +120,7 @@ export function headRows(projects: any[], invoices: any[], admin: any, st: Setti
   countable(projects).forEach((p) => {
     (p.team || []).forEach((t: any) => {
       const u = userByName(admin, t.name);
-      if (!u || u.designation !== 'Project Head') return;
+      if (!u || !isActiveUser(u) || u.designation !== 'Project Head') return;
       const mine = (invoices || []).filter((i) => i.project === p.id);
       const dueReceived = mine.filter((i) => i.status === 'Received' && ymOf(i.dueDate) === ym);
       const openDue = S.outstandingCollections([p], mine).filter((i: any) => ymOf(i.dueDate) === ym);

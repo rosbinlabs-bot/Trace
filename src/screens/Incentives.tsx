@@ -45,8 +45,7 @@ export default function Incentives() {
   // ---- teammate-wise summary (click a row for the full working-out) ----
   const people = useMemo(() => {
     const roles = ['Project Head', 'Project Manager', 'Associate'];
-    const inactive = (u: any) => /inactive|deactiv|left|resign/i.test(String(u.status || ''));
-    return (admin.users || []).filter((u: any) => roles.includes(u.designation) && !inactive(u) && see(u)).map((u: any) => {
+    return (admin.users || []).filter((u: any) => roles.includes(u.designation) && I.isActiveUser(u) && see(u)).map((u: any) => {
       const p = pm.filter((r) => r.user.id === u.id), a = assoc.filter((r) => r.user.id === u.id), h = heads.find((r: any) => r.user.id === u.id) as any;
       const closure = p.filter((r) => r.eligible).reduce((x, r) => x + r.amount, 0);
       const monthly = a.reduce((x, r) => x + r.amount, 0) + (h ? h.amount : 0);
