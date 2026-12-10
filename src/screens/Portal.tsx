@@ -34,8 +34,9 @@ export default function Portal(){
   const [downloadingDocId, setDownloadingDocId] = useState<string|null>(null);
   const [docErr, setDocErr] = useState('');
   // A client can only download attachments once the item they belong to is Completed or Implemented -- work still
-  // in progress / not started stays private to the project team. (Staff previewing the portal are not restricted.)
-  const docsOpen = (it:any) => !isClientUser || it?.status==='Completed' || it?.status==='Implemented';
+  // in progress / not started stays private to the project team. Applies to everyone viewing the portal, staff
+  // previewing it included (staff download from Phase Management / Documents instead).
+  const docsOpen = (it:any) => it?.status==='Completed' || it?.status==='Implemented';
   const lockedNote = (n:number) => (
     <div className="flex items-center gap-2 text-xs text-slate-400 bg-slate-50 rounded-lg px-2.5 py-1.5">
       <S.Icon name="lock" className="w-3.5 h-3.5 shrink-0"/>
