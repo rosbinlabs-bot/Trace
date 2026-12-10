@@ -5,6 +5,9 @@ import * as S from './shared';
 // Rules + assumptions are documented on DEFAULT_INCENTIVE_SETTINGS in shared.tsx.
 
 export const ymOf = (iso?: string) => (iso || '').slice(0, 7);
+// On Hold and Terminated projects never count toward any incentive.
+export const EXCLUDED_STATUSES = ['On Hold', 'Terminated'];
+export const countable = (projects: any[]) => (projects || []).filter((p) => !EXCLUDED_STATUSES.includes(p.status));
 export const monthStart = (ym: string) => `${ym}-01`;
 export const monthEnd = (ym: string) => { const [y, m] = ym.split('-').map(Number); return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };
 export const shiftMonth = (ym: string, d: number) => { const [y, m] = ym.split('-').map(Number); const dt = new Date(y, m - 1 + d, 1); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; };
@@ -61,7 +64,7 @@ export const assocKey = (projectId: string, userId: string, ym: string) => `inc:
 // ---- Project Manager: closure incentive ------------------------------------------------------------------------
 export function pmRows(projects: any[], tree: any, invoices: any[], admin: any, st: Settings) {
   const rows: any[] = [];
-  projects.forEach((p) => {
+  countable(projects).forEach((p) => {
     const cert = admin?.[closureKey(p.id)];
     const c = completion(tree, p.id);
     (p.team || []).forEach((t: any) => {
@@ -91,7 +94,7 @@ export function associateRows(projects: any[], tree: any, admin: any, st: Settin
   const s = monthStart(ym), e = monthEnd(ym);
   const rows: any[] = [];
   projects.forEach((p) => {
-    if (['Yet to Start', 'Dropped', 'Terminated'].includes(p.status)) return;
+    if (['Yet to Start', 'Dropped', ...EXCLUDED_STATUSES].includes(p.status)) return;
     if ((p.start && p.start > e) || (p.end && p.end < s && p.status !== 'In Progress')) return;
     const c = completion(tree, p.id, e);
     (p.team || []).forEach((t: any) => {
@@ -112,7 +115,7 @@ export function associateRows(projects: any[], tree: any, admin: any, st: Settin
 // ---- Project Head: collections incentive -----------------------------------------------------------------------
 export function headRows(projects: any[], invoices: any[], admin: any, st: Settings, ym: string) {
   const byUser: Record<string, any> = {};
-  projects.forEach((p) => {
+  countable(projects).forEach((p) => {
     (p.team || []).forEach((t: any) => {
       const u = userByName(admin, t.name);
       if (!u || u.designation !== 'Project Head') return;
