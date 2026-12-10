@@ -679,30 +679,26 @@ export default function Dashboard(){
             <Link to="/team" className="text-xs text-brand-600 hover:text-brand-700">Team Management →</Link>
           </div>
           {pmsPerf.length===0 ? <div className="text-sm text-slate-400">No active PMS team members yet.</div> : (
-            <div className="space-y-1.5">
+            <div className="divide-y divide-slate-100">
               {pmsPerf.map((r:any)=>{
-                const chips = [
-                  { k:'On-time', v:r.p.onTimeDelivery, pct:true },
-                  { k:'Projects', v:r.p.concurrentProjects, low:true },
-                  { k:'Sign-off', v:r.p.onTimeClientSignoff, pct:true },
+                const defs = [
+                  { k:'On-time delivery', v:r.p.onTimeDelivery, pct:true },
+                  { k:'Projects at a time', v:r.p.concurrentProjects, low:true },
+                  { k:'On-time sign-off', v:r.p.onTimeClientSignoff, pct:true },
                 ].map((c:any)=>{ const a=c.v.actual, bm=c.v.benchmark; const has=a!=null; const met = has && (c.low ? (bm>0?a<=bm:true) : (bm>0?a>=bm:a>0)); return { ...c, has, met, text: has ? (c.pct?`${a}%`:a) : '–' }; });
-                const scored = chips.filter((c:any)=>c.has);
-                const status = scored.length===0 ? { t:'No data', cls:'bg-slate-100 text-slate-500' } : scored.every((c:any)=>c.met) ? { t:'On track', cls:'bg-emerald-100 text-emerald-700' } : { t:'Needs attention', cls:'bg-amber-100 text-amber-700' };
+                const scored = defs.filter((c:any)=>c.has); const missed = scored.filter((c:any)=>!c.met).length;
+                // RAG: Green = every scored measure met · Amber = one missed · Red = two or more missed · grey = nothing to score yet
+                const rag = scored.length===0 ? { dot:'bg-slate-300', t:'No data' } : missed===0 ? { dot:'bg-emerald-500', t:'Green — all targets met' } : missed===1 ? { dot:'bg-amber-400', t:'Amber — one target missed' } : { dot:'bg-red-500', t:'Red — two or more targets missed' };
+                const tip = defs.map((c:any)=>`${c.k}: ${c.text}${c.has?` (target ${c.pct?c.v.benchmark+'%':c.v.benchmark})`:''}`).join('\n');
                 return (
-                  <div key={r.m.id||r.m.name} className="flex items-center justify-between gap-3 bg-slate-50 rounded-lg px-3 py-2">
-                    <div className="min-w-0">
-                      <div className="text-sm text-slate-700 truncate">{r.m.name}</div>
-                      <div className="flex gap-1.5 mt-1 flex-wrap">
-                        {chips.map((c:any)=>(
-                          <span key={c.k} title={c.has?`Target ${c.pct?c.v.benchmark+'%':c.v.benchmark}`:'No data yet'} className={`text-[11px] px-1.5 py-0.5 rounded ${!c.has?'bg-white text-slate-300':c.met?'bg-white text-emerald-600':'bg-white text-amber-600'}`}>{c.k} <b>{c.text}</b></span>
-                        ))}
-                      </div>
-                    </div>
-                    <span className={`text-xs px-2 py-1 rounded-full whitespace-nowrap ${status.cls}`}>{status.t}</span>
+                  <div key={r.m.id||r.m.name} title={`${rag.t}\n${tip}`} className="flex items-center gap-2 py-1.5 text-sm">
+                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${rag.dot}`}></span>
+                    <span className="text-slate-700 truncate flex-1">{r.m.name}</span>
+                    <span className="text-xs text-slate-400 whitespace-nowrap tabular-nums">{defs.map((c:any)=>c.text).join(' · ')}</span>
                   </div>
                 );
               })}
-              <div className="text-[10px] text-slate-400 pt-1">On-time = deliverables finished by deadline · Projects = active projects now · Sign-off = client sign-offs on time. Hover a chip for the target.</div>
+              <div className="text-[10px] text-slate-400 pt-1.5">● Green all targets met · Amber one missed · Red two or more missed. Figures: on-time delivery · projects at a time · on-time sign-off. Hover a row for details.</div>
             </div>
           )}
         </S.Card>
