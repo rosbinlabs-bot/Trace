@@ -2,7 +2,7 @@
    - Makes the app installable and keeps the shell opening instantly / offline.
    - Receives Web Push messages and shows them as system notifications.
    Deliberately does NOT cache Supabase/API traffic: live project data must never be served stale. */
-const VERSION = 'trace-pmt-v1';
+const VERSION = 'trace-pmt-v2'; // bumped: v1 asset caches could hold an HTML page saved under a /assets/*.css or *.js URL
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 
@@ -42,8 +42,11 @@ self.addEventListener('fetch', (event) => {
   // Vite's hashed build files never change for a given filename: cache-first.
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
     event.respondWith(
-      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(ASSET_CACHE).then((c) => c.put(req, copy)).catch(() => {}); }
+      caches.match(req).then((hit) => (hit && !(hit.headers.get('content-type') || '').includes('text/html')) ? hit : fetch(req).then((res) => {
+        // Only cache real files: during a deploy switch the host can answer an asset URL with index.html (status 200,
+        // text/html) -- caching that would pin a broken stylesheet/script to this device for good.
+        const type = res.headers.get('content-type') || '';
+        if (res.ok && !type.includes('text/html')) { const copy = res.clone(); caches.open(ASSET_CACHE).then((c) => c.put(req, copy)).catch(() => {}); }
         return res;
       }))
     );
