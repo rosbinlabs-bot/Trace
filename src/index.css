@@ -211,3 +211,17 @@ body {
 .ping-panel-in  { transform-origin: bottom right; animation: ping-panel-in .34s cubic-bezier(.34,1.4,.64,1) both; }
 .ping-panel-out { transform-origin: bottom right; animation: ping-panel-out .18s ease-in both; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .ping-panel-in, .ping-panel-out { animation: none !important; } }
+
+/* Bento cards (S.Card): spotlight that follows the mouse + soft violet edge/shadow on hover. The spotlight is a
+   background-image layered over the card's own white, so no pseudo-elements or `position` changes are needed.
+   bentoHover.ts feeds --mx/--my and adds a small tilt on small cards. Hover-capable pointers only. */
+@media (hover: hover) {
+  .bento { transition: transform .22s cubic-bezier(.22,1,.36,1), box-shadow .3s ease, border-color .3s ease; }
+  .bento.bento-live {
+    border-color: rgb(196 181 253);
+    box-shadow: 0 14px 30px -16px rgba(91,33,182,.35), 0 2px 6px -2px rgba(15,23,42,.08);
+    background-image: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), rgba(139,92,246,.11), rgba(59,130,246,.05) 45%, transparent 70%);
+  }
+  .bento.bento-tilt { will-change: transform; }
+}
+@media (prefers-reduced-motion: reduce) { .bento { transition: none; } }

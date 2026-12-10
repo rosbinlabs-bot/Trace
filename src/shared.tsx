@@ -1092,7 +1092,7 @@ export const statusColor = (s) => ({
 export const priorityColor = (p) => ({ 'High':'text-red-600','Medium':'text-amber-600','Low':'text-emerald-600','Normal':'text-emerald-600' }[p] || 'text-slate-600');
 
 export const Badge = ({children, cls}: any) => <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${cls||'bg-slate-100 text-slate-600'}`}>{children}</span>;
-export const Card = ({children, className, ...rest}: any) => <div className={`bg-white rounded-xl border border-slate-200 ${className||''}`} {...rest}>{children}</div>;
+export const Card = ({children, className, ...rest}: any) => <div className={`bento bg-white rounded-xl border border-slate-200 ${className||''}`} {...rest}>{children}</div>;
 export const SectionTitle = ({children, sub}: any) => <div className="mb-4"><h2 className="text-xl font-semibold text-slate-800">{children}</h2>{sub && <p className="text-sm text-slate-500 mt-0.5">{sub}</p>}</div>;
 // scope="col" is the one-line fix that lets a screen reader announce "Description, column" (etc.)
 // when it lands on an editable cell in that column instead of just "edit text" with no context --
