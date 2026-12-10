@@ -126,25 +126,20 @@ export default function Dashboard(){
   team.forEach((m:any)=>{ if (m.dept==='Management') return; (deptTotals[m.dept]=deptTotals[m.dept]||[]).push(m.util); });
   const deptAvg = Object.entries(deptTotals).map(([d,arr]: any) =>[d, Math.round(arr.reduce((a:number,b:number)=>a+b,0)/arr.length)]).sort((a:any,b:any)=>b[1]-a[1]);
 
-  // Team Performance card: only PMS-department members, scored exactly as Team Management's Team Productivity
-  // (benchmarks from Administration -> Team Productivity; actuals from Phase Management + Project Master).
+  // Team Performance card: only PMS-department members. For the current month: every sub task assigned to them whose
+  // deadline falls in this month -> total, completed (approved) and overdue (past deadline, not approved), shown as % of total.
   const pmsPerf = React.useMemo(() => {
-    const items: any[] = [];
-    projects.forEach((pr:any) => (tree[pr.id]||[]).forEach((ph:any) => (ph.milestones||[]).forEach((ms:any) => { items.push(ms); (ms.subtasks||[]).forEach((st:any) => items.push(st)); })));
+    const month = S.TODAY_ISO.slice(0, 7);
+    const subs: any[] = [];
+    projects.forEach((pr:any) => (tree[pr.id]||[]).forEach((ph:any) => (ph.milestones||[]).forEach((ms:any) => (ms.subtasks||[]).forEach((st:any) => { if (st.deadline && st.deadline.slice(0,7)===month) subs.push(st); }))));
     return team.filter((m:any) => /^pms$/i.test(String(m.dept||'').trim())).map((m:any) => {
-      const mine = items.filter((it:any) => (it.assignees||[]).includes(m.name));
-      const done = mine.filter((it:any) => S.isApproved(it) && it.deadline && it.actualDate);
-      const onTime = done.length ? Math.round(done.filter((it:any)=>it.actualDate<=it.deadline).length/done.length*100) : null;
-      const signed = mine.filter((it:any) => it.clientApprovedImpl && it.deadline && it.clientAcceptedDate);
-      const signOn = signed.length ? Math.round(signed.filter((it:any)=>it.clientAcceptedDate<=it.deadline).length/signed.length*100) : null;
-      const bench = { ...S.DEFAULT_PRODUCTIVITY_BENCHMARK, ...((m.id && (admin.productivity||{})[m.id]) || {}) };
-      return { m, p: {
-        onTimeDelivery: { benchmark:bench.onTimeDelivery, actual:onTime },
-        concurrentProjects: { benchmark:bench.concurrentProjects, actual:m.activeProjectCount },
-        onTimeClientSignoff: { benchmark:bench.onTimeClientSignoff, actual:signOn },
-      } };
+      const mine = subs.filter((it:any) => (it.assignees||[]).includes(m.name));
+      const total = mine.length;
+      const done = mine.filter((it:any) => S.isApproved(it)).length;
+      const overdue = mine.filter((it:any) => !S.isApproved(it) && it.deadline < S.TODAY_ISO).length;
+      return { m, total, donePct: total ? Math.round(done/total*100) : null, overduePct: total ? Math.round(overdue/total*100) : null };
     }).sort((a:any,b:any)=>String(a.m.name).localeCompare(String(b.m.name)));
-  }, [team, projects, tree, admin.productivity]);
+  }, [team, projects, tree]);
 
   // ---- on-time delivery rate — replaces the old unused `margin`/`sla` legacy columns (never
   // exposed in any edit UI, so always empty for real projects) with something computed live: of
@@ -680,25 +675,24 @@ export default function Dashboard(){
           </div>
           {pmsPerf.length===0 ? <div className="text-sm text-slate-400">No active PMS team members yet.</div> : (
             <div className="divide-y divide-slate-100">
+              <div className="flex items-center gap-2 pb-1 text-[10px] uppercase tracking-wide text-slate-400">
+                <span className="w-2.5"></span><span className="flex-1">Member · this month's sub tasks</span>
+                <span className="w-10 text-right">Total</span><span className="w-16 text-right">Completed</span><span className="w-16 text-right">Overdue</span>
+              </div>
               {pmsPerf.map((r:any)=>{
-                const defs = [
-                  { k:'On-time delivery', v:r.p.onTimeDelivery, pct:true },
-                  { k:'Projects at a time', v:r.p.concurrentProjects, low:true },
-                  { k:'On-time sign-off', v:r.p.onTimeClientSignoff, pct:true },
-                ].map((c:any)=>{ const a=c.v.actual, bm=c.v.benchmark; const has=a!=null; const met = has && (c.low ? (bm>0?a<=bm:true) : (bm>0?a>=bm:a>0)); return { ...c, has, met, text: has ? (c.pct?`${a}%`:a) : '–' }; });
-                const scored = defs.filter((c:any)=>c.has); const missed = scored.filter((c:any)=>!c.met).length;
-                // RAG: Green = every scored measure met · Amber = one missed · Red = two or more missed · grey = nothing to score yet
-                const rag = scored.length===0 ? { dot:'bg-slate-300', t:'No data' } : missed===0 ? { dot:'bg-emerald-500', t:'Green — all targets met' } : missed===1 ? { dot:'bg-amber-400', t:'Amber — one target missed' } : { dot:'bg-red-500', t:'Red — two or more targets missed' };
-                const tip = defs.map((c:any)=>`${c.k}: ${c.text}${c.has?` (target ${c.pct?c.v.benchmark+'%':c.v.benchmark})`:''}`).join('\n');
+                // RAG on the overdue share: Green none overdue · Amber under 30% · Red 30% or more · grey = no sub tasks due this month
+                const rag = r.total===0 ? { dot:'bg-slate-300', t:'No sub tasks due this month' } : r.overduePct===0 ? { dot:'bg-emerald-500', t:'Green — nothing overdue' } : r.overduePct<30 ? { dot:'bg-amber-400', t:'Amber — some overdue' } : { dot:'bg-red-500', t:'Red — 30% or more overdue' };
                 return (
-                  <div key={r.m.id||r.m.name} title={`${rag.t}\n${tip}`} className="flex items-center gap-2 py-1.5 text-sm">
+                  <div key={r.m.id||r.m.name} title={rag.t} className="flex items-center gap-2 py-1.5 text-sm">
                     <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${rag.dot}`}></span>
                     <span className="text-slate-700 truncate flex-1">{r.m.name}</span>
-                    <span className="text-xs text-slate-400 whitespace-nowrap tabular-nums">{defs.map((c:any)=>c.text).join(' · ')}</span>
+                    <span className="w-10 text-right text-slate-600 tabular-nums">{r.total}</span>
+                    <span className="w-16 text-right tabular-nums text-emerald-600">{r.donePct==null?'–':r.donePct+'%'}</span>
+                    <span className={`w-16 text-right tabular-nums ${r.overduePct ? 'text-red-600 font-medium' : 'text-slate-400'}`}>{r.overduePct==null?'–':r.overduePct+'%'}</span>
                   </div>
                 );
               })}
-              <div className="text-[10px] text-slate-400 pt-1.5">● Green all targets met · Amber one missed · Red two or more missed. Figures: on-time delivery · projects at a time · on-time sign-off. Hover a row for details.</div>
+              <div className="text-[10px] text-slate-400 pt-1.5">Sub tasks with a deadline this month. ● Green nothing overdue · Amber under 30% overdue · Red 30% or more.</div>
             </div>
           )}
         </S.Card>
