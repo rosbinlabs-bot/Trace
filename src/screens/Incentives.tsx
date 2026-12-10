@@ -5,9 +5,8 @@ import * as I from '../incentives';
 import IncentiveBreakdown from './IncentiveBreakdown';
 
 // Team Management -> Incentives. Rules live in Administration -> Incentive Settings (see incentives.ts).
-// Visibility: everyone sees their own; L1 / Super Admin / HR / Accounts see all; L2 + L3 see all except L2 people.
-// Numbers are computed from the projects THIS account can see, so L2/L3 viewers see others' incentives only for
-// projects they are on themselves.
+// Visibility: everyone sees their own; L1, L2, Super Admin, HR and Accounts see all; an L3 Project Manager sees their own
+// plus the teammates on projects they share. Numbers are computed from the projects THIS account can see (project scoping).
 
 const STATUS_CLS: Record<string, string> = {
   'Not eligible': 'bg-slate-100 text-slate-500', Accruing: 'bg-violet-100 text-violet-700', Released: 'bg-emerald-100 text-emerald-700', 'Not counted': 'bg-slate-100 text-slate-500',
@@ -33,7 +32,7 @@ export default function Incentives() {
   const me = I.userByEmail(admin, email);
   const iAmSuper = S.isSuperAdmin(email, admin);
   const st = useMemo(() => I.getSettings(admin), [admin]);
-  const see = (u: any) => I.canSeePerson(me, email, u, admin);
+  const see = (u: any) => I.canSeePerson(me, email, u, admin, projects);
   const ratesUnset = !st.pm.ratePerMonth && !Object.values(st.pm.rateByCategory || {}).some(Boolean) && !st.associate.ratePerProject;
   const canEditSettings = S.capAtLeast(S.capabilityFor('Administration', email, admin), 'View');
 

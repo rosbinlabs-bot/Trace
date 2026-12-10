@@ -31,18 +31,18 @@ export const userByEmail = (admin: any, email: string) => (admin?.users || []).f
 export const levelOf = (u: any, admin: any) => u?.level || S.designationHierarchyLevel(u?.designation, admin) || '';
 export const levelNum = (l: string) => { const n = parseInt(String(l || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : 99; };
 export const isHrOrAccounts = (u: any) => /(^|[^a-z])(hr|hrm|human|account)/i.test(`${u?.dept || ''} ${u?.designation || ''}`);
-// Who may see whose incentive: everyone sees their own. L1 (and Super Admin) and HR/Accounts see everyone. L2 and L3
-// see everyone EXCEPT L2 colleagues -- L2 details are for L1, HR and Accounts (and the L2 person themself) only.
-export const canSeePerson = (viewer: any, viewerEmail: string, target: any, admin: any) => {
+const onTeam = (p: any, name: string) => (p.team || []).some((t: any) => t.name === name);
+// Who may see whose incentive: everyone sees their own. L1 and L2 (and Super Admin) and HR/Accounts see everyone. An L3
+// Project Manager sees their own plus the teammates on the projects they share with them. Anyone else sees only themself.
+export const canSeePerson = (viewer: any, viewerEmail: string, target: any, admin: any, projects: any[] = []) => {
   if (!viewer || !target) return false;
   if (viewer.id === target.id) return true;
   if (S.isSuperAdmin(viewerEmail, admin) || isHrOrAccounts(viewer)) return true;
-  const v = levelNum(levelOf(viewer, admin)), t = levelNum(levelOf(target, admin));
-  if (v === 1) return true;
-  if (v <= 3) return t !== 2;
+  const v = levelNum(levelOf(viewer, admin));
+  if (v <= 2) return true;
+  if (v === 3) return (projects || []).some((p: any) => onTeam(p, viewer.name) && onTeam(p, target.name));
   return false;
 };
-const onTeam = (p: any, name: string) => (p.team || []).some((t: any) => t.name === name);
 export const onProjectAs = (p: any, user: any, designation: string) => !!user && user.designation === designation && onTeam(p, user.name);
 
 // ---- project facts ---------------------------------------------------------------------------------------------
