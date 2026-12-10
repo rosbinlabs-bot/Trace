@@ -87,6 +87,7 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
                 {assoc.map((r: any) => (
                   <div key={r.project.id} className="rounded-lg border border-slate-100 p-2.5">
                     <div className="flex items-center justify-between gap-2"><div className="text-xs font-semibold text-slate-700">{r.project.name}</div><S.Badge cls={r.counted ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}>{r.status}</S.Badge></div>
+                    <Line label="Deliverables planned / completed / pending" value={`${r.completion.total} / ${r.completion.done} / ${r.completion.total - r.completion.done}`} />
                     <Check ok={r.counted} label={`Deliverables ≥ ${st.associate.minCompletionPct}% at end of ${monthLabel}`} detail={`${r.completion.done} of ${r.completion.total} approved = ${r.completion.pct}%${r.counted ? '' : ` — needs ${st.associate.minCompletionPct}%`}.`} />
                     <Line label="Counts toward this month" value={r.counted ? '1 project' : '0'} muted={!r.counted} />
                     <Line label={`Rate per project (indicative)`} value={I.inr(st.associate.ratePerProject)} muted={!r.counted} />

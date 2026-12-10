@@ -190,7 +190,7 @@ export default function Incentives() {
       {assocBy.length > 0 && (
         <Section title={`Associates — monthly incentive · ${I.monthLabel(month)}`} sub={`${I.inr(st.associate.ratePerProject)} × projects handled in the month · a project counts once its deliverables are ${st.associate.minCompletionPct}%+ complete · paid on or before the ${st.associate.payByDay}th of the next month · Project Manager confirms, then Strategic Lead approves`}>
           <table className="w-full">
-            <thead className="bg-slate-50"><tr><Th>Associate</Th><Th>Project</Th><Th right>Deliverables</Th><Th right>Incentive</Th><Th>Pay by</Th><Th>Status</Th><Th> </Th></tr></thead>
+            <thead className="bg-slate-50"><tr><Th>Associate</Th><Th>Project</Th><Th right>Planned</Th><Th right>Completed</Th><Th right>Pending</Th><Th right>% done</Th><Th right>Incentive</Th><Th>Pay by</Th><Th>Status</Th><Th> </Th></tr></thead>
             <tbody>
               {assocBy.map((g) => (
                 <React.Fragment key={g.user.id}>
@@ -198,7 +198,10 @@ export default function Incentives() {
                     <tr key={r.project.id} className={`hover:bg-slate-50/60 ${i === 0 ? 'border-t border-slate-200' : 'border-t border-slate-100'}`}>
                       <Td className="font-medium text-slate-800">{i === 0 ? g.user.name : ''}</Td>
                       <Td>{r.project.name}</Td>
-                      <Td right className={r.counted ? '' : 'text-slate-400'}>{r.completion.pct}%</Td>
+                      <Td right>{r.completion.total}</Td>
+                      <Td right className="text-emerald-600">{r.completion.done}</Td>
+                      <Td right className={r.completion.total - r.completion.done > 0 ? 'text-amber-600' : 'text-slate-400'}>{r.completion.total - r.completion.done}</Td>
+                      <Td right className={r.counted ? 'font-medium' : 'text-slate-400'}>{r.completion.pct}%</Td>
                       <Td right className="font-medium">{r.counted ? I.inr(r.amount) : <span className="font-normal text-slate-300">—</span>}</Td>
                       <Td>{r.counted ? fmtDate(r.payBy) : <span className="text-slate-300">—</span>}</Td>
                       <Td><S.Badge cls={STATUS_CLS[r.status]}>{r.status}</S.Badge>{r.rec?.confirmedBy && <div className="text-[10px] text-slate-400 mt-1">PM: {r.rec.confirmedBy}{r.rec.approvedBy ? ` · SL: ${r.rec.approvedBy}` : ''}</div>}</Td>
@@ -208,7 +211,7 @@ export default function Incentives() {
                       </Td>
                     </tr>
                   ))}
-                  <tr className="bg-slate-50/70"><Td className="text-[11px] text-slate-500">Total</Td><Td className="text-[11px] text-slate-500">{g.counted} of {g.rows.length} project{g.rows.length === 1 ? '' : 's'} counted</Td><Td> </Td><Td right className="font-semibold text-violet-700">{I.inr(g.total)}</Td><Td> </Td><Td> </Td><Td> </Td></tr>
+                  <tr className="bg-slate-50/70"><Td className="text-[11px] text-slate-500">Total</Td><Td className="text-[11px] text-slate-500">{g.counted} of {g.rows.length} project{g.rows.length === 1 ? '' : 's'} counted</Td><Td right className="text-[11px] text-slate-500">{g.rows.reduce((a: number, r: any) => a + r.completion.total, 0)}</Td><Td right className="text-[11px] text-emerald-600">{g.rows.reduce((a: number, r: any) => a + r.completion.done, 0)}</Td><Td right className="text-[11px] text-amber-600">{g.rows.reduce((a: number, r: any) => a + r.completion.total - r.completion.done, 0)}</Td><Td> </Td><Td right className="font-semibold text-violet-700">{I.inr(g.total)}</Td><Td> </Td><Td> </Td><Td> </Td></tr>
                 </React.Fragment>
               ))}
             </tbody>
