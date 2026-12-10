@@ -1,0 +1,138 @@
+import * as S from './shared';
+
+// Incentive calculations (Team Management -> Incentives). Pure functions over data the screen already has --
+// nothing is stored except approvals (admin_data rows keyed 'inc:*') and the closure-certificate date.
+// Rules + assumptions are documented on DEFAULT_INCENTIVE_SETTINGS in shared.tsx.
+
+export const ymOf = (iso?: string) => (iso || '').slice(0, 7);
+export const monthStart = (ym: string) => `${ym}-01`;
+export const monthEnd = (ym: string) => { const [y, m] = ym.split('-').map(Number); return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };
+export const shiftMonth = (ym: string, d: number) => { const [y, m] = ym.split('-').map(Number); const dt = new Date(y, m - 1 + d, 1); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; };
+export const monthLabel = (ym: string) => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' }); };
+export const inr = (n: number) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
+
+export const getSettings = (admin: any) => {
+  const d = S.DEFAULT_INCENTIVE_SETTINGS, v = admin?.incentiveSettings || {};
+  return { pm: { ...d.pm, ...(v.pm || {}) }, associate: { ...d.associate, ...(v.associate || {}) }, head: { ...d.head, ...(v.head || {}) } };
+};
+export type Settings = ReturnType<typeof getSettings>;
+
+// ---- people ----------------------------------------------------------------------------------------------------
+export const userByName = (admin: any, name: string) => (admin?.users || []).find((u: any) => u.name === name);
+export const userByEmail = (admin: any, email: string) => (admin?.users || []).find((u: any) => (u.email || '').toLowerCase() === (email || '').toLowerCase());
+export const levelOf = (u: any, admin: any) => u?.level || S.designationHierarchyLevel(u?.designation, admin) || '';
+export const levelNum = (l: string) => { const n = parseInt(String(l || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : 99; };
+export const isHrOrAccounts = (u: any) => /(^|[^a-z])(hr|hrm|human|account)/i.test(`${u?.dept || ''} ${u?.designation || ''}`);
+// Who may see whose incentive: everyone sees their own. L1 (and Super Admin) and HR/Accounts see everyone. L2 and L3
+// see everyone EXCEPT L2 colleagues -- L2 details are for L1, HR and Accounts (and the L2 person themself) only.
+export const canSeePerson = (viewer: any, viewerEmail: string, target: any, admin: any) => {
+  if (!viewer || !target) return false;
+  if (viewer.id === target.id) return true;
+  if (S.isSuperAdmin(viewerEmail, admin) || isHrOrAccounts(viewer)) return true;
+  const v = levelNum(levelOf(viewer, admin)), t = levelNum(levelOf(target, admin));
+  if (v === 1) return true;
+  if (v <= 3) return t !== 2;
+  return false;
+};
+const onTeam = (p: any, name: string) => (p.team || []).some((t: any) => t.name === name);
+export const onProjectAs = (p: any, user: any, designation: string) => !!user && user.designation === designation && onTeam(p, user.name);
+
+// ---- project facts ---------------------------------------------------------------------------------------------
+const items = (tree: any, projectId: string) => {
+  const out: any[] = [];
+  (tree[projectId] || []).forEach((ph: any) => (ph.milestones || []).forEach((ms: any) => { out.push(ms); (ms.subtasks || []).forEach((st: any) => out.push(st)); }));
+  return out;
+};
+// Share of a project's deliverables (milestones + sub tasks) approved by `asOf` (inclusive; default = now).
+export const completion = (tree: any, projectId: string, asOf?: string) => {
+  const all = items(tree, projectId);
+  if (!all.length) return { total: 0, done: 0, pct: 0 };
+  const done = all.filter((it) => S.isApproved(it) && (!asOf || !S.itemDoneDate(it) || S.itemDoneDate(it) <= asOf)).length;
+  return { total: all.length, done, pct: Math.round((done / all.length) * 100) };
+};
+export const monthsReceived = (invoices: any[], projectId: string) =>
+  new Set((invoices || []).filter((i) => i.project === projectId && i.status === 'Received' && i.receivedDate).map((i) => ymOf(i.receivedDate))).size;
+
+// ---- ledger (approvals) ----------------------------------------------------------------------------------------
+export const closureKey = (projectId: string) => `inc:C:${projectId}`;
+export const pmKey = (projectId: string, userId: string) => `inc:P:${projectId}:${userId}`;
+export const assocKey = (projectId: string, userId: string, ym: string) => `inc:A:${projectId}:${userId}:${ym}`;
+
+// ---- Project Manager: closure incentive ------------------------------------------------------------------------
+export function pmRows(projects: any[], tree: any, invoices: any[], admin: any, st: Settings) {
+  const rows: any[] = [];
+  projects.forEach((p) => {
+    const cert = admin?.[closureKey(p.id)];
+    const c = completion(tree, p.id);
+    (p.team || []).forEach((t: any) => {
+      const u = userByName(admin, t.name);
+      if (!u || u.designation !== 'Project Manager') return;
+      const months = monthsReceived(invoices, p.id);
+      const reasons: string[] = [];
+      if (p.status !== 'Completed') reasons.push(`Project not closed (${p.status})`);
+      if (c.total === 0 || c.done < c.total) reasons.push(`Deliverables ${c.pct}% delivered`);
+      if (!cert?.date) reasons.push('Closure certificate not recorded');
+      const eligible = reasons.length === 0;
+      const rec = admin?.[pmKey(p.id, u.id)];
+      rows.push({
+        project: p, user: u, months, completion: c, cert, reasons, eligible,
+        amount: eligible ? st.pm.ratePerMonth * months : 0,
+        projected: st.pm.ratePerMonth * months,
+        due: cert?.date ? S.addDays(cert.date, st.pm.payoutDays) : '',
+        rec, status: !eligible ? 'Not eligible' : rec?.confirmedBy ? 'Confirmed' : 'Awaiting confirmation',
+      });
+    });
+  });
+  return rows;
+}
+
+// ---- Associate: monthly incentive ------------------------------------------------------------------------------
+export function associateRows(projects: any[], tree: any, admin: any, st: Settings, ym: string) {
+  const s = monthStart(ym), e = monthEnd(ym);
+  const rows: any[] = [];
+  projects.forEach((p) => {
+    if (['Yet to Start', 'Dropped', 'Terminated'].includes(p.status)) return;
+    if ((p.start && p.start > e) || (p.end && p.end < s && p.status !== 'In Progress')) return;
+    const c = completion(tree, p.id, e);
+    (p.team || []).forEach((t: any) => {
+      const u = userByName(admin, t.name);
+      if (!u || u.designation !== 'Associate') return;
+      const counted = c.total > 0 && c.pct >= st.associate.minCompletionPct;
+      const rec = admin?.[assocKey(p.id, u.id, ym)];
+      rows.push({
+        project: p, user: u, completion: c, counted, amount: counted ? st.associate.ratePerProject : 0, rec,
+        status: !counted ? 'Not counted' : rec?.approvedBy ? 'Approved' : rec?.confirmedBy ? 'Awaiting approval' : 'Awaiting PM confirmation',
+        payBy: `${shiftMonth(ym, 1)}-${String(st.associate.payByDay).padStart(2, '0')}`,
+      });
+    });
+  });
+  return rows;
+}
+
+// ---- Project Head: collections incentive -----------------------------------------------------------------------
+export function headRows(projects: any[], invoices: any[], admin: any, st: Settings, ym: string) {
+  const byUser: Record<string, any> = {};
+  projects.forEach((p) => {
+    (p.team || []).forEach((t: any) => {
+      const u = userByName(admin, t.name);
+      if (!u || u.designation !== 'Project Head') return;
+      const mine = (invoices || []).filter((i) => i.project === p.id);
+      const dueReceived = mine.filter((i) => i.status === 'Received' && ymOf(i.dueDate) === ym);
+      const openDue = S.outstandingCollections([p], mine).filter((i: any) => ymOf(i.dueDate) === ym);
+      const dueTotal = dueReceived.reduce((a, i) => a + (Number(i.amount) || 0), 0) + openDue.reduce((a: number, i: any) => a + (Number(i.amount) || 0), 0);
+      const received = mine.filter((i) => i.status === 'Received' && ymOf(i.receivedDate) === ym);
+      const within = received.filter((i) => i.dueDate && i.receivedDate <= S.addDays(i.dueDate, st.head.windowDays)).reduce((a, i) => a + (Number(i.amount) || 0), 0);
+      const total = received.reduce((a, i) => a + (Number(i.amount) || 0), 0);
+      const sameMonth = received.filter((i) => ymOf(i.dueDate) === ym).reduce((a, i) => a + (Number(i.amount) || 0), 0);
+      const r = (byUser[u.id] = byUser[u.id] || { user: u, projects: [], dueTotal: 0, within: 0, late: 0, sameMonth: 0 });
+      r.projects.push({ project: p, dueTotal, within, late: total - within, collected: total });
+      r.dueTotal += dueTotal; r.within += within; r.late += total - within; r.sameMonth += sameMonth;
+    });
+  });
+  return Object.values(byUser).map((r: any) => {
+    const ratio = r.dueTotal > 0 ? Math.round((r.sameMonth / r.dueTotal) * 100) : null;
+    const eligible = ratio !== null && ratio >= st.head.minCollectionPct;
+    const amount = eligible ? (st.head.pct / 100) * r.within + (st.head.pct / 100) * st.head.lateFactor * r.late : 0;
+    return { ...r, ratio, eligible, amount, collected: r.within + r.late };
+  });
+}

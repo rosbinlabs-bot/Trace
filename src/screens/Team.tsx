@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import * as S from '../shared';
 import PersonMonthReport from './PersonMonthReport';
+import Incentives from './Incentives';
 
 // Benchmark vs actual for one Team Productivity metric — green + filled bar once the actual meets
 // or exceeds the benchmark (or, for a not-yet-benchmarked metric, once there's any actual at all),
@@ -63,7 +64,7 @@ export default function Team(){
   // "Directory" (a person list with one person's full picture always visible alongside it). Chosen
   // over picking a single one -- each answers a different question ("scan everyone" vs. "who has
   // room for this" vs. "tell me about this one person") and none of them replaces the others.
-  const [tab, setTab] = useState<'roster'|'board'|'directory'>('roster');
+  const [tab, setTab] = useState<'directory'|'incentives'>('directory');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const toggleExpanded = (id:string) => setExpandedIds(s => { const next = new Set(s); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const [drawerId, setDrawerId] = useState<string|null>(null);
@@ -230,14 +231,11 @@ export default function Team(){
       <div className="flex items-start justify-between gap-3 flex-wrap mb-1">
         <S.SectionTitle sub="Consultants, associates, managers, partners — roles, utilization & capacity">Team Management</S.SectionTitle>
         <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-0.5 shrink-0">
-          <button onClick={()=>setTab('roster')} title="Unified Roster" className={`px-2.5 py-1.5 rounded-md flex items-center gap-1.5 text-xs font-medium transition-colors ${tab==='roster'?'bg-white text-brand-700 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>
-            <S.Icon name="list" className="w-3.5 h-3.5"/> Unified Roster
-          </button>
-          <button onClick={()=>setTab('board')} title="Workload Board" className={`px-2.5 py-1.5 rounded-md flex items-center gap-1.5 text-xs font-medium transition-colors ${tab==='board'?'bg-white text-brand-700 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>
-            <S.Icon name="grid" className="w-3.5 h-3.5"/> Workload Board
-          </button>
           <button onClick={()=>setTab('directory')} title="Directory" className={`px-2.5 py-1.5 rounded-md flex items-center gap-1.5 text-xs font-medium transition-colors ${tab==='directory'?'bg-white text-brand-700 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>
             <S.Icon name="userplus" className="w-3.5 h-3.5"/> Directory
+          </button>
+          <button onClick={()=>setTab('incentives')} title="Incentives" className={`px-2.5 py-1.5 rounded-md flex items-center gap-1.5 text-xs font-medium transition-colors ${tab==='incentives'?'bg-white text-brand-700 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>
+            <S.Icon name="rocket" className="w-3.5 h-3.5"/> Incentives
           </button>
         </div>
       </div>
@@ -250,7 +248,7 @@ export default function Team(){
         <S.Card className="p-4 text-center"><div className="text-xs text-slate-500">Overloaded (&gt;90%)</div><div className="text-2xl font-bold text-red-600 mt-1">{overloaded.length}</div></S.Card>
       </div>
 
-      <S.Card className="p-3 mb-3">
+      {tab==='directory' && <S.Card className="p-3 mb-3">
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400">Search</label>
             <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Name…" className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm w-40 focus:outline-none focus:ring-2 focus:ring-brand-500"/></div>
@@ -273,151 +271,7 @@ export default function Team(){
           {filtersActive && <button onClick={clearFilters} className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1.5">Clear filters</button>}
           <div className="text-xs text-slate-400 ml-auto self-center">{filteredTeam.length} of {trackedTeam.length}</div>
         </div>
-      </S.Card>
-
-      {/* ================= Unified Roster — click a row to expand its detail in place ================= */}
-      {tab==='roster' && (
-        <S.Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200">
-              <tr><S.Th></S.Th><S.Th>Name</S.Th><S.Th>Designation</S.Th><S.Th>Level</S.Th><S.Th>Department</S.Th><S.Th>Utilization</S.Th><S.Th>Availability</S.Th><S.Th>Weekly Capacity</S.Th><S.Th>Status</S.Th></tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredTeam.map((m:any)=>{
-                const open = expandedIds.has(m.id||m.name);
-                return (
-                <React.Fragment key={m.id||m.name}>
-                  <tr className="hover:bg-slate-50">
-                    <S.Td>
-                      <button onClick={()=>toggleExpanded(m.id||m.name)} aria-expanded={open} aria-label={`${open?'Collapse':'Expand'} ${m.name}`} className="text-slate-400 hover:text-brand-600 w-5 h-5 flex items-center justify-center">
-                        <span className="text-[10px]">{open?'▼':'▶'}</span>
-                      </button>
-                    </S.Td>
-                    <S.Td>
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-xs font-semibold shrink-0">{initials(m.name)}</div>
-                        <span className="font-medium text-slate-800 whitespace-nowrap">{m.name}</span>
-                      </div>
-                    </S.Td>
-                    <S.Td className="text-slate-600 whitespace-nowrap">{m.role || '—'}</S.Td>
-                    <S.Td>{m.level ? <S.Badge cls="bg-violet-50 text-violet-700">{m.level}</S.Badge> : <span className="text-slate-300">—</span>}</S.Td>
-                    <S.Td>
-                      {canEdit ? (
-                        <select aria-label={`Department for ${m.name}`} value={m.dept||''} onChange={e=>setDept(m.id,e.target.value)}
-                          className="w-28 border border-transparent hover:border-slate-200 focus:border-brand-400 rounded px-1.5 py-1 text-sm text-slate-600 focus:outline-none bg-transparent focus:bg-white">
-                          <option value="">— Select —</option>
-                          {deptOptsFor(m.dept).map(d=><option key={d} value={d}>{d}</option>)}
-                        </select>
-                      ) : (m.dept || '—')}
-                    </S.Td>
-                    <S.Td>
-                      <div className="flex items-center gap-2 min-w-[140px]">
-                        <div className="w-16 h-2 bg-slate-100 rounded-full shrink-0"><div className={`h-2 rounded-full ${utilBarColor(m.util)}`} style={{width:Math.min(100,m.util||0)+'%'}}></div></div>
-                        <span className="text-xs text-slate-500">{m.util}%</span>
-                      </div>
-                    </S.Td>
-                    <S.Td className="text-slate-500">{m.avail}</S.Td>
-                    <S.Td>
-                      {canEdit ? (
-                        <input aria-label={`Weekly capacity for ${m.name}`} defaultValue={m.capacity} placeholder="e.g. 40h/wk" onBlur={e=>setCapacity(m.id,e.target.value)}
-                          className="w-24 border border-transparent hover:border-slate-200 focus:border-brand-400 rounded px-1.5 py-1 text-sm text-slate-600 focus:outline-none bg-transparent focus:bg-white"/>
-                      ) : (m.capacity || '—')}
-                    </S.Td>
-                    <S.Td><S.Badge cls={BAND_META[UTIL_BAND(m.util)].badge}>{BAND_META[UTIL_BAND(m.util)].label}</S.Badge></S.Td>
-                  </tr>
-                  {open && (
-                    <tr className="bg-slate-50/70">
-                      <td></td>
-                      <td colSpan={8} className="px-4 py-3.5"><PersonDetail m={m}/></td>
-                    </tr>
-                  )}
-                </React.Fragment>
-                );
-              })}
-              {filteredTeam.length===0 && (
-                <tr><td colSpan={9} className="text-center text-sm text-slate-400 py-8">{trackedTeam.length===0 ? <>No team members yet — add one in <Link to="/admin" className="text-brand-600 hover:text-brand-700">Administration → Users</Link>.</> : 'No one matches these filters.'}</td></tr>
-              )}
-            </tbody>
-          </table>
-          </div>
-        </S.Card>
-      )}
-
-      {/* ================= Workload Board — grouped by headroom, click a card for the side panel ================= */}
-      {tab==='board' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {(['healthy','busy','overloaded'] as const).map(bandKey=>{
-            const members = filteredTeam.filter((m:any)=>UTIL_BAND(m.util)===bandKey);
-            const meta = BAND_META[bandKey];
-            return (
-              <S.Card key={bandKey} className="p-3">
-                <div className="flex items-center gap-2 mb-2.5 pb-2 border-b border-slate-100">
-                  <span className={`w-2 h-2 rounded-full ${meta.dot}`}></span>
-                  <span className="font-semibold text-slate-700 text-sm">{meta.label}</span>
-                  <span className="text-xs text-slate-400 ml-auto">{members.length}</span>
-                </div>
-                <div className="flex flex-col gap-2">
-                  {members.map((m:any)=>(
-                    <button key={m.id||m.name} onClick={()=>setDrawerId(m.id)} className="text-left bg-slate-50 hover:border-brand-300 border border-slate-100 rounded-xl p-2.5 transition-colors">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-[11px] font-semibold shrink-0">{initials(m.name)}</div>
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-slate-800 truncate">{m.name}</div>
-                          <div className="text-[11px] text-slate-400 truncate">{m.role}{m.dept?` · ${m.dept}`:''}</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 mt-2">
-                        <div className="flex-1 h-1.5 bg-slate-200 rounded-full"><div className={`h-1.5 rounded-full ${utilBarColor(m.util)}`} style={{width:Math.min(100,m.util||0)+'%'}}></div></div>
-                        <span className="text-[11px] text-slate-500 shrink-0">{m.util}%</span>
-                      </div>
-                    </button>
-                  ))}
-                  {members.length===0 && <div className="text-xs text-slate-300 text-center py-4">Nobody here</div>}
-                </div>
-              </S.Card>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Workload Board side panel */}
-      {tab==='board' && drawerPerson && (
-        <>
-          <div onClick={()=>setDrawerId(null)} className="fixed inset-0 bg-slate-900/30 z-30"></div>
-          <div className="fixed top-0 right-0 h-full w-full sm:w-[420px] bg-white border-l border-slate-200 shadow-xl z-40 overflow-y-auto">
-            <div className="p-4 border-b border-slate-100 flex items-start gap-3">
-              <div className="w-11 h-11 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-sm font-semibold shrink-0">{initials(drawerPerson.name)}</div>
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold text-slate-800">{drawerPerson.name}</div>
-                <div className="text-xs text-slate-400 mt-0.5">{drawerPerson.role} · {drawerPerson.level || '—'} · {drawerPerson.dept || 'No department'}</div>
-              </div>
-              <S.Badge cls={BAND_META[UTIL_BAND(drawerPerson.util)].badge}>{BAND_META[UTIL_BAND(drawerPerson.util)].label}</S.Badge>
-              <button onClick={()=>setDrawerId(null)} aria-label="Close" className="text-slate-400 hover:text-slate-600 w-6 h-6 flex items-center justify-center shrink-0">✕</button>
-            </div>
-            <div className="p-4">
-              <div className="grid grid-cols-2 gap-3 mb-4">
-                <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400 uppercase tracking-wide">Department</label>
-                  {canEdit ? (
-                    <select value={drawerPerson.dept||''} onChange={e=>setDept(drawerPerson.id,e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
-                      <option value="">— Select —</option>
-                      {deptOptsFor(drawerPerson.dept).map((d:any)=><option key={d} value={d}>{d}</option>)}
-                    </select>
-                  ) : <div className="text-sm font-medium text-slate-700">{drawerPerson.dept || '—'}</div>}
-                </div>
-                <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400 uppercase tracking-wide">Weekly Capacity</label>
-                  {canEdit ? (
-                    <input defaultValue={drawerPerson.capacity} onBlur={e=>setCapacity(drawerPerson.id,e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"/>
-                  ) : <div className="text-sm font-medium text-slate-700">{drawerPerson.capacity || '—'}</div>}
-                </div>
-                <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400 uppercase tracking-wide">Utilization</label><div className="text-sm font-semibold text-slate-700">{drawerPerson.util}%</div></div>
-                <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400 uppercase tracking-wide">Availability</label><div className="text-sm font-semibold text-slate-700">{drawerPerson.avail}</div></div>
-              </div>
-              <PersonDetail m={drawerPerson}/>
-            </div>
-          </div>
-        </>
-      )}
+      </S.Card>}
 
       {/* ================= Directory — a person list with the full picture always alongside it ================= */}
       {tab==='directory' && (
@@ -473,6 +327,7 @@ export default function Team(){
         </div>
       )}
 
+      {tab==='incentives' && <Incentives/>}
     </div>
   );
 }

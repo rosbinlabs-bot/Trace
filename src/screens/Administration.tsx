@@ -1088,6 +1088,74 @@ function BillingPanel(){
   );
 }
 
+// Administration -> Incentive Settings: the rates and rules the Team -> Incentives tab calculates from.
+// Amounts are INDICATIVE placeholders until an administrator enters the real figures.
+function IncentiveSettingsPanel(){
+  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
+  const { email } = React.useContext(S.CurrentUserContext);
+  const { logActivity } = React.useContext(S.ActivityLogContext);
+  const canEdit = S.capAtLeast(S.capabilityFor('Administration', email, admin), 'Edit');
+  const cur: any = { pm: { ...S.DEFAULT_INCENTIVE_SETTINGS.pm, ...(admin.incentiveSettings?.pm||{}) }, associate: { ...S.DEFAULT_INCENTIVE_SETTINGS.associate, ...(admin.incentiveSettings?.associate||{}) }, head: { ...S.DEFAULT_INCENTIVE_SETTINGS.head, ...(admin.incentiveSettings?.head||{}) } };
+  const set = (group: 'pm'|'associate'|'head', field: string, raw: string) => {
+    if(!canEdit) return;
+    const v = raw === '' ? 0 : Math.max(0, Number(raw) || 0);
+    patchAdmin('incentiveSettings', (s: any) => ({ ...S.DEFAULT_INCENTIVE_SETTINGS, ...(s||{}), [group]: { ...S.DEFAULT_INCENTIVE_SETTINGS[group], ...((s||{})[group]||{}), [field]: v } }));
+    logActivity({ module:'Administration', action:`Incentive Settings: ${group}.${field} set to ${v}` });
+  };
+  const Field = ({ group, field, label, hint, prefix, suffix, step }: any) => (
+    <label className="block">
+      <span className="text-xs font-medium text-slate-600">{label}</span>
+      <span className="mt-1 flex items-center rounded-lg border border-slate-200 bg-white focus-within:ring-2 focus-within:ring-violet-200 overflow-hidden">
+        {prefix && <span className="px-2.5 text-sm text-slate-400 bg-slate-50 self-stretch flex items-center border-r border-slate-200">{prefix}</span>}
+        <input type="number" min="0" step={step||1} disabled={!canEdit} defaultValue={cur[group][field]} key={`${group}.${field}.${cur[group][field]}`}
+          onBlur={e=>{ if(Number(e.target.value)!==cur[group][field]) set(group, field, e.target.value); }}
+          className="flex-1 min-w-0 px-2.5 py-2 text-sm focus:outline-none disabled:bg-slate-50 disabled:text-slate-400" />
+        {suffix && <span className="px-2.5 text-xs text-slate-400">{suffix}</span>}
+      </span>
+      {hint && <span className="block text-[11px] text-slate-400 mt-1 leading-snug">{hint}</span>}
+    </label>
+  );
+  const Rules = ({ items }: { items: string[] }) => <ul className="mt-3 space-y-1.5 text-xs text-slate-500 list-disc pl-4 marker:text-slate-300">{items.map((r,i)=><li key={i}>{r}</li>)}</ul>;
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-violet-100 bg-violet-50/60 px-4 py-3 text-xs text-slate-600">
+        These drive the <span className="font-medium text-slate-800">Incentives</span> tab in Team Management. Amounts are <span className="font-medium">indicative</span> — a rate of 0 means “not set yet”.
+        Each person only sees their own incentive; L1, HR and Accounts see everyone; L2 and L3 see everyone except L2 colleagues.
+        {!canEdit && <span className="block mt-1 text-amber-700">You have view-only access to these settings.</span>}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+        <S.Card className="p-4">
+          <div className="flex items-center justify-between mb-3"><div className="font-semibold text-slate-800">Project Manager</div><S.Badge cls="bg-violet-100 text-violet-700">Project closure</S.Badge></div>
+          <div className="space-y-3">
+            <Field group="pm" field="ratePerMonth" label="Rate per month billed (indicative)" prefix="₹" hint="Paid × the number of months the project's billing was received." />
+            <Field group="pm" field="payoutDays" label="Payout due after closure certificate" suffix="days" />
+          </div>
+          <Rules items={['Eligible when the project is marked Completed, every deliverable is delivered and the closure certificate is recorded.','Amount = rate × months of billing received.','Due 30 days (or the days above) after the closure certificate date.','Confirmed by the Project Head or the Strategic Lead.']} />
+        </S.Card>
+        <S.Card className="p-4">
+          <div className="flex items-center justify-between mb-3"><div className="font-semibold text-slate-800">Associate</div><S.Badge cls="bg-sky-100 text-sky-700">Monthly</S.Badge></div>
+          <div className="space-y-3">
+            <Field group="associate" field="ratePerProject" label="Rate per project per month (indicative)" prefix="₹" />
+            <Field group="associate" field="minCompletionPct" label="Count a project once deliverables are at least" suffix="% done" />
+            <Field group="associate" field="payByDay" label="Pay on or before day of next month" suffix="th" />
+          </div>
+          <Rules items={['Amount = rate × number of projects handled in the month.','A project counts only when its deliverables are at or above the % above.','Paid every month on or before the date above.','The Project Manager confirms, then the Strategic Lead approves.']} />
+        </S.Card>
+        <S.Card className="p-4">
+          <div className="flex items-center justify-between mb-3"><div className="font-semibold text-slate-800">Project Head</div><S.Badge cls="bg-emerald-100 text-emerald-700">Collections</S.Badge></div>
+          <div className="space-y-3">
+            <Field group="head" field="pct" label="Incentive on collections" suffix="%" step="0.1" />
+            <Field group="head" field="windowDays" label="On-time window after due date" suffix="days" />
+            <Field group="head" field="lateFactor" label="Late collections earn this share of the rate" hint="0.5 = half of the rate above." step="0.05" />
+            <Field group="head" field="minCollectionPct" label="Minimum collected in the month to be eligible" suffix="%" />
+          </div>
+          <Rules items={['Based on the amount collected in the month: full rate if received within the window, reduced rate if later.','Eligible only when at least the minimum % of what fell due that month was collected that month.']} />
+        </S.Card>
+      </div>
+    </div>
+  );
+}
+
 function NotificationsPanel(){
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const { email } = React.useContext(S.CurrentUserContext);
@@ -1672,6 +1740,7 @@ export default function Admin(){
     ['users','Users'],
     ['productivity','Team Productivity'],
     ['notifications','Notifications'],
+    ['incentives','Incentive Settings'],
     ['projectSettings','Project Settings'],
     ...(iAmSuperAdmin ? [['flashMessages','Flash Messages'],['loginLogBook','User Login Log Book']] : []),
   ];
@@ -1721,6 +1790,7 @@ export default function Admin(){
       {tab==='users' && <UsersPanel/>}
       {tab==='productivity' && <ProductivityPanel/>}
       {tab==='notifications' && <NotificationsPanel/>}
+      {tab==='incentives' && <IncentiveSettingsPanel/>}
       {tab==='projectSettings' && <ProjectSettingsPanel/>}
       {tab==='flashMessages' && iAmSuperAdmin && <FlashMessagesPanel/>}
       {tab==='loginLogBook' && iAmSuperAdmin && <LoginLogBookPanel/>}

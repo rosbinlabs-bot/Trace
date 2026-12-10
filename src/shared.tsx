@@ -1035,6 +1035,18 @@ export const computeTeamRoster = (admin: any, projects: any[], tree: any, catego
     };
   });
 };
+// Incentive rules (Administration -> Incentive Settings, consumed by src/incentives.ts + Team -> Incentives).
+//  pm:        eligible once the project is Completed, every deliverable is delivered and a closure certificate is
+//             recorded; amount = ratePerMonth x months the project's billing was received; due certificate date + payoutDays.
+//  associate: amount = ratePerProject x projects handled in the month, counting only projects whose deliverables are at
+//             least minCompletionPct complete; paid on/before payByDay of the following month; PM confirms, Strategic Lead approves.
+//  head:      pct % of the month's collections received within windowDays of their due date; later collections earn
+//             lateFactor x pct; only if at least minCollectionPct % of what fell due that month was collected that month.
+export const DEFAULT_INCENTIVE_SETTINGS: any = {
+  pm: { ratePerMonth: 0, payoutDays: 30 },
+  associate: { ratePerProject: 0, minCompletionPct: 80, payByDay: 5 },
+  head: { pct: 1.5, windowDays: 7, lateFactor: 0.5, minCollectionPct: 90 },
+};
 export const DEFAULT_ADMIN_DATA: any = {
   designations: DEFAULT_DESIGNATIONS,
   designationLevel: DEFAULT_DESIGNATION_LEVEL,
@@ -1052,6 +1064,8 @@ export const DEFAULT_ADMIN_DATA: any = {
   // Governance -> Budget: admin/super-admin-entered monthly Target, keyed 'YYYY-MM' -> number.
   // Collection (Actual) is never stored here -- it's always computed live from invoices, same as
   // every other revenue figure in the app (see monthCollectionAllProjects above).
+  // Administration -> Incentive Settings. Rates are INDICATIVE placeholders (0 = not set yet); see src/incentives.ts.
+  incentiveSettings: DEFAULT_INCENTIVE_SETTINGS,
   budgetTargets: {},
   // Administration -> Roles & Permissions -> Clients' Feedback access: per-account overrides of the
   // level defaults, keyed by lowercase email -> { view, comment, edit }. See feedbackCapsFor below.
