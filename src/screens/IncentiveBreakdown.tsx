@@ -68,9 +68,9 @@ export default function IncentiveBreakdown({ user, pm, assoc, head, invoices, st
                 <Check ok={r.completion.total > 0 && r.completion.done === r.completion.total} label="All deliverables delivered" detail={`${r.completion.done} of ${r.completion.total} milestones & sub tasks approved (${r.completion.pct}%).`} />
                 <Check ok={!!r.cert?.date} label="Closure certificate recorded" detail={r.cert?.date ? `Certificate dated ${fmtDate(r.cert.date)}${r.cert.by ? `, recorded by ${r.cert.by}` : ''}.` : 'Not recorded yet — a Project Head / Strategic Lead records it on the Incentives tab.'} />
                 <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mt-3 mb-0.5">2 · Calculation</div>
-                <Line label="Rate per month billed (indicative)" value={I.inr(st.pm.ratePerMonth)} />
+                <Line label={`Rate per month billed (indicative) · Category ${r.project.category || '—'}`} value={I.inr(r.rate)} />
                 <Line label={<>Months billing received{recvMonths.length ? <span className="text-slate-400"> ({recvMonths.map((m) => I.monthLabel(m).replace(/ \d{4}$/, (y) => ` ’${y.slice(-2)}`)).join(', ')})</span> : null}</>} value={`× ${r.months}`} />
-                <Line label={`${I.inr(st.pm.ratePerMonth)} × ${r.months}`} value={I.inr(r.projected)} muted={!r.eligible} />
+                <Line label={`${I.inr(r.rate)} × ${r.months}`} value={I.inr(r.projected)} muted={!r.eligible} />
                 <Line strong label={r.eligible ? 'Incentive payable' : 'Incentive payable (not eligible yet)'} value={r.eligible ? I.inr(r.amount) : I.inr(0)} />
                 {!r.eligible && <div className="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5 mt-2">Would be {I.inr(r.projected)} once: {r.reasons.join('; ').toLowerCase()}.</div>}
                 <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold mt-3">3 · Timeline</div>

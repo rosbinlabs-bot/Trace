@@ -16,8 +16,11 @@ export const inr = (n: number) => `₹${Math.round(n || 0).toLocaleString('en-IN
 
 export const getSettings = (admin: any) => {
   const d = S.DEFAULT_INCENTIVE_SETTINGS, v = admin?.incentiveSettings || {};
-  return { pm: { ...d.pm, ...(v.pm || {}) }, associate: { ...d.associate, ...(v.associate || {}) }, head: { ...d.head, ...(v.head || {}) } };
+  return { pm: { ...d.pm, ...(v.pm || {}), rateByCategory: { ...(v.pm?.rateByCategory || {}) } }, associate: { ...d.associate, ...(v.associate || {}) }, head: { ...d.head, ...(v.head || {}) } };
 };
+// Project Manager rate per month billed for one project: the category's own rate if set (Project Master category,
+// e.g. A), otherwise the default rate (covers B, C and anything else).
+export const pmRate = (st: any, p: any) => { const v = st.pm.rateByCategory?.[p?.category]; return v !== undefined && v !== null && v !== '' ? Number(v) || 0 : Number(st.pm.ratePerMonth) || 0; };
 export type Settings = ReturnType<typeof getSettings>;
 
 // ---- people ----------------------------------------------------------------------------------------------------
@@ -81,8 +84,9 @@ export function pmRows(projects: any[], tree: any, invoices: any[], admin: any, 
       const rec = admin?.[pmKey(p.id, u.id)];
       rows.push({
         project: p, user: u, months, completion: c, cert, reasons, eligible,
-        amount: eligible ? st.pm.ratePerMonth * months : 0,
-        projected: st.pm.ratePerMonth * months,
+        rate: pmRate(st, p),
+        amount: eligible ? pmRate(st, p) * months : 0,
+        projected: pmRate(st, p) * months,
         due: cert?.date ? S.addDays(cert.date, st.pm.payoutDays) : '',
         rec, status: !eligible ? 'Not eligible' : rec?.confirmedBy ? 'Confirmed' : 'Awaiting confirmation',
       });

@@ -1094,13 +1094,21 @@ function IncentiveSettingsPanel(){
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const { email } = React.useContext(S.CurrentUserContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
+  const { settings } = React.useContext(S.SettingsContext);
   const canEdit = S.capAtLeast(S.capabilityFor('Administration', email, admin), 'Edit');
-  const cur: any = { pm: { ...S.DEFAULT_INCENTIVE_SETTINGS.pm, ...(admin.incentiveSettings?.pm||{}) }, associate: { ...S.DEFAULT_INCENTIVE_SETTINGS.associate, ...(admin.incentiveSettings?.associate||{}) }, head: { ...S.DEFAULT_INCENTIVE_SETTINGS.head, ...(admin.incentiveSettings?.head||{}) } };
+  const cur: any = { pm: { ...S.DEFAULT_INCENTIVE_SETTINGS.pm, ...(admin.incentiveSettings?.pm||{}), rateByCategory: { ...(admin.incentiveSettings?.pm?.rateByCategory||{}) } }, associate: { ...S.DEFAULT_INCENTIVE_SETTINGS.associate, ...(admin.incentiveSettings?.associate||{}) }, head: { ...S.DEFAULT_INCENTIVE_SETTINGS.head, ...(admin.incentiveSettings?.head||{}) } };
   const set = (group: 'pm'|'associate'|'head', field: string, raw: string) => {
     if(!canEdit) return;
     const v = raw === '' ? 0 : Math.max(0, Number(raw) || 0);
     patchAdmin('incentiveSettings', (s: any) => ({ ...S.DEFAULT_INCENTIVE_SETTINGS, ...(s||{}), [group]: { ...S.DEFAULT_INCENTIVE_SETTINGS[group], ...((s||{})[group]||{}), [field]: v } }));
     logActivity({ module:'Administration', action:`Incentive Settings: ${group}.${field} set to ${v}` });
+  };
+  const setCatRate = (code: string, raw: string) => {
+    if(!canEdit) return;
+    const prev = cur.pm.rateByCategory?.[code];
+    if((raw===''?undefined:Number(raw))===prev) return;
+    patchAdmin('incentiveSettings', (s: any) => { const pm = { ...S.DEFAULT_INCENTIVE_SETTINGS.pm, ...((s||{}).pm||{}) }; const by = { ...(pm.rateByCategory||{}) }; if(raw==='') delete by[code]; else by[code] = Math.max(0, Number(raw)||0); return { ...S.DEFAULT_INCENTIVE_SETTINGS, ...(s||{}), pm: { ...pm, rateByCategory: by } }; });
+    logActivity({ module:'Administration', action:`Incentive Settings: Project Manager rate for category ${code} ${raw===''?'cleared (uses default)':'set to '+raw}` });
   };
   const Field = ({ group, field, label, hint, prefix, suffix, step }: any) => (
     <label className="block">
@@ -1127,10 +1135,23 @@ function IncentiveSettingsPanel(){
         <S.Card className="p-4">
           <div className="flex items-center justify-between mb-3"><div className="font-semibold text-slate-800">Project Manager</div><S.Badge cls="bg-violet-100 text-violet-700">Project closure</S.Badge></div>
           <div className="space-y-3">
-            <Field group="pm" field="ratePerMonth" label="Rate per month billed (indicative)" prefix="₹" hint="Paid × the number of months the project's billing was received." />
+            <Field group="pm" field="ratePerMonth" label="Default rate per month billed (indicative)" prefix="₹" hint="Used for every project category that has no rate of its own below — e.g. B and C." />
+            <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-2.5 space-y-2.5">
+              <div className="text-[11px] font-medium text-slate-500">Rate by project category <span className="font-normal text-slate-400">(Project Master → Category; leave blank to use the default)</span></div>
+              {(settings.categories || S.DEFAULT_PROJECT_SETTINGS.categories).map((c: any) => (
+                <label key={c.code} className="flex items-center gap-2">
+                  <span className="w-24 shrink-0 text-xs text-slate-600"><span className="font-semibold">{c.code}</span> · {c.label}</span>
+                  <span className="flex-1 flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-violet-200">
+                    <span className="px-2 text-sm text-slate-400 bg-slate-50 self-stretch flex items-center border-r border-slate-200">₹</span>
+                    <input type="number" min="0" disabled={!canEdit} placeholder={`Default (${cur.pm.ratePerMonth || 0})`} defaultValue={cur.pm.rateByCategory?.[c.code] ?? ''} key={`cat.${c.code}.${cur.pm.rateByCategory?.[c.code] ?? ''}`}
+                      onBlur={e => setCatRate(c.code, e.target.value)} className="flex-1 min-w-0 px-2 py-1.5 text-sm focus:outline-none disabled:bg-slate-50 disabled:text-slate-400" />
+                  </span>
+                </label>
+              ))}
+            </div>
             <Field group="pm" field="payoutDays" label="Payout due after closure certificate" suffix="days" />
           </div>
-          <Rules items={['Eligible when the project is marked Completed, every deliverable is delivered and the closure certificate is recorded.','Amount = rate × months of billing received.','Due 30 days (or the days above) after the closure certificate date.','Confirmed by the Project Head or the Strategic Lead.']} />
+          <Rules items={['Eligible when the project is marked Completed, every deliverable is delivered and the closure certificate is recorded.','Amount = the rate for the project\'s category × months of billing received.','Due 30 days (or the days above) after the closure certificate date.','Confirmed by the Project Head or the Strategic Lead.']} />
         </S.Card>
         <S.Card className="p-4">
           <div className="flex items-center justify-between mb-3"><div className="font-semibold text-slate-800">Associate</div><S.Badge cls="bg-sky-100 text-sky-700">Monthly</S.Badge></div>

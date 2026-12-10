@@ -34,7 +34,7 @@ export default function Incentives() {
   const iAmSuper = S.isSuperAdmin(email, admin);
   const st = useMemo(() => I.getSettings(admin), [admin]);
   const see = (u: any) => I.canSeePerson(me, email, u, admin);
-  const ratesUnset = !st.pm.ratePerMonth && !st.associate.ratePerProject;
+  const ratesUnset = !st.pm.ratePerMonth && !Object.values(st.pm.rateByCategory || {}).some(Boolean) && !st.associate.ratePerProject;
   const canEditSettings = S.capAtLeast(S.capabilityFor('Administration', email, admin), 'View');
 
   const pm = useMemo(() => I.pmRows(projects, tree, invoices, admin, st).filter((r) => see(r.user)), [projects, tree, invoices, admin, st, me]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -163,16 +163,18 @@ export default function Incentives() {
 
       {/* ---------------- Project Managers ---------------- */}
       {pm.length > 0 && (
-        <Section title="Project Managers — project-closure incentive" sub={`${I.inr(st.pm.ratePerMonth)} × months billing received · when the project is closed, every deliverable is delivered and the closure certificate is recorded · due ${st.pm.payoutDays} days after the certificate · confirmed by the Project Head or Strategic Lead`}>
+        <Section title="Project Managers — project-closure incentive" sub={`rate by project category × months billing received · when the project is closed, every deliverable is delivered and the closure certificate is recorded · due ${st.pm.payoutDays} days after the certificate · confirmed by the Project Head or Strategic Lead`}>
           <table className="w-full">
-            <thead className="bg-slate-50"><tr><Th>Project</Th><Th>Project Manager</Th><Th right>Deliverables</Th><Th right>Months billed</Th><Th>Closure certificate</Th><Th>Due</Th><Th right>Incentive</Th><Th>Status</Th><Th> </Th></tr></thead>
+            <thead className="bg-slate-50"><tr><Th>Project</Th><Th>Project Manager</Th><Th>Category</Th><Th right>Deliverables</Th><Th right>Months billed</Th><Th right>Rate / month</Th><Th>Closure certificate</Th><Th>Due</Th><Th right>Incentive</Th><Th>Status</Th><Th> </Th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {pm.map((r) => (
                 <tr key={r.project.id + r.user.id} className="hover:bg-slate-50/60">
                   <Td className="font-medium text-slate-800">{r.project.name}</Td>
                   <Td>{r.user.name}</Td>
+                  <Td>{r.project.category ? <S.Badge cls="bg-violet-50 text-violet-700">{r.project.category}</S.Badge> : <span className="text-slate-300">—</span>}</Td>
                   <Td right>{r.completion.pct}%</Td>
                   <Td right>{r.months}</Td>
+                  <Td right>{I.inr(r.rate)}</Td>
                   <Td>{r.cert?.date ? fmtDate(r.cert.date) : canRecordCert(r.project) && r.project.status === 'Completed' ? (
                     <span className="inline-flex items-center gap-1"><input type="date" value={certDraft[r.project.id] ?? S.TODAY_ISO} onChange={(e) => setCertDraft({ ...certDraft, [r.project.id]: e.target.value })} className="border border-slate-200 rounded-lg px-1.5 py-1 text-xs" /><Btn onClick={() => recordCert(r.project)}>Record</Btn></span>
                   ) : <span className="text-slate-300">—</span>}</Td>
