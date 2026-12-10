@@ -471,8 +471,9 @@ export default function Reports(){
                 <S.Td>{first?.from||'—'}</S.Td><S.Td>{last?.to||e.item.deadline||'—'}</S.Td>
                 <S.Td>{last?.by||'—'}</S.Td><S.Td>{log.length}×</S.Td>
                 <S.Td><S.Badge cls={S.statusColor(e.item.status)}>{e.item.status}</S.Badge></S.Td>
+                <S.Td>{e.item.carryApproval ? (e.item.carryApproval.state==='Pending' ? 'Awaiting L2/L1' : e.item.carryApproval.state==='Approved' ? `Approved by ${e.item.carryApproval.decidedBy}` : e.item.carryApproval.state==='Rejected' ? `Rejected by ${e.item.carryApproval.decidedBy}` : '—') : 'Not needed'}</S.Td>
               </tr>
-            );}), ['Project','Item','Level','Original Date','Current Date','Carried By','Times','Status'])}
+            );}), ['Project','Item','Level','Original Date','Current Date','Carried By','Times','Status','Approval'])}
           </div>
         );
       }

@@ -324,15 +324,51 @@ export default function Phases(){
   const confirmCarry = () => {
     if(!cf || !cfItem || !cf.date || cf.date < S.TODAY_ISO) return;
     const { ph, ms, it } = cfItem; const who = myProfile?.name || myEmail; const at = new Date().toISOString();
+    const needsApproval = !(actor==='L1' || actor==='L2');
     const apply = (x) => ({ ...S.applyStatus(x, 'Carry Forwarded', cf.level, actor), deadline: cf.date, statusAlert: null,
+      carryApproval: needsApproval ? { state:'Pending', by:who, byLevel:actor, at, from:x.deadline||'', to:cf.date, prevStatus:x.status||'In Progress', reason:(cf.reason||'').trim() } : null,
       carryForwards:[...(x.carryForwards||[]), { from:x.deadline||'', to:cf.date, by:who, at, reason:(cf.reason||'').trim() }],
       remarks:[...(x.remarks||[]), { id:S.uid('RMK'), text:`Carried forward from ${x.deadline||'no date'} to ${cf.date}${(cf.reason||'').trim() ? ` — ${(cf.reason||'').trim()}` : ''}`, by:who, at }] });
     if(cf.stId) mutSt(cf.phId, cf.msId, cf.stId, apply); else mutMs(cf.phId, cf.msId, apply);
     const label = cf.level==='subtask' ? 'Sub Task' : 'Milestone';
     logPhase(`Carried forward ${label.toLowerCase()} "${it.name}" from ${it.deadline||'no date'} to ${cf.date}`);
     notifyProject({ level:cf.level, itemName:it.name, phaseName:ph.name, phaseId:ph.id, msId:ms.id, stId:cf.stId, type:'Carry Forwarded', priority:'normal',
-      message:`${label} "${it.name}" in phase "${ph.name}" was carried forward by ${who} from ${it.deadline||'no date'} to ${cf.date}${(cf.reason||'').trim() ? ` — ${(cf.reason||'').trim()}` : ''}.` });
+      message:`${label} "${it.name}" in phase "${ph.name}" was carried forward by ${who} from ${it.deadline||'no date'} to ${cf.date}${(cf.reason||'').trim() ? ` — ${(cf.reason||'').trim()}` : ''}.${needsApproval ? ' Awaiting L2/L1 approval.' : ''}` });
     setCf(null);
+  };
+  // L1/L2 decision on a carry-forward made by someone below them. Approve keeps the new date; Reject puts the
+  // item back to its previous status and date.
+  const canDecideCarry = !readOnly && (actor==='L1' || actor==='L2');
+  const decideCarry = (level, phId, msId, stId, ok: boolean) => {
+    const ph = phases.find(p=>p.id===phId); const ms = ph && ph.milestones.find(m=>m.id===msId); const it = stId ? (ms && (ms.subtasks||[]).find(x=>x.id===stId)) : ms;
+    if(!it || !S.carryNeedsApproval(it)) return;
+    const who = myProfile?.name || myEmail; const at = new Date().toISOString(); const ca = it.carryApproval;
+    const fn = (x) => {
+      const done = { ...ca, state: ok?'Approved':'Rejected', decidedBy:who, decidedLevel:actor, decidedAt:at };
+      if(ok) return { ...x, carryApproval:done, remarks:[...(x.remarks||[]), { id:S.uid('RMK'), text:`Carry forward to ${ca.to} approved by ${who} (${actor})`, by:who, at }] };
+      const back = ['Completed','Implemented','Carry Forwarded'].includes(ca.prevStatus) ? 'In Progress' : ca.prevStatus;
+      return { ...S.applyStatus(x, back, level, actor), deadline: ca.from || x.deadline, statusAlert:null, carryApproval:done,
+        carryForwards:(x.carryForwards||[]).slice(0,-1),
+        remarks:[...(x.remarks||[]), { id:S.uid('RMK'), text:`Carry forward to ${ca.to} rejected by ${who} (${actor}) — back to ${back}, deadline ${ca.from||'unchanged'}`, by:who, at }] };
+    };
+    if(stId) mutSt(phId, msId, stId, fn); else mutMs(phId, msId, fn);
+    const label = level==='subtask' ? 'Sub Task' : 'Milestone';
+    logPhase(`${ok?'Approved':'Rejected'} carry forward of ${label.toLowerCase()} "${it.name}" to ${ca.to}`);
+    notifyProject({ level, itemName:it.name, phaseName:ph.name, phaseId:ph.id, msId, stId, type:'Carry Forwarded', priority:'normal',
+      message:`Carry forward of ${label.toLowerCase()} "${it.name}" to ${ca.to} was ${ok?'approved':'rejected'} by ${who} (${actor}).` });
+  };
+  const CarryApprovalBar = ({item, level, phId, msId, stId}: any) => {
+    if(!S.carryNeedsApproval(item)) return null;
+    const ca = item.carryApproval;
+    return (
+      <div className="flex items-center gap-2 flex-wrap text-xs bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5">
+        <span className="text-sky-800">Carry forward to <b>{ca.to}</b> by {ca.by}{ca.byLevel?` (${ca.byLevel})`:''} — awaiting L2/L1 approval</span>
+        {canDecideCarry && <>
+          <button onClick={()=>decideCarry(level,phId,msId,stId,true)} className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white">Approve</button>
+          <button onClick={()=>decideCarry(level,phId,msId,stId,false)} className="px-2 py-0.5 rounded bg-white border border-red-300 text-red-600 hover:bg-red-50">Reject</button>
+        </>}
+      </div>
+    );
   };
 
   const isTagged = (item, level) => (item.assignees||[]).some(nm=>{ const r=roster.find((x:any)=>x.name===nm); return r && r.level===level; });
@@ -475,7 +511,9 @@ export default function Phases(){
         if(!S.isApproved(ms) && !ms.review && isTagged(ms, actor) && isUrgent(ms.deadline)) myActionItems.push({ ph, ms, label:`Update status — ${ms.name}` });
         if(actor===msApproverLevel && ms.review && ms.review!=='Implemented Review' && isUrgent(ms.deadline)) myActionItems.push({ ph, ms, label:`Approve milestone — ${ms.name}` });
         if(ms.review==='Implemented Review' && !ms.headApprovedImpl && (ms.implChain||[])[0]===actor && isUrgent(ms.deadline)) myActionItems.push({ ph, ms, label:`Approve Implemented — ${ms.name}` });
+        if(canDecideCarry && S.carryNeedsApproval(ms)) myActionItems.push({ ph, ms, label:`Approve carry forward — ${ms.name}` });
         (ms.subtasks||[]).forEach(s=>{
+          if(canDecideCarry && S.carryNeedsApproval(s)) myActionItems.push({ ph, ms, st:s, label:`Approve carry forward — ${s.name}` });
           if(!S.isApproved(s) && !s.review && isTagged(s, actor) && isUrgent(s.deadline)) myActionItems.push({ ph, ms, st:s, label:`Update status — ${s.name}` });
           if(actor===stApproverLevel && s.review && s.review!=='Implemented Review' && isUrgent(s.deadline)) myActionItems.push({ ph, ms, st:s, label:`Approve sub task — ${s.name}` });
           if(s.review==='Implemented Review' && !s.headApprovedImpl && (s.implChain||[])[0]===actor && isUrgent(s.deadline)) myActionItems.push({ ph, ms, st:s, label:`Approve Implemented — ${s.name}` });
@@ -749,6 +787,7 @@ export default function Phases(){
                 </div>
                 <div className="flex items-center gap-2 flex-wrap mb-4 pb-4 border-b border-slate-100">
                   <StatusControl item={ms} level="milestone" ms={ms} onChange={val=>setMsStatus(ph.id,ms.id,val)}/>
+                  <CarryApprovalBar item={ms} level="milestone" phId={ph.id} msId={ms.id}/>
                   <S.ApprovalFlow item={ms} actorLevel={readOnly?null:actor} kind="milestone" project={projMeta} admin={admin}
                     onDecide={d=>decideMs(ph,ms,d)}
                     onMarkImplemented={()=>markImplementedMs(ph.id,ms.id)}
@@ -962,6 +1001,7 @@ export default function Phases(){
 
               <div className="flex items-center gap-2 flex-wrap mb-4 pb-4 border-b border-slate-100">
                 <StatusControl item={s} level="subtask" onChange={val=>setStStatus(ph.id,ms.id,s.id,val)}/>
+                <CarryApprovalBar item={s} level="subtask" phId={ph.id} msId={ms.id} stId={s.id}/>
                 <S.ApprovalFlow item={s} actorLevel={readOnly?null:actor} kind="subtask" project={projMeta} admin={admin}
                   onDecide={d=>decideSt(ph.id,ms.id,s.id,d)}
                   onMarkImplemented={()=>markImplementedSt(ph.id,ms.id,s.id)}
