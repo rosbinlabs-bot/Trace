@@ -45,6 +45,9 @@ export default function Team(){
   const { team } = React.useContext(S.TeamDataContext);
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const { settings } = React.useContext(S.SettingsContext);
+  const { email: myEmail } = React.useContext(S.CurrentUserContext);
+  // Incentives is its own row in Roles & Permissions -- the tab only exists for accounts with at least View.
+  const canSeeIncentives = S.capAtLeast(S.capabilityFor('Incentives', myEmail, admin), 'View');
   const { projects: allScopedProjects } = React.useContext(S.ProjectsDataContext);
   // Terminated projects are closed out: dropped from this screen's project list, figures and team load.
   const projects = React.useMemo(() => S.liveProjects(allScopedProjects), [allScopedProjects]);
@@ -234,9 +237,9 @@ export default function Team(){
           <button onClick={()=>setTab('directory')} title="Directory" className={`px-2.5 py-1.5 rounded-md flex items-center gap-1.5 text-xs font-medium transition-colors ${tab==='directory'?'bg-white text-brand-700 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>
             <S.Icon name="userplus" className="w-3.5 h-3.5"/> Directory
           </button>
-          <button onClick={()=>setTab('incentives')} title="Incentives" className={`px-2.5 py-1.5 rounded-md flex items-center gap-1.5 text-xs font-medium transition-colors ${tab==='incentives'?'bg-white text-brand-700 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>
+          {canSeeIncentives && <button onClick={()=>setTab('incentives')} title="Incentives" className={`px-2.5 py-1.5 rounded-md flex items-center gap-1.5 text-xs font-medium transition-colors ${tab==='incentives'?'bg-white text-brand-700 shadow-sm':'text-slate-500 hover:text-slate-700'}`}>
             <S.Icon name="rocket" className="w-3.5 h-3.5"/> Incentives
-          </button>
+          </button>}
         </div>
       </div>
       <div className="text-xs text-slate-400 mb-3">Everyone here is a teammate in <Link to="/admin" className="text-brand-600 hover:text-brand-700">Administration → Users</Link> — add, remove or deactivate someone there and it's reflected here automatically.</div>
@@ -327,7 +330,7 @@ export default function Team(){
         </div>
       )}
 
-      {tab==='incentives' && <Incentives/>}
+      {tab==='incentives' && canSeeIncentives && <Incentives/>}
     </div>
   );
 }

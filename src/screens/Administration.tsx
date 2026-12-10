@@ -154,7 +154,7 @@ function RolesPermissionsPanel(){
   const usersWithDesignation = (d:string) => (admin.users||[]).filter((u:any)=>u.designation===d);
   const setLevel = (designation, level) => { if(!canEditRoles) return; patchAdmin('designationLevel', dl => ({ ...dl, [designation]: level })); logRoles(`Set "${designation}" permission level to "${level}"`); };
   const setHierarchyLevel = (designation, level) => { if(!canEditRoles) return; patchAdmin('designationHierarchyLevel', dl => ({ ...(dl||{}), [designation]: level })); logRoles(`Set "${designation}" hierarchy level to "${level}"`); };
-  const setCap = (mod, level, cap) => { if(!canEditRoles) return; patchAdmin('matrix', m => ({ ...m, [mod]: { ...m[mod], [level]: cap } })); logRoles(`Set "${mod}" capability for "${level}" to "${cap}"`); };
+  const setCap = (mod, level, cap) => { if(!canEditRoles) return; patchAdmin('matrix', m => ({ ...m, [mod]: { ...(m[mod]||S.matrixRow({matrix:m}, mod)), [level]: cap } })); logRoles(`Set "${mod}" capability for "${level}" to "${cap}"`); };
   const resetDefaults = () => { if(!canEditRoles) return; patchAdmin('designations', ()=>[...S.DEFAULT_DESIGNATIONS]); patchAdmin('designationLevel', ()=>({...S.DEFAULT_DESIGNATION_LEVEL})); patchAdmin('designationHierarchyLevel', ()=>({...S.DEFAULT_HIERARCHY_LEVEL})); patchAdmin('matrix', ()=>JSON.parse(JSON.stringify(S.DEFAULT_PERMISSION_MATRIX))); logRoles('Reset Roles & Permissions to defaults'); };
   // Designations are admin-editable (added 2026-08-31): add / rename / remove them here, then link
   // each one's Permission Level and Hierarchy Level in the two tables below. A brand-new designation
@@ -282,7 +282,7 @@ function RolesPermissionsPanel(){
               <tr key={mod}>
                 <S.Td className="font-medium whitespace-nowrap">{mod}</S.Td>
                 {S.MATRIX_COLUMNS.map(level=>{
-                  const cap = (admin.matrix[mod]||{})[level] || 'None';
+                  const cap = S.matrixRow(admin, mod)[level] || 'None';
                   return (
                     <S.Td key={level}>
                       <select value={cap} disabled={!canEditRoles} onChange={e=>setCap(mod, level, e.target.value)}

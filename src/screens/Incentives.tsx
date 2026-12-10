@@ -62,10 +62,11 @@ export default function Incentives() {
   const selected: any = sel ? people.find((x: any) => x.u.id === sel) : null;
 
   // ---- who may act ----
-  const canRecordCert = (p: any) => iAmSuper || I.onProjectAs(p, me, 'Strategic Lead') || I.onProjectAs(p, me, 'Project Head');
-  const canConfirmPm = (p: any, target: any) => me && me.id !== target.id && (iAmSuper || I.onProjectAs(p, me, 'Strategic Lead') || I.onProjectAs(p, me, 'Project Head'));
-  const canConfirmAssoc = (p: any) => iAmSuper || I.onProjectAs(p, me, 'Project Manager');
-  const canApprove = (p: any) => iAmSuper || I.onProjectAs(p, me, 'Strategic Lead');
+  const canEditInc = iAmSuper || S.capAtLeast(S.capabilityFor('Incentives', email, admin), 'Edit');
+  const canRecordCert = (p: any) => canEditInc && (iAmSuper || I.onProjectAs(p, me, 'Strategic Lead') || I.onProjectAs(p, me, 'Project Head'));
+  const canConfirmPm = (p: any, target: any) => canEditInc && me && me.id !== target.id && (iAmSuper || I.onProjectAs(p, me, 'Strategic Lead') || I.onProjectAs(p, me, 'Project Head'));
+  const canConfirmAssoc = (p: any) => canEditInc && (iAmSuper || I.onProjectAs(p, me, 'Project Manager'));
+  const canApprove = (p: any) => canEditInc && (iAmSuper || I.onProjectAs(p, me, 'Strategic Lead'));
 
   const stamp = () => ({ by: me?.name || email, at: new Date().toISOString() });
   const recordCert = (p: any) => {
