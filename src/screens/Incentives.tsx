@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as S from '../shared';
 import * as I from '../incentives';
+import IncentiveBreakdown from './IncentiveBreakdown';
 
 // Team Management -> Incentives. Rules live in Administration -> Incentive Settings (see incentives.ts).
 // Visibility: everyone sees their own; L1 / Super Admin / HR / Accounts see all; L2 + L3 see all except L2 people.
@@ -25,6 +26,8 @@ export default function Incentives() {
 
   const thisMonth = S.TODAY_ISO.slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
+  const [sel, setSel] = useState<string | null>(null);
+  const [fDesig, setFDesig] = useState('');
   const [certDraft, setCertDraft] = useState<Record<string, string>>({});
 
   const me = I.userByEmail(admin, email);
@@ -37,6 +40,27 @@ export default function Incentives() {
   const pm = useMemo(() => I.pmRows(projects, tree, invoices, admin, st).filter((r) => see(r.user)), [projects, tree, invoices, admin, st, me]); // eslint-disable-line react-hooks/exhaustive-deps
   const assoc = useMemo(() => I.associateRows(projects, tree, admin, st, month).filter((r) => see(r.user)), [projects, tree, admin, st, month, me]); // eslint-disable-line react-hooks/exhaustive-deps
   const heads = useMemo(() => I.headRows(projects, invoices, admin, st, month).filter((r: any) => see(r.user)), [projects, invoices, admin, st, month, me]); // eslint-disable-line react-hooks/exhaustive-deps
+
+
+  // ---- teammate-wise summary (click a row for the full working-out) ----
+  const people = useMemo(() => {
+    const roles = ['Project Head', 'Project Manager', 'Associate'];
+    const inactive = (u: any) => /inactive|deactiv|left|resign/i.test(String(u.status || ''));
+    return (admin.users || []).filter((u: any) => roles.includes(u.designation) && !inactive(u) && see(u)).map((u: any) => {
+      const p = pm.filter((r) => r.user.id === u.id), a = assoc.filter((r) => r.user.id === u.id), h = heads.find((r: any) => r.user.id === u.id) as any;
+      const closure = p.filter((r) => r.eligible).reduce((x, r) => x + r.amount, 0);
+      const monthly = a.reduce((x, r) => x + r.amount, 0) + (h ? h.amount : 0);
+      const projs = new Set<string>([...p.map((r) => r.project.id), ...a.map((r) => r.project.id), ...(h ? h.projects.map((x: any) => x.project.id) : [])]);
+      let elig = 'No project in scope', tone = 'bg-slate-100 text-slate-500';
+      if (u.designation === 'Project Manager' && p.length) { const n = p.filter((r) => r.eligible).length; elig = `${n} of ${p.length} eligible`; tone = n ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'; }
+      if (u.designation === 'Associate' && a.length) { const n = a.filter((r) => r.counted).length; elig = `${n} of ${a.length} counted`; tone = n ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'; }
+      if (u.designation === 'Project Head' && h) { elig = h.ratio === null ? 'Nothing due' : h.eligible ? `Eligible · ${h.ratio}% collected` : `Below ${st.head.minCollectionPct}% (${h.ratio}%)`; tone = h.ratio === null ? 'bg-slate-100 text-slate-500' : h.eligible ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'; }
+      const pending = p.filter((r) => r.eligible && !r.rec?.confirmedBy).length + a.filter((r) => r.counted && !r.rec?.approvedBy).length;
+      return { u, p, a, h, closure, monthly, total: closure + monthly, projects: [...projs].map((id) => (projects.find((x: any) => x.id === id) || {}).name).filter(Boolean), elig, tone, pending };
+    }).sort((x: any, y: any) => y.total - x.total || x.u.name.localeCompare(y.u.name));
+  }, [admin.users, pm, assoc, heads, projects, st]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = people.filter((x: any) => !fDesig || x.u.designation === fDesig);
+  const selected: any = sel ? people.find((x: any) => x.u.id === sel) : null;
 
   // ---- who may act ----
   const canRecordCert = (p: any) => iAmSuper || I.onProjectAs(p, me, 'Strategic Lead') || I.onProjectAs(p, me, 'Project Head');
@@ -108,7 +132,34 @@ export default function Incentives() {
         {(iAmSuper || !isBeneficiary) && <S.Card className="p-3.5"><div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Total in view</div><div className="text-xl font-semibold text-slate-800 mt-0.5">{I.inr(totalVisible)}</div><div className="text-[11px] text-slate-400 mt-0.5">closure + this month</div></S.Card>}
       </div>
 
-      {nothing && <S.Card className="p-8 text-center text-sm text-slate-400">No incentive applies to you{iAmSuper ? '' : ' in the projects you can see'} for {I.monthLabel(month)}.</S.Card>}
+      {nothing && people.length === 0 && <S.Card className="p-8 text-center text-sm text-slate-400">No incentive applies to you{iAmSuper ? '' : ' in the projects you can see'} for {I.monthLabel(month)}.</S.Card>}
+
+
+      {people.length > 0 && (
+        <Section title="Teammates" sub="Click a teammate to see exactly how their incentive is worked out — eligibility checks, inputs and the sum. On Hold and Terminated projects are not counted.">
+          <div className="px-4 py-2 border-b border-slate-100 flex items-center gap-1.5 flex-wrap">
+            {['', 'Project Head', 'Project Manager', 'Associate'].map((d) => <button key={d} onClick={() => setFDesig(d)} className={`text-[11px] rounded-full px-2.5 py-1 border transition-colors ${fDesig === d ? 'bg-violet-600 border-violet-600 text-white' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}`}>{d || 'All'}</button>)}
+            <span className="ml-auto text-[11px] text-slate-400">{shown.length} teammate{shown.length === 1 ? '' : 's'}</span>
+          </div>
+          <table className="w-full">
+            <thead className="bg-slate-50"><tr><Th>Teammate</Th><Th>Designation</Th><Th>Projects</Th><Th>Eligibility</Th><Th right>Closure</Th><Th right>{I.monthLabel(month).split(' ')[0]}</Th><Th right>Total</Th><Th> </Th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {shown.map((x: any) => (
+                <tr key={x.u.id} onClick={() => setSel(x.u.id)} className="cursor-pointer hover:bg-violet-50/50 transition-colors group">
+                  <Td className="font-medium text-slate-800">{x.u.name}</Td>
+                  <Td className="text-xs text-slate-500">{x.u.designation}</Td>
+                  <Td><div className="max-w-[220px] text-xs text-slate-500 leading-snug">{x.projects.length ? x.projects.join(', ') : <span className="text-slate-300">—</span>}</div></Td>
+                  <Td><S.Badge cls={x.tone}>{x.elig}</S.Badge>{x.pending > 0 && <div className="text-[10px] text-amber-600 mt-1">{x.pending} awaiting action</div>}</Td>
+                  <Td right>{x.u.designation === 'Project Manager' ? I.inr(x.closure) : <span className="text-slate-300">—</span>}</Td>
+                  <Td right>{x.u.designation !== 'Project Manager' ? I.inr(x.monthly) : <span className="text-slate-300">—</span>}</Td>
+                  <Td right className="font-semibold text-violet-700">{I.inr(x.total)}</Td>
+                  <Td className="text-xs text-violet-600 opacity-60 group-hover:opacity-100 whitespace-nowrap">Calculation ›</Td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+      )}
 
       {/* ---------------- Project Managers ---------------- */}
       {pm.length > 0 && (
@@ -188,6 +239,7 @@ export default function Incentives() {
           </table>
         </Section>
       )}
+      {selected && <IncentiveBreakdown user={selected.u} pm={selected.p} assoc={selected.a} head={selected.h} invoices={invoices} st={st} month={month} onClose={() => setSel(null)} />}
     </div>
   );
 }
