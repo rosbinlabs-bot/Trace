@@ -6,6 +6,7 @@ import { supabase } from './supabaseClient';
 import Login from './Login';
 import OnsitePrompt from './OnsitePrompt';
 import { setErrorLogUser } from './errorLog';
+import { useMfaGate, MfaChallengeScreen, MfaSetupRow, IdleGuard } from './Security';
 import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 import PingLauncher from './PingLauncher';
@@ -368,6 +369,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
         : inactivityDays
         ? <InactivityFlash days={inactivityDays} />
         : null}
+      <IdleGuard minutes={admin?.securitySettings?.idleMinutes ?? 90} onSignOut={onSignOut} />
       {/* Daily "Have you made onsite?" check-in -- teammates only, and only once no announcement / approvals / welcome-back pop-up is up. */}
       {role !== 'client' && announcementQueue.length === 0 && myPendingItems.length === 0 && !inactivityDays && <OnsitePrompt />}
       {/* Install-app + enable-notifications banners; only ever mounted post-login (Shell is the signed-in shell). */}
@@ -493,6 +495,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                     </div>
                     <PushToggle email={email} />
                     {role!=='client' && <EmailAlertsToggle email={email} />}
+                    <MfaSetupRow />
                     <button onClick={onSignOut} className="w-full text-left text-sm text-red-600 hover:bg-red-50 rounded-lg px-2 py-1.5">Sign Out</button>
                   </div>
                 )}
@@ -1327,6 +1330,7 @@ export default function App() {
 
   const myEmail = session?.user?.email || '';
   const myProfile = (admin.users || []).find((u: any) => (u.email || '').toLowerCase() === myEmail.toLowerCase());
+  const mfa = useMfaGate(session);
   // Error Log: only active staff accounts report errors (clients can't write to admin_data).
   useEffect(() => { setErrorLogUser(myProfile && myProfile.type !== 'Client' && myProfile.status === 'Active' ? myEmail : ''); }, [myProfile?.id, myProfile?.status, myProfile?.type, myEmail]); // eslint-disable-line react-hooks/exhaustive-deps
   const role = S.deriveRole(myEmail, admin);
@@ -1451,6 +1455,8 @@ export default function App() {
 
   if (session === undefined) return <LoadingScreen />;
   if (!session) return <Login />;
+  if (mfa.state === 'checking') return <LoadingScreen />;
+  if (mfa.state === 'challenge') return <MfaChallengeScreen onDone={mfa.recheck} onSignOut={signOut} />;
   if (session.user?.user_metadata?.mustChangePassword) return <ForceChangePasswordScreen email={myEmail} metadata={session.user.user_metadata} onSignOut={signOut} />;
   if (platformUserError) return <ErrorScreen message={platformUserError} />;
   if (platformUser === undefined) return <LoadingScreen />;
