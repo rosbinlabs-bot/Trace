@@ -135,7 +135,7 @@ export default function Onsites() {
 
       <div className="flex items-center gap-2 flex-wrap mb-3">
         <button onClick={() => shift(-1)} className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Previous month">‹</button>
-        <div className="font-semibold text-slate-800 min-w-[9rem] text-center">{monthLabel(year, month)}</div>
+        <div key={ym} className="feed-swap font-semibold text-slate-800 min-w-[9rem] text-center">{monthLabel(year, month)}</div>
         <button onClick={() => shift(1)} className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Next month">›</button>
         <button onClick={() => { setYear(Number(today.slice(0, 4))); setMonth(Number(today.slice(5, 7)) - 1); setSel(today); }} className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">Today</button>
         <div className="flex-1"></div>
@@ -149,24 +149,24 @@ export default function Onsites() {
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_20rem] gap-3">
         <div className="space-y-3 min-w-0">
-          <S.Card className="p-2 overflow-x-auto">
+          <S.Card className="dash-rise p-2 overflow-x-auto">
             <div className="min-w-[640px]">
               <div className="grid grid-cols-7 text-[11px] uppercase tracking-wide text-slate-400 px-1 pb-1">{DOW.map((d) => <div key={d} className="px-1.5">{d}</div>)}</div>
-              <div className="grid grid-cols-7 gap-px bg-slate-100 border border-slate-100 rounded-lg overflow-hidden">
+              <div key={ym} className="grid grid-cols-7 gap-px bg-slate-100 border border-slate-100 rounded-lg overflow-hidden">
                 {cells.map((d, i) => {
                   if (!d) return <div key={i} className="bg-slate-50/60 min-h-[5.5rem]"></div>;
                   const list = (byDate[d] || []).filter(visible);
                   const wk = (i % 7) >= 5;
                   return (
-                    <button key={d} onClick={() => setSel(d)} className={`text-left min-h-[5.5rem] p-1.5 align-top transition-colors ${sel === d ? 'bg-brand-50 ring-2 ring-inset ring-brand-400' : wk ? 'bg-slate-50 hover:bg-slate-100' : 'bg-white hover:bg-slate-50'}`}>
+                    <button key={d} onClick={() => setSel(d)} style={{ ['--i' as any]: i }} className={`cell-in lift text-left min-h-[5.5rem] p-1.5 align-top transition-colors ${sel === d ? 'bg-brand-50 ring-2 ring-inset ring-brand-400' : wk ? 'bg-slate-50 hover:bg-slate-100' : 'bg-white hover:bg-slate-50'}`}>
                       <div className="flex items-center justify-between mb-1">
                         <span className={`text-xs ${isToday(d) ? 'inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-500 text-white font-semibold' : 'text-slate-500'}`}>{Number(d.slice(8))}</span>
                         {list.some((e) => e.conflict) && <span title="Onsite conflict" className="w-2 h-2 rounded-full bg-red-500"></span>}
                       </div>
                       <div className="flex flex-col gap-0.5">
                         {list.slice(0, 3).map((e, k) => (
-                          <span key={k} title={`${e.person}${e.project ? ' · ' + e.project : ''}${e.visit ? (e.visit.visited ? ' — visited' : ' — not made') : ''}`}
-                            className={`text-[10px] leading-4 rounded px-1 truncate ${colorOf(e.person).chip} ${e.conflict ? 'ring-1 ring-red-400' : ''} ${e.visit?.visited === false ? 'line-through opacity-60' : ''}`}>
+                          <span key={k} style={{ ['--i' as any]: i + k }} title={`${e.person}${e.project ? ' · ' + e.project : ''}${e.visit ? (e.visit.visited ? ' — visited' : ' — not made') : ''}`}
+                            className={`chip-in text-[10px] leading-4 rounded px-1 truncate ${colorOf(e.person).chip} ${e.conflict ? 'ring-1 ring-red-400' : ''} ${e.visit?.visited === false ? 'line-through opacity-60' : ''}`}>
                             {e.visit?.visited === true ? '✓ ' : e.visit?.visited === false ? '✗ ' : e.changed ? '↻ ' : ''}{e.person.split(' ')[0]}{e.project ? ` · ${e.project}` : ''}
                           </span>
                         ))}
@@ -180,7 +180,7 @@ export default function Onsites() {
           </S.Card>
 
           {/* Summary: planned vs actual, and how many onsites were changed or handed over */}
-          <S.Card className="p-4">
+          <S.Card style={{ ['--i' as any]: 1 }} className="dash-rise p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="font-semibold text-slate-800">Onsite summary · {O.monthName(ym)}</div>
               <div className="text-[11px] text-slate-400">Planned = days in the plan · Actual = visits confirmed “Yes”</div>
@@ -193,8 +193,8 @@ export default function Onsites() {
                     <th className="px-2 font-medium text-right">Not made</th><th className="px-2 font-medium text-right">To confirm</th><th className="px-2 font-medium text-right">Changed / swapped</th><th className="pl-2 font-medium text-right">Month</th>
                   </tr></thead>
                   <tbody className="divide-y divide-slate-100">
-                    {summary.map(({ n, st }) => (
-                      <tr key={n}>
+                    {summary.map(({ n, st }, ri) => (
+                      <tr key={`${ym}-${n}`} style={{ ['--i' as any]: ri }} className="row-slide">
                         <td className="py-1.5 pr-2"><span className="inline-flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${colorOf(n).dot}`}></span>{n}</span></td>
                         <td className="px-2 text-right tabular-nums">{st.plannedDays}</td>
                         <td className="px-2 text-right tabular-nums text-emerald-600">{st.actual}</td>
@@ -258,12 +258,12 @@ export default function Onsites() {
 
         <div className="space-y-3">
           {conflicts.length > 0 && (
-            <S.Card className="p-4 border-red-200 bg-red-50/40">
+            <S.Card style={{ ['--i' as any]: 1 }} className="dash-rise p-4 border-red-200 bg-red-50/40">
               <div className="font-semibold text-red-700">Onsite Conflict <span className="text-xs font-normal">· {conflicts.length}</span></div>
               <div className="text-[11px] text-red-600/80 mb-2">A teammate can be onsite for one project a day. Confirm which one, or choose Neither.</div>
               <div className="space-y-2">
                 {conflicts.map((c) => (
-                  <div key={`${c.date}|${c.person}`} className="bg-white border border-red-100 rounded-lg px-2.5 py-2">
+                  <div key={`${c.date}|${c.person}`} className="row-slide bg-white border border-red-100 rounded-lg px-2.5 py-2">
                     <button onClick={() => setSel(c.date)} className="text-sm text-slate-700 text-left hover:underline"><b>{c.person}</b> · {O.dayShort(c.date)} — marked for {c.projects.join(' and ')}</button>
                     {role !== 'client' && <div className="flex gap-1.5 flex-wrap mt-1.5">{c.projects.map((pn: string) => <button key={pn} onClick={() => confirmProject(c.date, c.person, pn)} className="text-xs px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white">Confirm {pn}</button>)}<button onClick={() => confirmNeither(c.date, c.person)} className="text-xs px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-600 hover:bg-slate-50" title="Not going onsite on this day">Neither</button></div>}
                   </div>
@@ -272,7 +272,8 @@ export default function Onsites() {
             </S.Card>
           )}
 
-          <S.Card className="p-4">
+          <S.Card style={{ ['--i' as any]: 2 }} className="dash-rise p-4">
+            <div key={sel} className="feed-swap">
             <div className="font-semibold text-slate-800">{dayLabel(sel)}</div>
             <div className="text-xs text-slate-400 mb-2">{dayEntries.length ? `${dayEntries.length} onsite` : 'Nobody onsite'}</div>
             <div className="space-y-1.5">
@@ -346,6 +347,7 @@ export default function Onsites() {
                 <button onClick={addOnsite} className="w-full text-sm px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white">Add onsite</button>
               </div>
             )}
+            </div>
           </S.Card>
         </div>
       </div>
