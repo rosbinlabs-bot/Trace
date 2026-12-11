@@ -4,6 +4,7 @@ import * as S from './shared';
 import * as db from './db';
 import { supabase } from './supabaseClient';
 import Login from './Login';
+import OnsitePrompt from './OnsitePrompt';
 import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 import PingLauncher from './PingLauncher';
@@ -366,6 +367,8 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
         : inactivityDays
         ? <InactivityFlash days={inactivityDays} />
         : null}
+      {/* Daily "Have you made onsite?" check-in -- teammates only, and only once no announcement / approvals / welcome-back pop-up is up. */}
+      {role !== 'client' && announcementQueue.length === 0 && myPendingItems.length === 0 && !inactivityDays && <OnsitePrompt />}
       {/* Install-app + enable-notifications banners; only ever mounted post-login (Shell is the signed-in shell). */}
       <PwaPrompts email={email} />
       <div className="flex h-screen overflow-hidden bg-slate-100">
