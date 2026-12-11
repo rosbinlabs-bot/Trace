@@ -47,7 +47,7 @@ export default function Dashboard(){
   // (avgUtil/avgAvail/overloaded, dept averages, the Utilization KPI drill-down, computeInsights'
   // overloadedMembers) picks this up automatically.
   const { team: rawTeam } = React.useContext(S.TeamDataContext);
-  const team = rawTeam.filter((m:any) => !m.status || m.status === 'Active');
+  const team = rawTeam.filter(S.isPerfTracked); // performance figures: active PMS members only, never L1
   const { invoices } = React.useContext(S.InvoicesDataContext);
   const { admin } = React.useContext(S.AdminDataContext);
   const { settings } = React.useContext(S.SettingsContext);
@@ -131,7 +131,7 @@ export default function Dashboard(){
     const month = S.TODAY_ISO.slice(0, 7);
     const subs: any[] = [];
     projects.forEach((pr:any) => (tree[pr.id]||[]).forEach((ph:any) => (ph.milestones||[]).forEach((ms:any) => (ms.subtasks||[]).forEach((st:any) => { if (st.deadline && st.deadline.slice(0,7)===month) subs.push(st); }))));
-    return team.filter((m:any) => /^pms$/i.test(String(m.dept||'').trim())).map((m:any) => {
+    return team.map((m:any) => {
       const mine = subs.filter((it:any) => (it.assignees||[]).includes(m.name));
       const total = mine.length;
       const done = mine.filter((it:any) => S.isApproved(it)).length;

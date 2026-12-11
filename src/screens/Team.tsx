@@ -83,7 +83,7 @@ export default function Team(){
     const hay = `${m.dept||''} ${m.role||''}`.toLowerCase();
     return !NON_DELIVERY_KEYWORDS.some(k => hay.includes(k));
   };
-  const trackedTeam = useMemo(() => team.filter(isTrackedRole), [team]);
+  const trackedTeam = useMemo(() => team.filter((m:any) => isTrackedRole(m) && S.isPerfTracked(m)), [team]); // PMS department only, never L1
 
   // Search & filters -- shared across all three views, since the roster is no longer a short
   // hand-picked list; it's everyone (tracked).

@@ -11,7 +11,7 @@ export default function Reports(){
   // A Suspended/deactivated account is never shown or counted in these reports -- same rule Team
   // Management (Team.tsx) and the Dashboard already apply to themselves.
   const { team: rawTeam } = React.useContext(S.TeamDataContext);
-  const team = rawTeam.filter((m:any) => !m.status || m.status === 'Active');
+  const team = rawTeam.filter(S.isPerfTracked); // performance figures: active PMS members only, never L1
   const { deliverables } = React.useContext(S.DeliverablesDataContext);
   const { invoices } = React.useContext(S.InvoicesDataContext);
   const { admin } = React.useContext(S.AdminDataContext);

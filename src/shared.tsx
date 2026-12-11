@@ -1018,6 +1018,9 @@ export const DEFAULT_PRODUCTIVITY_BENCHMARK: any = { onTimeDelivery:90, concurre
 // Administration.tsx) rather than duplicated in a second table.
 // Utilization bands -- ONE definition used everywhere (Team Management, Reports, Dashboard, insights):
 //   Low below 90%  ·  Healthy 90-100%  ·  Busy above 100% up to 110%  ·  Overloaded above 110%.
+// Who may appear in ANY performance / productivity / utilization figure: active, PMS department, and not L1.
+// (The roster itself stays complete -- pickers, calendar etc. still list everyone; only measurements use this.)
+export const isPerfTracked = (m: any) => (!m.status || m.status === 'Active') && /^pms$/i.test(String(m.dept || '').trim()) && String(m.level || '').trim().toUpperCase() !== 'L1';
 export const UTIL_BENCH = { healthyFrom: 90, busyFrom: 100, overloadedFrom: 110 };
 export const utilBand = (u: number): 'low' | 'healthy' | 'busy' | 'overloaded' => u > UTIL_BENCH.overloadedFrom ? 'overloaded' : u > UTIL_BENCH.busyFrom ? 'busy' : u >= UTIL_BENCH.healthyFrom ? 'healthy' : 'low';
 export const UTIL_BAND_META: any = {
