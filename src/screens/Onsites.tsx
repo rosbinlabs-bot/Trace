@@ -88,6 +88,13 @@ export default function Onsites() {
   // ---- "Have you made onsite?" ----
   // "No" needs a reason -- it cannot be saved without one.
   const [noAsk, setNoAsk] = useState<{ id: string; reason: string } | null>(null);
+  const [editReason, setEditReason] = useState<{ id: string; text: string } | null>(null);
+  const saveReason = (e: any, text: string) => {
+    const t = text.trim(); if (!t) return;
+    patchAdmin(O.visitKey(e.date, e.person, e.project), (v: any) => ({ ...(v || {}), reason: t, reasonBy: myName, reasonAt: new Date().toISOString(), reasonEdited: !!(v && v.reason) }));
+    logActivity({ module: 'Onsites', action: `${myName} ${e.visit?.reason ? 'updated' : 'added'} the reason for ${e.person}'s missed onsite${e.project ? ` to ${e.project}` : ''} on ${e.date} (${t})`, project: e.project || undefined });
+    setEditReason(null);
+  };
   const idOf = (e: any) => `${e.date}|${e.person}|${e.project || ''}`;
   const answerVisit = (e: any, visited: boolean, reason = '') => {
     if (!visited && !reason.trim()) { setNoAsk({ id: idOf(e), reason: '' }); return; }
@@ -240,13 +247,30 @@ export default function Onsites() {
               <div className="mt-3 border-t border-slate-100 pt-3">
                 <div className="text-xs font-medium text-slate-600 mb-1.5">Onsites not made · {showNotMade}</div>
                 <div className="space-y-1.5">
-                  {notMadeFor(showNotMade).map((e) => (
-                    <button key={`${e.date}|${e.project}`} onClick={() => setSel(e.date)} className="w-full text-left bg-slate-50 hover:bg-slate-100 rounded-lg px-2.5 py-2 text-sm">
-                      <div className="text-slate-700"><b>{O.dayShort(e.date)}</b>{e.project ? ` · ${e.project}` : ''}</div>
-                      <div className="text-slate-600">Reason: {e.visit.reason ? `“${e.visit.reason}”` : <span className="text-slate-400">not recorded</span>}</div>
-                      <div className="text-[11px] text-slate-400">{e.visit.by}{e.visit.at ? ` · ${new Date(e.visit.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</div>
-                    </button>
-                  ))}
+                  {notMadeFor(showNotMade).map((e) => {
+                    const id = idOf(e); const editing = editReason && editReason.id === id;
+                    const can = (e.person === myName || isAdmin) && !locked(e.person, e.date);
+                    const stamp = (iso?: string) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+                    return (
+                      <div key={id} className="bg-slate-50 rounded-lg px-2.5 py-2 text-sm">
+                        <button onClick={() => setSel(e.date)} className="text-left text-slate-700 hover:underline"><b>{O.dayShort(e.date)}</b>{e.project ? ` · ${e.project}` : ''}</button>
+                        {editing ? (
+                          <div className="mt-1 space-y-1.5">
+                            <textarea autoFocus value={editReason!.text} onChange={(ev) => setEditReason({ id, text: ev.target.value })} rows={2} placeholder="Reason (required)" className="w-full border border-red-200 rounded px-2 py-1 text-sm bg-white"/>
+                            <div className="flex gap-1.5">
+                              <button onClick={() => saveReason(e, editReason!.text)} disabled={!editReason!.text.trim()} className="text-xs px-2 py-0.5 rounded bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40">Save reason</button>
+                              <button onClick={() => setEditReason(null)} className="text-xs px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">Cancel</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-slate-600">Reason: {e.visit.reason ? `“${e.visit.reason}”` : <span className="text-amber-600">not recorded</span>}
+                            {can && <button onClick={() => setEditReason({ id, text: e.visit.reason || '' })} className="ml-2 text-xs text-brand-600 hover:text-brand-700 underline decoration-dotted">{e.visit.reason ? 'Edit' : 'Add reason'}</button>}
+                          </div>
+                        )}
+                        <div className="text-[11px] text-slate-400">Marked not made by {e.visit.by}{e.visit.at ? ` · ${stamp(e.visit.at)}` : ''}{e.visit.reasonAt ? ` · Reason ${e.visit.reasonEdited ? 'updated' : 'added'} by ${e.visit.reasonBy} · ${stamp(e.visit.reasonAt)}` : ''}</div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
