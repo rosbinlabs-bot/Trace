@@ -32,6 +32,7 @@ const importScreen = {
   implementation: () => import('./screens/Implementation'),
   gantt: () => import('./screens/Gantt'),
   calendar: () => import('./screens/Calendar'),
+  onsites: () => import('./screens/Onsites'),
   approvals: () => import('./screens/Approvals'),
   documents: () => import('./screens/Documents'),
   doclibrary: () => import('./screens/DocumentLibrary'),
@@ -56,6 +57,7 @@ const Deliverables = lazy(importScreen.deliverables);
 const Implementation = lazy(importScreen.implementation);
 const Gantt = lazy(importScreen.gantt);
 const CalendarScreen = lazy(importScreen.calendar);
+const Onsites = lazy(importScreen.onsites);
 const Approvals = lazy(importScreen.approvals);
 const Documents = lazy(importScreen.documents);
 const DocumentLibrary = lazy(importScreen.doclibrary);
@@ -543,6 +545,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/deliverables" element={<Gate module={S.NAV_MODULE.deliverables} admin={admin} email={email}><Deliverables /></Gate>} />
                   <Route path="/implementation" element={<Gate module={S.NAV_MODULE.implementation} admin={admin} email={email}><Implementation /></Gate>} />
                   <Route path="/gantt" element={<Gate module={S.NAV_MODULE.gantt} admin={admin} email={email}><Gantt /></Gate>} />
+                  <Route path="/onsites" element={<Gate module={S.NAV_MODULE.onsites} admin={admin} email={email}><Onsites /></Gate>} />
                   <Route path="/calendar" element={<CalendarScreen />} />
                   <Route path="/approvals" element={<Gate module={S.NAV_MODULE.approvals} admin={admin} email={email}><Approvals /></Gate>} />
                   <Route path="/documents" element={<Gate module={S.NAV_MODULE.documents} admin={admin} email={email}><Documents /></Gate>} />
