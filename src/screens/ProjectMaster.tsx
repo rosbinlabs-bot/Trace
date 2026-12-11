@@ -331,13 +331,14 @@ export default function ProjectMaster(){
 
   return (
     <div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-3">
         {pmTiles.map((t,i)=>(
-          <div key={t.l} style={{animation:`dash-rise .5s ${i*70}ms both cubic-bezier(.2,.8,.2,1)`}} className="bento bg-white rounded-2xl border border-slate-200 p-4 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
-            <div className={`w-8 h-1.5 rounded-full mb-3 ${t.bar}`}/>
-            <div className="text-2xl font-semibold text-slate-900 tabular-nums leading-none">{t.v}</div>
-            <div className="text-xs text-slate-500 mt-1.5">{t.l}</div>
-            <div className="text-[11px] text-slate-400 mt-0.5 truncate">{t.sub}</div>
+          <div key={t.l} style={{animation:`dash-rise .5s ${i*70}ms both cubic-bezier(.2,.8,.2,1)`}} title={t.sub} className="bento bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center gap-2.5 hover:shadow-md transition-all duration-200">
+            <span className={`w-1 self-stretch rounded-full ${t.bar}`}/>
+            <div className="min-w-0">
+              <div className="text-lg font-semibold text-slate-900 tabular-nums leading-tight truncate">{t.v}</div>
+              <div className="text-[11px] text-slate-500 truncate">{t.l}</div>
+            </div>
           </div>
         ))}
       </div>
