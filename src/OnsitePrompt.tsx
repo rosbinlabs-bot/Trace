@@ -30,6 +30,8 @@ export default function OnsitePrompt() {
 
   const [open, setOpen] = React.useState(false);
   const [dismissed, setDismissed] = React.useState(false);
+  const [askReason, setAskReason] = React.useState(false);
+  const [reason, setReason] = React.useState('');
   React.useEffect(() => {
     if (open || dismissed || !needed) return;
     let seen = false; try { seen = !!localStorage.getItem(flagKey); } catch (e) { /* storage blocked */ }
@@ -44,8 +46,10 @@ export default function OnsitePrompt() {
 
   const answer = (visited: boolean) => {
     if (!cur) return;
-    patchAdmin(O.visitKey(cur.date, cur.person, cur.project), { date: cur.date, person: cur.person, project: cur.project || '', visited, by: myName, at: new Date().toISOString() });
-    logActivity({ module: 'Onsites', action: `${cur.person} ${visited ? 'made' : 'did not make'} the onsite${cur.project ? ` to ${cur.project}` : ''} on ${cur.date}`, project: cur.project || undefined });
+    if (!visited && !reason.trim()) return; // a reason is mandatory for "No"
+    patchAdmin(O.visitKey(cur.date, cur.person, cur.project), { date: cur.date, person: cur.person, project: cur.project || '', visited, reason: visited ? '' : reason.trim(), by: myName, at: new Date().toISOString() });
+    logActivity({ module: 'Onsites', action: `${cur.person} ${visited ? 'made' : `did not make (${reason.trim()})`} the onsite${cur.project ? ` to ${cur.project}` : ''} on ${cur.date}`, project: cur.project || undefined });
+    setReason(''); setAskReason(false);
   };
   const confirmMonth = () => {
     patchAdmin(O.monthConfirmKey(prevYm, myName), { ym: prevYm, person: myName, planned: st.plannedDays, actual: st.actual, by: myName, at: new Date().toISOString() });
@@ -64,10 +68,20 @@ export default function OnsitePrompt() {
           <>
             <div className="text-sm text-slate-500 mb-1">{new Date(cur.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
             <div className="text-base text-slate-800 mb-5">Have you made onsite{cur.project ? <> to <b>{cur.project}</b></> : ''}?</div>
-            <div className="flex gap-2">
-              <button onClick={() => answer(true)} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium">Yes</button>
-              <button onClick={() => answer(false)} className="flex-1 bg-white border border-red-300 text-red-600 hover:bg-red-50 rounded-lg px-4 py-2.5 text-sm font-medium">No</button>
-            </div>
+            {askReason ? (
+              <div className="space-y-2">
+                <textarea autoFocus value={reason} onChange={(ev) => setReason(ev.target.value)} rows={3} placeholder="Why was this onsite not made? (required)" className="w-full border border-red-200 rounded-lg px-3 py-2 text-sm"/>
+                <div className="flex gap-2">
+                  <button onClick={() => answer(false)} disabled={!reason.trim()} className="flex-1 bg-red-600 hover:bg-red-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium disabled:opacity-40">Save as not made</button>
+                  <button onClick={() => { setAskReason(false); setReason(''); }} className="px-4 py-2.5 text-sm rounded-lg border border-slate-200 text-slate-600">Back</button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <button onClick={() => answer(true)} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium">Yes</button>
+                <button onClick={() => setAskReason(true)} className="flex-1 bg-white border border-red-300 text-red-600 hover:bg-red-50 rounded-lg px-4 py-2.5 text-sm font-medium">No</button>
+              </div>
+            )}
           </>
         ) : (
           <>

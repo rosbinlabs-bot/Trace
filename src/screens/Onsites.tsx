@@ -86,10 +86,24 @@ export default function Onsites() {
   };
 
   // ---- "Have you made onsite?" ----
-  const answerVisit = (e: any, visited: boolean) => {
-    patchAdmin(O.visitKey(e.date, e.person, e.project), { date: e.date, person: e.person, project: e.project || '', visited, by: myName, at: new Date().toISOString() });
-    logActivity({ module: 'Onsites', action: `${e.person} ${visited ? 'made' : 'did not make'} the onsite${e.project ? ` to ${e.project}` : ''} on ${e.date}`, project: e.project || undefined });
+  // "No" needs a reason -- it cannot be saved without one.
+  const [noAsk, setNoAsk] = useState<{ id: string; reason: string } | null>(null);
+  const idOf = (e: any) => `${e.date}|${e.person}|${e.project || ''}`;
+  const answerVisit = (e: any, visited: boolean, reason = '') => {
+    if (!visited && !reason.trim()) { setNoAsk({ id: idOf(e), reason: '' }); return; }
+    patchAdmin(O.visitKey(e.date, e.person, e.project), { date: e.date, person: e.person, project: e.project || '', visited, reason: visited ? '' : reason.trim(), by: myName, at: new Date().toISOString() });
+    logActivity({ module: 'Onsites', action: `${e.person} ${visited ? 'made' : `did not make (${reason.trim()})`} the onsite${e.project ? ` to ${e.project}` : ''} on ${e.date}`, project: e.project || undefined });
+    setNoAsk(null);
   };
+  const noBox = (e: any) => noAsk && noAsk.id === idOf(e) ? (
+    <div className="basis-full mt-1.5 space-y-1.5">
+      <textarea autoFocus value={noAsk.reason} onChange={(ev) => setNoAsk({ id: noAsk.id, reason: ev.target.value })} rows={2} placeholder="Reason for not making this onsite (required)" className="w-full border border-red-200 rounded px-2 py-1 text-xs bg-white"/>
+      <div className="flex gap-1.5">
+        <button onClick={() => answerVisit(e, false, noAsk.reason)} disabled={!noAsk.reason.trim()} className="text-xs px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-40">Save as not made</button>
+        <button onClick={() => setNoAsk(null)} className="text-xs px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">Cancel</button>
+      </div>
+    </div>
+  ) : null;
 
   // ---- change a date / hand a day to a teammate -- remark is mandatory ----
   const [chg, setChg] = useState<any>(null); // { e, type, to, toPerson, remark }
@@ -232,6 +246,7 @@ export default function Onsites() {
                             <button onClick={() => answerVisit(e, true)} className="text-xs px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white">Yes</button>
                             <button onClick={() => answerVisit(e, false)} className="text-xs px-2.5 py-1 rounded border border-red-300 text-red-600 hover:bg-red-50">No</button>
                           </>) : <span className="text-[11px] text-slate-400">Awaiting {e.person.split(' ')[0]}</span>}
+                          {noBox(e)}
                         </div>
                       );
                     })}
@@ -302,6 +317,8 @@ export default function Onsites() {
                       )}
                       {role !== 'client' && !lock && <button onClick={() => setChg({ e, type: 'date', to: '', toPerson: '', remark: '' })} className="text-[11px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 hover:bg-white">Change…</button>}
                       {lock && <span className="text-[11px] text-slate-400">Month confirmed</span>}
+                      {e.visit && e.visit.visited === false && e.visit.reason && <span className="basis-full text-[11px] text-red-600/80">Reason: {e.visit.reason}</span>}
+                      {noBox(e)}
                     </div>
                   </div>
                 );
