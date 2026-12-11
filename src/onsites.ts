@@ -64,7 +64,8 @@ export function computeOnsites(projects: any[], plan: any, admin: any, yms: stri
     if (projs.length < 2) return;
     const [date, person] = id.split('|');
     const conf = confirms[id];
-    if (conf && projs.includes(conf.project)) list.forEach((e) => { if (e.project !== conf.project) drop.add(e); });
+    if (conf && conf.none) list.forEach((e) => drop.add(e)); // "Neither": not going onsite that day
+    else if (conf && projs.includes(conf.project)) list.forEach((e) => { if (e.project !== conf.project) drop.add(e); });
     else { conflicts.push({ date, person, projects: projs }); list.forEach((e) => { e.conflict = true; }); }
   });
   const entries = working.filter((e) => !drop.has(e));

@@ -63,6 +63,10 @@ export default function Onsites() {
     patchAdmin(O.confirmKey(date, person), { date, person, project, by: myName, at: new Date().toISOString() });
     logActivity({ module: 'Onsites', action: `Confirmed ${person} onsite for ${project} on ${date} (double booking resolved)`, project });
   };
+  const confirmNeither = (date: string, person: string) => {
+    patchAdmin(O.confirmKey(date, person), { date, person, project: '', none: true, by: myName, at: new Date().toISOString() });
+    logActivity({ module: 'Onsites', action: `${person} is not going onsite on ${date} (neither project)` });
+  };
   const saveEntry = (person: string, project: string, note: string, alsoConfirm: boolean) => {
     const id = S.uid('ONS');
     patchAdmin(`onsite:${id}`, { id, date: sel, person, project, note, by: myName, at: new Date().toISOString() });
@@ -256,12 +260,12 @@ export default function Onsites() {
           {conflicts.length > 0 && (
             <S.Card className="p-4 border-red-200 bg-red-50/40">
               <div className="font-semibold text-red-700">Onsite Conflict <span className="text-xs font-normal">· {conflicts.length}</span></div>
-              <div className="text-[11px] text-red-600/80 mb-2">A teammate can be onsite for one project a day. Confirm which one.</div>
+              <div className="text-[11px] text-red-600/80 mb-2">A teammate can be onsite for one project a day. Confirm which one, or choose Neither.</div>
               <div className="space-y-2">
                 {conflicts.map((c) => (
                   <div key={`${c.date}|${c.person}`} className="bg-white border border-red-100 rounded-lg px-2.5 py-2">
                     <button onClick={() => setSel(c.date)} className="text-sm text-slate-700 text-left hover:underline"><b>{c.person}</b> · {O.dayShort(c.date)} — marked for {c.projects.join(' and ')}</button>
-                    {role !== 'client' && <div className="flex gap-1.5 flex-wrap mt-1.5">{c.projects.map((pn: string) => <button key={pn} onClick={() => confirmProject(c.date, c.person, pn)} className="text-xs px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white">Confirm {pn}</button>)}</div>}
+                    {role !== 'client' && <div className="flex gap-1.5 flex-wrap mt-1.5">{c.projects.map((pn: string) => <button key={pn} onClick={() => confirmProject(c.date, c.person, pn)} className="text-xs px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white">Confirm {pn}</button>)}<button onClick={() => confirmNeither(c.date, c.person)} className="text-xs px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-600 hover:bg-slate-50" title="Not going onsite on this day">Neither</button></div>}
                   </div>
                 ))}
               </div>
