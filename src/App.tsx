@@ -8,6 +8,8 @@ import OnsitePrompt from './OnsitePrompt';
 import { setErrorLogUser } from './errorLog';
 import { useMfaGate, MfaChallengeScreen, MfaSetupRow, IdleGuard } from './Security';
 import GlobalSearch from './GlobalSearch';
+// Two-step sign-in is built but switched off for now. Set to true to show "Two-step sign-in" in the account menu again.
+const MFA_ENABLED = false;
 import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 import PingLauncher from './PingLauncher';
@@ -500,7 +502,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                     </div>
                     <PushToggle email={email} />
                     {role!=='client' && <EmailAlertsToggle email={email} />}
-                    <MfaSetupRow />
+                    {MFA_ENABLED && <MfaSetupRow />}
                     <button onClick={onSignOut} className="w-full text-left text-sm text-red-600 hover:bg-red-50 rounded-lg px-2 py-1.5">Sign Out</button>
                   </div>
                 )}
