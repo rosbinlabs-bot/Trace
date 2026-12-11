@@ -28,6 +28,8 @@ export default function ProjectMaster(){
   // (Officer level and up) -- masked by default, revealed with one click via the eye icon in the
   // column headers. Resets to hidden on every fresh visit/reload rather than remembering a choice.
   const [showFinancials, setShowFinancials] = useState(false);
+  const [pmSearch, setPmSearch] = useState('');
+  const [pmStatus, setPmStatus] = useState('All');
 
   const openExisting = (p) => { setForm({ ...p }); setIsNew(false); setExtChooser(false); setReqMenuOpen(false); };
   const openNew = () => {
@@ -310,11 +312,48 @@ export default function ProjectMaster(){
     if (matchId) removeInvoice(matchId);
   };
 
+  // ---- list header: summary tiles + search / status filter (display only; nothing here edits data) ----
+  const pmStatuses = Array.from(new Set(rows.map((r:any)=>r.status).filter(Boolean))) as string[];
+  const pmShown = rows.filter((r:any)=>{
+    const q = pmSearch.trim().toLowerCase();
+    return (pmStatus==='All' || r.status===pmStatus) && (!q || `${r.name||''} ${r.id||''} ${r.consultingCategory||''}`.toLowerCase().includes(q));
+  });
+  const pmInProgress = rows.filter((r:any)=>r.status==='In Progress').length;
+  const pmAttention = rows.filter((r:any)=>S.needsExtension(r) || (r.status==='In Progress' && r.end && S.daysLeft(r.end)>=0 && S.daysLeft(r.end)<=30)).length;
+  const pmTarget = rows.reduce((a:number,r:any)=>a+S.projTargetRevenue(r),0);
+  const pmCollected = rows.reduce((a:number,r:any)=>a+S.projInvoicedRevenue(r, invoices),0);
+  const pmTiles = [
+    { l:'Projects', v:String(rows.length), bar:'bg-slate-300', sub:`${pmShown.length} shown` },
+    { l:'In progress', v:String(pmInProgress), bar:'bg-blue-400', sub:'Active right now' },
+    { l:'Need attention', v:String(pmAttention), bar:pmAttention?'bg-red-400':'bg-emerald-400', sub:'Extension needed or ending in 30 days' },
+    { l:'Collected', v:showFinancials ? S.inLakh(pmCollected) : '••••••', bar:'bg-emerald-400', sub:showFinancials ? `of ${S.inLakh(pmTarget)} target` : 'Use the eye icon to show' },
+  ];
+
   return (
     <div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        {pmTiles.map((t,i)=>(
+          <div key={t.l} style={{animation:`dash-rise .5s ${i*70}ms both cubic-bezier(.2,.8,.2,1)`}} className="bento bg-white rounded-2xl border border-slate-200 p-4 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
+            <div className={`w-8 h-1.5 rounded-full mb-3 ${t.bar}`}/>
+            <div className="text-2xl font-semibold text-slate-900 tabular-nums leading-none">{t.v}</div>
+            <div className="text-xs text-slate-500 mt-1.5">{t.l}</div>
+            <div className="text-[11px] text-slate-400 mt-0.5 truncate">{t.sub}</div>
+          </div>
+        ))}
+      </div>
       <div className="flex justify-between items-center mb-4">
         <S.SectionTitle sub="Click a project to view & edit. Confirmed projects can only be edited by an admin.">Project Master</S.SectionTitle>
         {canCreateProject && <button onClick={openNew} className="bg-brand-500 hover:bg-brand-600 text-white text-sm px-4 py-2 rounded-lg">+ New Project</button>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <div className="relative">
+          <input value={pmSearch} onChange={e=>setPmSearch(e.target.value)} placeholder="Search project, MoU no. or category" className="text-sm border border-slate-200 rounded-lg pl-3 pr-3 py-1.5 w-72 bg-white outline-none focus:border-brand-400"/>
+        </div>
+        {['All', ...pmStatuses].map(st=>(
+          <button key={st} onClick={()=>setPmStatus(st)} className={`text-xs px-3 py-1.5 rounded-full border transition-all ${pmStatus===st ? 'bg-brand-500 text-white border-brand-500 shadow' : 'bg-white text-slate-600 border-slate-200 hover:border-brand-300'}`}>
+            {st} <span className={pmStatus===st?'text-white/80':'text-slate-400'}>{st==='All'?rows.length:rows.filter((r:any)=>r.status===st).length}</span>
+          </button>
+        ))}
       </div>
       <S.Card className="overflow-hidden">
         <div className="overflow-x-auto">
@@ -332,7 +371,7 @@ export default function ProjectMaster(){
             <S.Th>Revenue Realized</S.Th><S.Th>Status</S.Th><S.Th>Start Date</S.Th><S.Th>End Date</S.Th><S.Th>Days to Closure</S.Th>
           </tr></thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map(p=>{ const rem = S.remainingLabel(p.end); const owner=(p.clients||[]).find(c=>c.owner); const collected = S.projInvoicedRevenue(p, invoices); return (
+            {pmShown.map(p=>{ const rem = S.remainingLabel(p.end); const owner=(p.clients||[]).find(c=>c.owner); const collected = S.projInvoicedRevenue(p, invoices); return (
               <tr key={p._key} className="hover:bg-slate-50 cursor-pointer align-top" onClick={()=>openExisting(p)}>
                 <S.Td className="font-mono text-xs">{p.id||'—'}</S.Td>
                 <S.Td className="font-medium">{p.name}</S.Td>
@@ -347,7 +386,10 @@ export default function ProjectMaster(){
                   </div>
                 </S.Td>
                 <S.Td className="whitespace-nowrap">{showFinancials ? `${S.inLakh(p.monthlyFee)}/mo` : '••••••'}</S.Td>
-                <S.Td className="font-medium whitespace-nowrap" title={showFinancials ? `Collected ₹${S.fmt(collected)} of a ₹${S.fmt(S.projTargetRevenue(p))} target` : ''}>{showFinancials ? `${S.inLakh(collected)} / ${S.inLakh(S.projTargetRevenue(p))}` : '•••• / ••••'}</S.Td>
+                <S.Td className="font-medium whitespace-nowrap" title={showFinancials ? `Collected ₹${S.fmt(collected)} of a ₹${S.fmt(S.projTargetRevenue(p))} target` : ''}>
+                  <div>{showFinancials ? `${S.inLakh(collected)} / ${S.inLakh(S.projTargetRevenue(p))}` : '•••• / ••••'}</div>
+                  {showFinancials && S.projTargetRevenue(p)>0 && <div className="mt-1.5 h-1.5 w-28 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full bg-emerald-400" style={{width:`${Math.min(100,Math.round(collected/S.projTargetRevenue(p)*100))}%`, transformOrigin:'left', animation:'bar-grow .8s .3s both'}}/></div>}
+                </S.Td>
                 <S.Td><S.Badge cls={S.statusColor(p.status)}>{p.status}</S.Badge>{p.specialRequest?.type==='Project Termination Request' && p.specialRequest.state==='Pending' && <div className="mt-1"><S.Badge cls="bg-red-50 text-red-600">Termination pending</S.Badge></div>}</S.Td>
                 <S.Td className="whitespace-nowrap">{p.start ? p.start.split('-').reverse().join('/') : '—'}</S.Td>
                 <S.Td className="whitespace-nowrap">{p.end ? p.end.split('-').reverse().join('/') : '—'}</S.Td>
@@ -357,11 +399,13 @@ export default function ProjectMaster(){
                     : p.extension
                       ? <span className="inline-flex items-center gap-1 text-amber-600 font-medium whitespace-nowrap" title={`Requested ${p.extension.on}`}><S.Icon name="refresh" className="w-3.5 h-3.5"/> Ext: {p.extension.type}</span>
                       : <span className={rem.cls+' font-medium whitespace-nowrap'}>{rem.txt}</span>}
+                  {p.start && p.end && (()=>{ const a=+new Date(p.start), b=+new Date(p.end); const pct=b>a?Math.max(0,Math.min(100,Math.round((Date.now()-a)/(b-a)*100))):0; return <div className="mt-1.5 h-1.5 w-24 rounded-full bg-slate-100 overflow-hidden" title={`${pct}% of the project period has passed`}><div className={`h-full rounded-full ${pct>=100?'bg-red-400':pct>=85?'bg-amber-400':'bg-blue-300'}`} style={{width:`${pct}%`, transformOrigin:'left', animation:'bar-grow .8s .3s both'}}/></div>; })()}
                 </S.Td>
               </tr>
             );})}
           </tbody>
         </table>
+        {!pmShown.length && <div className="px-4 py-10 text-center text-sm text-slate-400">No projects match{pmSearch||pmStatus!=='All' ? ' these filters.' : '.'}</div>}
         </div>
       </S.Card>
 
