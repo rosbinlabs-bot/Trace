@@ -199,6 +199,8 @@ export const ProjectsDataContext = React.createContext<any>({ projects: PROJECTS
 // from Phase Management's "+ Attach" control) stays gated to a project's own team, which the existing
 // per-project readOnly/team checks in Phases.tsx already enforce. So Documents.tsx reads project
 // metadata (name/industry, for its tabs and table) from this context instead of the scoped one.
+// Unscoped invoices (what the database allows this account to read) -- Incentives needs the whole picture for L1/L2.
+export const AllInvoicesDataContext = React.createContext<any>({ invoices: [] });
 export const AllProjectsDataContext = React.createContext<any>({ projects: PROJECTS });
 
 // Team roster, loaded from and synced to Supabase the same way as every other data type — added

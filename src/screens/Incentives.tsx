@@ -17,9 +17,11 @@ const fmtDate = (iso?: string) => { try { return new Date(iso as string).toLocal
 
 export default function Incentives() {
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
-  const { projects } = React.useContext(S.ProjectsDataContext);
+  // Whatever the database lets this account read (all projects for L1/L2/admin, own projects for others); who each person
+  // may SEE is decided by I.canSeePerson below, not by which projects the screens happen to show.
+  const { projects } = React.useContext(S.AllProjectsDataContext);
   const { tree } = React.useContext(S.PhaseDataContext);
-  const { invoices } = React.useContext(S.InvoicesDataContext);
+  const { invoices } = React.useContext(S.AllInvoicesDataContext);
   const { email } = React.useContext(S.CurrentUserContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
 

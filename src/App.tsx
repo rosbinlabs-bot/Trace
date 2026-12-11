@@ -1480,6 +1480,7 @@ export default function App() {
     <BrowserRouter>
       <S.AdminDataContext.Provider value={{ admin: adminView, patchAdmin }}>
         <S.SettingsContext.Provider value={{ settings, setSettings }}>
+          <S.AllInvoicesDataContext.Provider value={{ invoices }}>
           <S.AllProjectsDataContext.Provider value={{ projects }}>
           <S.ProjectsDataContext.Provider value={{ projects: visibleProjects, setProjects }}>
             <S.TeamDataContext.Provider value={{ team: liveTeam, setTeam: () => {} }}>
@@ -1509,6 +1510,7 @@ export default function App() {
             </S.TeamDataContext.Provider>
           </S.ProjectsDataContext.Provider>
           </S.AllProjectsDataContext.Provider>
+          </S.AllInvoicesDataContext.Provider>
         </S.SettingsContext.Provider>
       </S.AdminDataContext.Provider>
     </BrowserRouter>
