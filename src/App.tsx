@@ -7,6 +7,7 @@ import Login from './Login';
 import OnsitePrompt from './OnsitePrompt';
 import { setErrorLogUser } from './errorLog';
 import { useMfaGate, MfaChallengeScreen, MfaSetupRow, IdleGuard } from './Security';
+import GlobalSearch from './GlobalSearch';
 import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 import PingLauncher from './PingLauncher';
@@ -49,6 +50,7 @@ const importScreen = {
   admin: () => import('./screens/Administration'),
   communication: () => import('./screens/Communication'),
   budget: () => import('./screens/Budget'),
+  mywork: () => import('./screens/MyWork'),
 };
 const SuperAdminPanel = lazy(() => import('./screens/SuperAdminPanel'));
 const Dashboard = lazy(importScreen.dashboard);
@@ -74,6 +76,7 @@ const Reports = lazy(importScreen.reports);
 const Administration = lazy(importScreen.admin);
 const Communication = lazy(importScreen.communication);
 const Budget = lazy(importScreen.budget);
+const MyWork = lazy(importScreen.mywork);
 
 const THEME_STORAGE_KEY = 'rosbinTrace.theme.v1';
 const loadTheme = (): 'light' | 'dark' => {
@@ -369,6 +372,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
         : inactivityDays
         ? <InactivityFlash days={inactivityDays} />
         : null}
+      <GlobalSearch role={role} />
       <IdleGuard minutes={admin?.securitySettings?.idleMinutes ?? 90} onSignOut={onSignOut} />
       {/* Daily "Have you made onsite?" check-in -- teammates only, and only once no announcement / approvals / welcome-back pop-up is up. */}
       {role !== 'client' && announcementQueue.length === 0 && myPendingItems.length === 0 && !inactivityDays && <OnsitePrompt />}
@@ -465,6 +469,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                 <S.Icon name="menu" className="w-5 h-5" />
               </button>
               )}
+              {role!=='client' && <button onClick={()=>window.dispatchEvent(new Event('trace:search'))} className="hidden sm:flex items-center gap-2 text-xs text-slate-400 border border-slate-200 rounded-lg px-2.5 py-1.5 hover:bg-slate-50"><S.Icon name="search" className="w-4 h-4" /> Search <kbd className="text-[10px] text-slate-400 border border-slate-200 rounded px-1">⌘K</kbd></button>}
               <div className="text-sm text-slate-400">
                 Trace PMT <span className="mx-1">/</span> <span className="text-slate-700 font-medium">{activeLabel}</span>
               </div>
@@ -545,6 +550,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                 <>
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/mywork" element={<MyWork />} />
                   <Route path="/projects" element={<Gate module={S.NAV_MODULE.projects} admin={admin} email={email}><ProjectMaster /></Gate>} />
                   <Route path="/structure" element={<Gate module={S.NAV_MODULE.structure} admin={admin} email={email}><ProjectStructure /></Gate>} />
                   <Route path="/phases" element={<Gate module={S.NAV_MODULE.phases} admin={admin} email={email}><Phases /></Gate>} />

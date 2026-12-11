@@ -39,6 +39,7 @@ export default function Approvals(){
   // Shared with Dashboard.tsx and shared.tsx's totalPendingApprovals (S.daysPending) so "how long
   // has this been stuck" is computed identically everywhere in the app.
   const daysPending = (item:any) => S.daysPending(item);
+  const escAfter = S.escalationAfterDays(admin);
 
   // Who's actually expected to act next — the approver level for a Sub Task/Milestone decision, the
   // next name in the Implemented chain, or the Client Owner once it's reached sign-off.
@@ -167,7 +168,8 @@ export default function Approvals(){
                       <S.Td className="font-medium max-w-[220px] truncate" title={e.item.name}>{e.item.name}</S.Td>
                       <S.Td><S.Badge cls={S.statusColor('Pending')}>{e.stage}</S.Badge></S.Td>
                       <S.Td className="text-slate-500 max-w-[140px] truncate" title={e.waitingOn}>{e.waitingOn}</S.Td>
-                      <S.Td>{e.days!==null ? <span className={`font-medium ${e.days>=S.STUCK_APPROVAL_DAYS?'text-red-600':'text-slate-500'}`}>{e.days}d</span> : <span className="text-slate-300">—</span>}</S.Td>
+                      <S.Td>{e.days!==null ? <span className={`font-medium ${e.days>=S.STUCK_APPROVAL_DAYS?'text-red-600':'text-slate-500'}`}>{e.days}d</span> : <span className="text-slate-300">—</span>}
+                        {(()=>{ const st=S.escalationStage(e.days, escAfter); if(!st||e.stageKey==='client') return null; const p=projects.find((pp:any)=>pp.name===e.project); const lvl=e.stageKey==='chain'?(e.item.implChain||[])[0]:S.approverLevelFor(e.level==='Milestone'?'milestone':'subtask', p); const tgt=S.escalationTarget(p, lvl, st); return tgt ? <span title={`Waiting ${e.days} days with ${lvl}; escalated to ${tgt}`} className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 whitespace-nowrap">Escalated → {tgt}</span> : null; })()}</S.Td>
                     </tr>
                   ))}
                 </tbody>

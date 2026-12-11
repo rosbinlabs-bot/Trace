@@ -98,3 +98,17 @@ describe('onsites', () => {
     expect(O.monthStats(r, '2026-12', 'Ann', '2026-12-20').changed).toHaveLength(1);
   });
 });
+
+describe('approval escalation', () => {
+  it('stages by waiting time', () => {
+    expect(S.escalationStage(2, 3)).toBe(0);
+    expect(S.escalationStage(3, 3)).toBe(1);
+    expect(S.escalationStage(6, 3)).toBe(2);
+    expect(S.escalationStage(9, 0)).toBe(0);
+    expect(S.escalationStage(null, 3)).toBe(0);
+  });
+  it('can be switched off', () => {
+    expect(S.escalationAfterDays({ approvalEscalation: { enabled: false } })).toBe(0);
+    expect(S.escalationAfterDays({})).toBe(3);
+  });
+});

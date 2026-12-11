@@ -1183,6 +1183,7 @@ export const ICON_PATHS = {
   refresh: '<path d="M20 11a8 8 0 0 0-14-4M4 6v4h4"/><path d="M4 13a8 8 0 0 0 14 4M20 18v-4h-4"/>',
   download: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/>',
   rocket: '<path d="M12 2c3 1.5 5 4.8 5 9 0 2-.5 3.7-1.3 5L12 20l-3.7-4c-.8-1.3-1.3-3-1.3-5 0-4.2 2-7.5 5-9Z"/><circle cx="12" cy="10" r="1.8"/><path d="M8 17l-2.5 2.5M16 17l2.5 2.5"/>',
+  mywork: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/>',
   checkcircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
   note: '<path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M8 12h8M8 16h5M8 8h3"/>',
   puzzle: '<path d="M9 4.5a1.8 1.8 0 0 1 3.6 0V6h2.4a1.5 1.5 0 0 1 1.5 1.5v2.4a1.8 1.8 0 1 1 0 3.6v2.4a1.5 1.5 0 0 1-1.5 1.5h-2.4a1.8 1.8 0 1 0-3.6 0H6.5A1.5 1.5 0 0 1 5 15.9v-2.4a1.8 1.8 0 0 0 0-3.6V7.5A1.5 1.5 0 0 1 6.5 6H9V4.5Z"/>',
@@ -1226,6 +1227,7 @@ export const Icon = ({name, className}: any) => (
 export const NAV = [
   { group:'Overview', items:[
     { id:'dashboard', label:'Dashboard' },
+    { id:'mywork', label:'My Work' },
   ]},
   { group:'Delivery', items:[
     { id:'projects', label:'Project Master' },
@@ -1322,6 +1324,7 @@ export const mobileAllowedRouteIdsFor = (isSuper: boolean) => isSuper ? MOBILE_A
 // landing page, Calendar as a general scheduling view not tied to one module's data).
 export const NAV_MODULE: any = {
   dashboard: null,
+  mywork: null,
   projects: 'Project Master',
   structure: 'Phase Management',
   phases: 'Phase Management',
@@ -2096,6 +2099,31 @@ export const carryRequest = (item: any) => {
   return { state:'Pending', by:last.by||'', byLevel:'', at:last.at||'', from:last.from||'', to:last.to||item?.deadline||'', prevStatus:'In Progress', reason:last.reason||'' };
 };
 export const carryDays = (item: any): number | null => { const at = carryRequest(item).at; return at ? Math.max(0, Math.floor((Date.now() - new Date(at).getTime())/86400000)) : null; };
+// ---- Approval escalation ----
+// An approval that sits unanswered for `after` days is escalated to the next more-senior level actually present on the
+// project's team; after 2 x `after` days to the most senior level on it. Setting: admin.approvalEscalation = { enabled, afterDays }.
+export const escalationAfterDays = (admin: any): number => admin?.approvalEscalation?.enabled === false ? 0 : Math.max(1, Number(admin?.approvalEscalation?.afterDays) || 3);
+export const escalationStage = (days: number | null | undefined, after: number): number => (!after || days === null || days === undefined) ? 0 : days >= after * 2 ? 2 : days >= after ? 1 : 0;
+export const escalationTarget = (p: any, approverLevel: string, stage: number): string => {
+  if (!stage) return '';
+  const senior = projectLevelNumsPresent(p).filter((n: number) => n < levelNum(approverLevel)).sort((a: number, b: number) => b - a);
+  if (!senior.length) return '';
+  return `L${stage === 1 ? senior[0] : senior[senior.length - 1]}`;
+};
+// Every in-review item on a project with who it is waiting on -- shared by the escalation views and the notifier.
+export const approvalQueueFor = (p: any, tree: any): any[] => {
+  const out: any[] = [];
+  const msApprover = approverLevelFor('milestone', p), stApprover = approverLevelFor('subtask', p);
+  (tree[p.id] || []).forEach((ph: any) => (ph.milestones || []).forEach((ms: any) => {
+    const mk = (item: any, kind: 'milestone' | 'subtask', stId?: string) => {
+      if (item.review === 'Pending Review') out.push({ item, kind, approverLevel: kind === 'milestone' ? msApprover : stApprover, what: kind === 'milestone' ? 'milestone' : 'sub task', phaseId: ph.id, msId: ms.id, stId });
+      else if (item.review === 'Implemented Review' && !item.headApprovedImpl && (item.implChain || [])[0]) out.push({ item, kind, approverLevel: item.implChain[0], what: 'Implemented', phaseId: ph.id, msId: ms.id, stId });
+    };
+    mk(ms, 'milestone');
+    (ms.subtasks || []).forEach((st: any) => mk(st, 'subtask', st.id));
+  }));
+  return out;
+};
 export const myPendingApprovals = (projects: any[], tree: any, myProfile: any, admin: any) => {
   if (!myProfile) return [];
   const out: any[] = [];
@@ -2122,6 +2150,19 @@ export const myPendingApprovals = (projects: any[], tree: any, myProfile: any, a
       if (myLevel===phApprover && phaseMilestonesReady(ph) && !ph.headConfirmedComplete && !ph.onHold) out.push({ project:p.name, label:`Confirm phase complete — ${ph.name}`, days:null, projectId:p.id, phaseId:ph.id });
     });
   });
+  // Escalations: items that have waited too long with their normal approver and now reach me.
+  const after = escalationAfterDays(admin);
+  if (after) {
+    projects.filter((p: any) => !isProjectInactive(p)).forEach((p: any) => {
+      const myEntry = (p.team||[]).find((t: any) => t.name===myProfile.name);
+      const myLevel = myEntry?.level || myProfile.level || designationHierarchyLevel(myProfile.designation, admin) || 'L9';
+      approvalQueueFor(p, tree).forEach((q: any) => {
+        const days = daysPending(q.item); const st = escalationStage(days, after);
+        if (!st || q.approverLevel === myLevel || escalationTarget(p, q.approverLevel, st) !== myLevel) return;
+        out.push({ project:p.name, label:`Escalated — approve ${q.what}: ${q.item.name} (waiting ${days}d with ${q.approverLevel})`, days, projectId:p.id, phaseId:q.phaseId, msId:q.msId, stId:q.stId, escalated:true });
+      });
+    });
+  }
   return out.sort((a,b)=>(b.days??-1)-(a.days??-1));
 };
 // Same "what's waiting on me" concept as myPendingApprovals above, for a Client-type account instead
