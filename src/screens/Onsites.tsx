@@ -38,11 +38,18 @@ export default function Onsites() {
   const colorOf = (name: string) => { const i = people.indexOf(name); return S.CLIENT_COLOR_PALETTE[(i < 0 ? 0 : i) % S.CLIENT_COLOR_PALETTE.length]; };
 
   const manual: any[] = useMemo(() => Object.entries(admin || {})
-    .filter(([k, v]: any) => k.startsWith('onsite:') && v && !v.removed && v.date && String(v.date).slice(0, 7) === monthKey)
+    .filter(([k, v]: any) => k.startsWith('onsite:') && !k.startsWith('onsite:C:') && v && !v.removed && v.date && String(v.date).slice(0, 7) === monthKey)
     .map(([k, v]: any) => ({ ...v, key: k })), [admin, monthKey]);
 
-  // date -> entries
-  const byDate = useMemo(() => {
+  // A confirmation settles a double booking: "this person is going to THIS project on this day".
+  const confirms: Record<string, any> = useMemo(() => {
+    const c: Record<string, any> = {};
+    Object.entries(admin || {}).forEach(([k, v]: any) => { if (k.startsWith('onsite:C:') && v && !v.removed && v.date && String(v.date).slice(0, 7) === monthKey) c[`${v.date}|${v.person}`] = v; });
+    return c;
+  }, [admin, monthKey]);
+
+  // date -> entries (with a person on two projects the same day resolved by their confirmation, or flagged as a conflict)
+  const { byDate, conflicts } = useMemo(() => {
     const out: Record<string, any[]> = {};
     const seen = new Set<string>();
     const add = (e: any) => {
@@ -58,9 +65,27 @@ export default function Onsites() {
       acts.forEach((a: any) => members.forEach((name: string) => add({ date: a.date, person: name, project: p.name, source: 'Monthly Plan', note: a.activity })));
     });
     manual.forEach((m) => add({ date: m.date, person: m.person, project: m.project || '', source: 'Added manually', note: m.note || '', key: m.key, by: m.by }));
+    // One teammate, one project per day.
+    const found: any[] = [];
+    Object.entries(out).forEach(([d, arr]) => {
+      const byPerson: Record<string, any[]> = {};
+      arr.forEach((e) => { if (e.project) (byPerson[e.person] = byPerson[e.person] || []).push(e); });
+      Object.entries(byPerson).forEach(([person, list]) => {
+        const projs = Array.from(new Set(list.map((e) => e.project)));
+        if (projs.length < 2) return;
+        const conf = confirms[`${d}|${person}`];
+        if (conf && projs.includes(conf.project)) {
+          out[d] = out[d].filter((e) => !(e.person === person && e.project && e.project !== conf.project));
+        } else {
+          found.push({ date: d, person, projects: projs });
+          out[d].forEach((e) => { if (e.person === person && e.project) e.conflict = true; });
+        }
+      });
+    });
     Object.values(out).forEach((arr) => arr.sort((a, b) => a.person.localeCompare(b.person)));
-    return out;
-  }, [projects, plan, monthKey, manual]);
+    found.sort((a, b) => a.date.localeCompare(b.date) || a.person.localeCompare(b.person));
+    return { byDate: out, conflicts: found };
+  }, [projects, plan, monthKey, manual, confirms]);
 
   const visible = (e: any) => (!fProject || e.project === fProject) && (!fPerson || e.person === fPerson);
 
@@ -84,12 +109,24 @@ export default function Onsites() {
   const [fn, setFn] = useState('');
   React.useEffect(() => { if (!fp && myName) setFp(myName); }, [myName]); // eslint-disable-line react-hooks/exhaustive-deps
   const canAdd = role !== 'client';
+  const [pendingAdd, setPendingAdd] = useState<any>(null);
+  const confirmProject = (date: string, person: string, project: string) => {
+    patchAdmin(`onsite:C:${date}:${person}`, { date, person, project, by: myName, at: new Date().toISOString() });
+    logActivity({ module: 'Onsites', action: `Confirmed ${person} onsite for ${project} on ${date} (double booking resolved)`, project });
+  };
+  const saveEntry = (person: string, project: string, note: string, alsoConfirm: boolean) => {
+    const id = S.uid('ONS');
+    patchAdmin(`onsite:${id}`, { id, date: sel, person, project, note, by: myName, at: new Date().toISOString() });
+    if (alsoConfirm && project) confirmProject(sel, person, project);
+    logActivity({ module: 'Onsites', action: `Added onsite for ${person} on ${sel}${project ? ` (${project})` : ''}`, project: project || undefined });
+    setFn(''); setPendingAdd(null);
+  };
   const addOnsite = () => {
     const person = fp || myName; if (!person || !sel) return;
-    const id = S.uid('ONS');
-    patchAdmin(`onsite:${id}`, { id, date: sel, person, project: fpr, note: fn.trim(), by: myName, at: new Date().toISOString() });
-    logActivity({ module: 'Onsites', action: `Added onsite for ${person} on ${sel}${fpr ? ` (${fpr})` : ''}`, project: fpr || undefined });
-    setFn('');
+    // One teammate can be onsite for one project a day: ask before double booking.
+    const others = Array.from(new Set((byDate[sel] || []).filter((e) => e.person === person && e.project && e.project !== fpr).map((e) => e.project)));
+    if (fpr && others.length) { setPendingAdd({ person, project: fpr, note: fn.trim(), others }); return; }
+    saveEntry(person, fpr, fn.trim(), false);
   };
   const removeOnsite = (e: any) => {
     patchAdmin(e.key, (v: any) => ({ ...(v || {}), removed: true, removedBy: myName, removedAt: new Date().toISOString() }));
@@ -130,10 +167,13 @@ export default function Onsites() {
                 const wk = (i % 7) >= 5;
                 return (
                   <button key={d} onClick={() => setSel(d)} className={`text-left min-h-[5.5rem] p-1.5 align-top transition-colors ${sel === d ? 'bg-brand-50 ring-2 ring-inset ring-brand-400' : wk ? 'bg-slate-50 hover:bg-slate-100' : 'bg-white hover:bg-slate-50'}`}>
-                    <div className={`text-xs mb-1 ${isToday(d) ? 'inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-500 text-white font-semibold' : 'text-slate-500'}`}>{Number(d.slice(8))}</div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className={`text-xs ${isToday(d) ? 'inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-500 text-white font-semibold' : 'text-slate-500'}`}>{Number(d.slice(8))}</span>
+                      {list.some((e) => e.conflict) && <span title="Onsite conflict" className="w-2 h-2 rounded-full bg-red-500"></span>}
+                    </div>
                     <div className="flex flex-col gap-0.5">
                       {list.slice(0, 3).map((e, k) => (
-                        <span key={k} title={`${e.person}${e.project ? ' · ' + e.project : ''}`} className={`text-[10px] leading-4 rounded px-1 truncate ${colorOf(e.person).chip}`}>{e.person.split(' ')[0]}{e.project ? ` · ${e.project}` : ''}</span>
+                        <span key={k} title={`${e.person}${e.project ? ' · ' + e.project : ''}`} className={`text-[10px] leading-4 rounded px-1 truncate ${colorOf(e.person).chip} ${e.conflict ? 'ring-1 ring-red-400' : ''}`}>{e.person.split(' ')[0]}{e.project ? ` · ${e.project}` : ''}</span>
                       ))}
                       {list.length > 3 && <span className="text-[10px] text-slate-400 px-1">+{list.length - 3} more</span>}
                     </div>
@@ -145,6 +185,24 @@ export default function Onsites() {
         </S.Card>
 
         <div className="space-y-3">
+          {conflicts.length > 0 && (
+            <S.Card className="p-4 border-red-200 bg-red-50/40">
+              <div className="font-semibold text-red-700">Onsite Conflict <span className="text-xs font-normal">· {conflicts.length}</span></div>
+              <div className="text-[11px] text-red-600/80 mb-2">A teammate can be onsite for one project a day. Confirm which one.</div>
+              <div className="space-y-2">
+                {conflicts.map((c) => (
+                  <div key={`${c.date}|${c.person}`} className="bg-white border border-red-100 rounded-lg px-2.5 py-2">
+                    <button onClick={() => setSel(c.date)} className="text-sm text-slate-700 text-left hover:underline"><b>{c.person}</b> · {dayLabel(c.date).replace(/^\w+day /, '')} — marked for {c.projects.join(' and ')}</button>
+                    {role !== 'client' && (
+                      <div className="flex gap-1.5 flex-wrap mt-1.5">
+                        {c.projects.map((pn: string) => <button key={pn} onClick={() => confirmProject(c.date, c.person, pn)} className="text-xs px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white">Confirm {pn}</button>)}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </S.Card>
+          )}
           <S.Card className="p-4">
             <div className="font-semibold text-slate-800">{dayLabel(sel)}</div>
             <div className="text-xs text-slate-400 mb-2">{dayEntries.length ? `${dayEntries.length} onsite` : 'Nobody onsite'}</div>
@@ -170,6 +228,15 @@ export default function Onsites() {
                   <option value="">Project (optional)</option>{projects.map((p: any) => <option key={p.id} value={p.name}>{p.name}</option>)}
                 </select>
                 <input value={fn} onChange={(e) => setFn(e.target.value)} placeholder="Note (optional)" className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm"/>
+                {pendingAdd && (
+                  <div className="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2 space-y-1.5">
+                    <div className="text-amber-800"><b>{pendingAdd.person}</b> is already onsite for {pendingAdd.others.join(' and ')} on this day. A teammate can be onsite for one project a day — go to <b>{pendingAdd.project}</b> instead?</div>
+                    <div className="flex gap-1.5">
+                      <button onClick={() => saveEntry(pendingAdd.person, pendingAdd.project, pendingAdd.note, true)} className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white">Yes, move to {pendingAdd.project}</button>
+                      <button onClick={() => setPendingAdd(null)} className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">No, cancel</button>
+                    </div>
+                  </div>
+                )}
                 <button onClick={addOnsite} className="w-full text-sm px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white">Add onsite</button>
               </div>
             )}
