@@ -117,6 +117,8 @@ export default function Onsites() {
   }, [res, monthEntries, ym, fPerson]);
   const summary = summaryPeople.map((n) => ({ n, st: O.monthStats(res, ym, n, today) }));
   const [showChanges, setShowChanges] = useState<string | null>(null);
+  const [showPending, setShowPending] = useState<string | null>(null);
+  const pendingFor = (n: string) => monthEntries.filter((e) => e.person === n && e.date < today && !e.visit && !e.conflict).sort((a, b) => a.date.localeCompare(b.date));
   const monthOver = ym < curYm;
 
   const dayEntries = (byDate[sel] || []).filter(visible);
@@ -193,9 +195,11 @@ export default function Onsites() {
                         <td className="px-2 text-right tabular-nums">{st.plannedDays}</td>
                         <td className="px-2 text-right tabular-nums text-emerald-600">{st.actual}</td>
                         <td className={`px-2 text-right tabular-nums ${st.notMade ? 'text-red-600' : 'text-slate-400'}`}>{st.notMade}</td>
-                        <td className={`px-2 text-right tabular-nums ${st.pending ? 'text-amber-600' : 'text-slate-400'}`}>{st.pending}</td>
                         <td className="px-2 text-right">
-                          {st.changed.length ? <button onClick={() => setShowChanges(showChanges === n ? null : n)} className="tabular-nums text-brand-600 hover:text-brand-700 underline decoration-dotted" title="Show the remarks">{st.changed.length}</button> : <span className="text-slate-400">0</span>}
+                          {st.pending ? <button onClick={() => { setShowPending(showPending === n ? null : n); setShowChanges(null); }} className="tabular-nums text-amber-600 hover:text-amber-700 underline decoration-dotted" title="Confirm these visits">{st.pending}</button> : <span className="text-slate-400">0</span>}
+                        </td>
+                        <td className="px-2 text-right">
+                          {st.changed.length ? <button onClick={() => { setShowChanges(showChanges === n ? null : n); setShowPending(null); }} className="tabular-nums text-brand-600 hover:text-brand-700 underline decoration-dotted" title="Show the remarks">{st.changed.length}</button> : <span className="text-slate-400">0</span>}
                         </td>
                         <td className="pl-2 text-right text-xs">
                           {st.confirmed ? <span className="text-emerald-600" title={`Confirmed by ${st.confirmed.by}`}>✓ Confirmed</span>
@@ -208,6 +212,27 @@ export default function Onsites() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {showPending && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <div className="text-xs font-medium text-slate-600 mb-1.5">Visits to confirm · {showPending}</div>
+                {pendingFor(showPending).length === 0 ? <div className="text-sm text-slate-400">All visits confirmed.</div> : (
+                  <div className="space-y-1.5">
+                    {pendingFor(showPending).map((e) => {
+                      const can = (e.person === myName || isAdmin) && !locked(e.person, e.date);
+                      return (
+                        <div key={`${e.date}|${e.project}`} className="bg-slate-50 rounded-lg px-2.5 py-2 flex items-center gap-2 flex-wrap">
+                          <div className="text-sm text-slate-700 flex-1 min-w-[12rem]">Have {e.person === myName ? 'you' : e.person} made onsite{e.project ? <> to <b>{e.project}</b></> : ''} on <b>{O.dayShort(e.date)}</b>?</div>
+                          {can ? (<>
+                            <button onClick={() => answerVisit(e, true)} className="text-xs px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white">Yes</button>
+                            <button onClick={() => answerVisit(e, false)} className="text-xs px-2.5 py-1 rounded border border-red-300 text-red-600 hover:bg-red-50">No</button>
+                          </>) : <span className="text-[11px] text-slate-400">Awaiting {e.person.split(' ')[0]}</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
             {showChanges && (
