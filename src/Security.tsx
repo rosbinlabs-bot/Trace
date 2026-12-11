@@ -143,33 +143,21 @@ export function MfaSetupRow({ onStatus }: { onStatus?: (on: boolean) => void }) 
   );
 }
 
-/* ===== Idle sign-out =====
-   No mouse / key / touch / scroll for `minutes` -> a 2-minute warning, then sign out. 0 disables it. Checked every 15 s
-   against a timestamp, so it still fires correctly after a laptop sleeps. */
-export function IdleGuard({ minutes, onSignOut }: { minutes: number; onSignOut: () => void }) {
-  const last = useRef(Date.now());
-  const [left, setLeft] = useState<number | null>(null); // seconds until sign-out, only while warning
+/* ===== 7-day sign-in =====
+   No idle sign-out. A person stays signed in for `days` days from the moment they actually signed in
+   (Supabase's last_sign_in_at, which a token refresh does not change), then is signed out once. */
+export function IdleGuard({ days, onSignOut }: { days: number; onSignOut: () => void }) {
   useEffect(() => {
-    if (!minutes || minutes <= 0) return;
-    const bump = () => { if (left === null) last.current = Date.now(); };
-    const evs = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'];
-    evs.forEach((e) => window.addEventListener(e, bump, { passive: true }));
-    const timer = window.setInterval(() => {
-      const idle = (Date.now() - last.current) / 1000;
-      const limit = minutes * 60;
-      if (idle >= limit) { onSignOut(); return; }
-      setLeft(idle >= limit - 120 ? Math.round(limit - idle) : null);
-    }, 1000);
-    return () => { evs.forEach((e) => window.removeEventListener(e, bump)); window.clearInterval(timer); };
-  }, [minutes, left === null]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (left === null) return null;
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[200] p-4">
-      <S.Card className="max-w-sm w-full p-5 text-center shadow-2xl">
-        <div className="font-semibold text-slate-800">Still there?</div>
-        <div className="text-sm text-slate-500 mt-1 mb-4">For your security you'll be signed out in <b>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b> because of inactivity.</div>
-        <button onClick={() => { last.current = Date.now(); setLeft(null); }} className="w-full bg-brand-500 hover:bg-brand-600 text-white rounded-lg py-2 text-sm font-medium">Stay signed in</button>
-      </S.Card>
-    </div>
-  );
+    if (!days || days <= 0) return;
+    let stop = false;
+    const check = async () => {
+      const { data } = await supabase.auth.getSession();
+      const at = data?.session?.user?.last_sign_in_at;
+      if (!stop && at && Date.now() - new Date(at).getTime() >= days * 864e5) onSignOut();
+    };
+    check();
+    const t = window.setInterval(check, 10 * 60 * 1000);
+    return () => { stop = true; window.clearInterval(t); };
+  }, [days]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }

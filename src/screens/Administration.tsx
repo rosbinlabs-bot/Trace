@@ -1454,16 +1454,12 @@ function FlashMessagesPanel(){
 function SecurityPanel(){
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const { role } = React.useContext(S.RoleContext);
-  const idle = admin?.securitySettings?.idleMinutes ?? 90;
   const canEdit = role === 'admin';
   return (
     <div className="max-w-xl space-y-4">
       <S.Card className="p-4">
-        <div className="font-semibold text-slate-800 mb-1">Automatic sign-out</div>
-        <div className="text-sm text-slate-500 mb-3">Signs a person out after this long with no activity, with a 2-minute warning first. Protects accounts left open on a shared or lost device.</div>
-        <select disabled={!canEdit} value={idle} onChange={(e)=>patchAdmin('securitySettings',(v:any)=>({ ...(v||{}), idleMinutes: Number(e.target.value) }))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white disabled:opacity-60">
-          <option value={0}>Never</option><option value={30}>30 minutes</option><option value={60}>1 hour</option><option value={90}>90 minutes</option><option value={120}>2 hours</option><option value={240}>4 hours</option>
-        </select>
+        <div className="font-semibold text-slate-800 mb-1">Sign-in period</div>
+        <div className="text-sm text-slate-500">People stay signed in for 7 days. After that they are signed out and must sign in again. There is no sign-out for inactivity.</div>
       </S.Card>
       <S.Card className="p-4">
         <div className="font-semibold text-slate-800 mb-1">Two-step sign-in</div>

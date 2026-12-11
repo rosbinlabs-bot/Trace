@@ -373,7 +373,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
         ? <InactivityFlash days={inactivityDays} />
         : null}
       <GlobalSearch role={role} />
-      <IdleGuard minutes={admin?.securitySettings?.idleMinutes ?? 90} onSignOut={onSignOut} />
+      <IdleGuard days={7} onSignOut={onSignOut} />
       {/* Daily "Have you made onsite?" check-in -- teammates only, and only once no announcement / approvals / welcome-back pop-up is up. */}
       {role !== 'client' && announcementQueue.length === 0 && myPendingItems.length === 0 && !inactivityDays && <OnsitePrompt />}
       {/* Install-app + enable-notifications banners; only ever mounted post-login (Shell is the signed-in shell). */}
