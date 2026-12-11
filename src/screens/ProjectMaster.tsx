@@ -331,6 +331,10 @@ export default function ProjectMaster(){
 
   return (
     <div>
+      <div className="flex justify-between items-center mb-4">
+        <S.SectionTitle sub="Click a project to view & edit. Confirmed projects can only be edited by an admin.">Project Master</S.SectionTitle>
+        {canCreateProject && <button onClick={openNew} className="bg-brand-500 hover:bg-brand-600 text-white text-sm px-4 py-2 rounded-lg">+ New Project</button>}
+      </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-3">
         {pmTiles.map((t,i)=>(
           <div key={t.l} style={{animation:`dash-rise .5s ${i*70}ms both cubic-bezier(.2,.8,.2,1)`}} title={t.sub} className="bento bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center gap-2.5 hover:shadow-md transition-all duration-200">
@@ -341,10 +345,6 @@ export default function ProjectMaster(){
             </div>
           </div>
         ))}
-      </div>
-      <div className="flex justify-between items-center mb-4">
-        <S.SectionTitle sub="Click a project to view & edit. Confirmed projects can only be edited by an admin.">Project Master</S.SectionTitle>
-        {canCreateProject && <button onClick={openNew} className="bg-brand-500 hover:bg-brand-600 text-white text-sm px-4 py-2 rounded-lg">+ New Project</button>}
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className="relative">
