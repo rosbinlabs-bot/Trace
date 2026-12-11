@@ -1180,6 +1180,14 @@ export default function App() {
   // Roles & Permissions dropdowns and one-off admin actions are unaffected since a single click still
   // flushes after `delay` ms with nothing to batch it against) -- a separate pending-write timer per
   // key so editing e.g. Company and Billing in quick succession doesn't make either wait on the other.
+  // When a save had to merge in a teammate's simultaneous change (src/merge.ts), show the merged result here too --
+  // but only if this browser has not edited the same thing again in the meantime.
+  useEffect(() => {
+    db.mergeHandlers.tree = (pid, mine, merged) => setPhaseTreeState((prev: any) => (prev[pid] === mine ? { ...prev, [pid]: merged } : prev));
+    db.mergeHandlers.plan = (pid, month, mine, merged) => setMonthlyPlanState((prev: any) => (prev?.[pid]?.[month] === mine ? { ...prev, [pid]: { ...(prev[pid] || {}), [month]: merged } } : prev));
+    db.mergeHandlers.admin = (key, mine, merged) => setAdminState((prev: any) => (prev[key] === mine ? { ...prev, [key]: merged } : prev));
+    return () => { db.mergeHandlers.tree = undefined; db.mergeHandlers.plan = undefined; db.mergeHandlers.admin = undefined; };
+  }, []);
   const adminPendingRef = React.useRef<Record<string, { base: any; timer: any } | undefined>>({});
   const patchAdmin = (key: string, updater: any) => {
     setAdminState((a: any) => {
@@ -1187,9 +1195,10 @@ export default function App() {
       recentLocalEditRef.current.admin[key] = Date.now();
       const pending = adminPendingRef.current[key];
       if (pending?.timer) clearTimeout(pending.timer);
-      adminPendingRef.current[key] = { base: pending?.base ?? a[key], timer: setTimeout(() => {
+      const base = pending ? pending.base : a[key];
+      adminPendingRef.current[key] = { base, timer: setTimeout(() => {
         adminPendingRef.current[key] = undefined;
-        db.saveAdminKey(key, nextVal).catch((e) => console.error('Supabase sync failed:', e));
+        db.saveAdminKey(key, nextVal, base).catch((e) => console.error('Supabase sync failed:', e));
       }, 700) };
       return { ...a, [key]: nextVal };
     });

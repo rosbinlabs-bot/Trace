@@ -13,6 +13,7 @@
 // changed and reuses the old reference for everything else. That means `prev[i] !== next[i]` is a
 // correct, cheap way to find changed/added rows without a full JSON diff.
 import { supabase } from './supabaseClient';
+import { merge3 } from './merge';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_ADMIN_DATA } from './shared';
 
 // Atomically reserves the next sequential display ID for this account's tenant (e.g. 'R-004',
@@ -349,6 +350,11 @@ export async function deleteInvoiceNow(id: string) {
   if (error) throw error;
 }
 
+// After a save had to merge in somebody else's concurrent change, the app is told so it can show the merged result
+// (otherwise this browser would keep showing its own un-merged copy until the next refresh).
+export const mergeHandlers: { tree?: (pid: string, mine: any, merged: any) => void; plan?: (pid: string, month: string, mine: any, merged: any) => void; admin?: (key: string, mine: any, merged: any) => void } = {};
+const sameJson = (a: any, b: any) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
 export async function syncTree(prevTree: any, nextTree: any) {
   const keys = new Set([...Object.keys(prevTree || {}), ...Object.keys(nextTree || {})]);
   const changed: any[] = [];
@@ -358,8 +364,19 @@ export async function syncTree(prevTree: any, nextTree: any) {
     if (p !== n) changed.push({ tenant_id: TENANT_ID, project_id: k, tree: n ?? [] });
   });
   if (changed.length) {
+    // 3-way merge against what is on the server right now, so a teammate's edit to another sub task / field of the same
+    // project saved a moment ago is not overwritten by this save.
+    const { data: serverRows } = await supabase.from('phase_trees').select('project_id,tree').eq('tenant_id', TENANT_ID).in('project_id', changed.map((c) => c.project_id));
+    const serverBy: Record<string, any> = {};
+    (serverRows || []).forEach((r: any) => { serverBy[r.project_id] = r.tree; });
+    const mineBy: Record<string, any> = {};
+    changed.forEach((c) => {
+      mineBy[c.project_id] = c.tree;
+      if (c.project_id in serverBy) c.tree = merge3(prevTree?.[c.project_id], c.tree, serverBy[c.project_id]);
+    });
     const { error } = await supabase.from('phase_trees').upsert(changed);
     if (error) throw error;
+    changed.forEach((c) => { if (!sameJson(c.tree, mineBy[c.project_id])) mergeHandlers.tree?.(c.project_id, mineBy[c.project_id], c.tree); });
   }
 }
 
@@ -378,14 +395,31 @@ export async function syncMonthlyPlan(prevPlan: any, nextPlan: any) {
     if (p !== n && n !== undefined) changed.push({ tenant_id: TENANT_ID, project_id: pid, month, rows: n });
   });
   if (changed.length) {
+    const { data: serverRows } = await supabase.from('monthly_plans').select('project_id,month,rows').eq('tenant_id', TENANT_ID).in('project_id', Array.from(new Set(changed.map((c) => c.project_id))));
+    const serverBy: Record<string, any> = {};
+    (serverRows || []).forEach((r: any) => { serverBy[`${r.project_id}::${r.month}`] = r.rows; });
+    const mineBy: Record<string, any> = {};
+    changed.forEach((c) => {
+      const k = `${c.project_id}::${c.month}`; mineBy[k] = c.rows;
+      if (k in serverBy) c.rows = merge3(prevPlan?.[c.project_id]?.[c.month], c.rows, serverBy[k]);
+    });
     const { error } = await supabase.from('monthly_plans').upsert(changed);
     if (error) throw error;
+    changed.forEach((c) => { const k = `${c.project_id}::${c.month}`; if (!sameJson(c.rows, mineBy[k])) mergeHandlers.plan?.(c.project_id, c.month, mineBy[k], c.rows); });
   }
 }
 
-export async function saveAdminKey(key: string, value: any) {
-  const { error } = await supabase.from('admin_data').upsert({ tenant_id: TENANT_ID, key, value });
+// `base` = the value this browser had before the edit. When given, the save is merged with whatever is on the server now
+// (see merge.ts) so concurrent edits to different parts of the same record are both kept.
+export async function saveAdminKey(key: string, value: any, base?: any) {
+  let out = value;
+  if (base !== undefined && value !== null && typeof value === 'object') {
+    const { data } = await supabase.from('admin_data').select('value').eq('tenant_id', TENANT_ID).eq('key', key).maybeSingle();
+    if (data && data.value !== undefined && data.value !== null) out = merge3(base, value, data.value);
+  }
+  const { error } = await supabase.from('admin_data').upsert({ tenant_id: TENANT_ID, key, value: out });
   if (error) throw error;
+  if (out !== value && !sameJson(out, value)) mergeHandlers.admin?.(key, value, out);
 }
 
 export async function saveSettings(data: any) {
