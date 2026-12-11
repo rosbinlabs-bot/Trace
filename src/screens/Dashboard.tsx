@@ -117,9 +117,8 @@ export default function Dashboard(){
   const stCompletionPct = stOnly.length ? Math.round(100*stOnly.filter(S.isApproved).length/stOnly.length) : 0;
   const avgUtil = team.length ? Math.round(team.reduce((a:number,m:any)=>a+m.util,0)/team.length) : 0;
   const avgAvail = team.length ? Math.round(team.reduce((a:number,m:any)=>a+(Number(String(m.avail).replace('%',''))||0),0)/team.length) : 0;
-  // Overloaded = at or above 100% utilization (not the >90% Team Management uses elsewhere) — this
-  // dashboard's own definition, per the COO's call.
-  const overloaded = team.filter((m:any)=>m.util>=100).length;
+  // Overloaded = above 110% utilization -- the same benchmark (S.utilBand) used on every page.
+  const overloaded = team.filter((m:any)=>S.utilBand(m.util)==='overloaded').length;
   // "Management" is excluded from department utilization -- that department isn't billable/delivery
   // headcount whose utilization is meaningful to track this way, per direct request.
   const deptTotals: any = {};
@@ -271,7 +270,7 @@ export default function Dashboard(){
   // shows (capacity, collections aging, approver/overload correlation) — same {icon,tone,text} shape.
   const extraInsights: any[] = [];
   if (bottlenecks.length) {
-    const overApprover = bottlenecks.find(b=>team.some((m:any)=>m.name===b.approver.name && m.util>=100));
+    const overApprover = bottlenecks.find(b=>team.some((m:any)=>m.name===b.approver.name && S.utilBand(m.util)==='overloaded'));
     if (overApprover) extraInsights.push({ icon:'flame', tone:'amber', text:`${overApprover.approver.name} is both the approver on a stuck decision and running at or above 100% utilization — the bottleneck and the overload are the same person.` });
   }
   const idlePMs = pmLoadNow.filter(p=>p.count===0);
@@ -513,7 +512,7 @@ export default function Dashboard(){
               {openKpi==='Utilization' && ([...team].sort((a:any,b:any)=>b.util-a.util).map((m:any)=>(
                 <div key={m.name} className="flex justify-between items-center text-sm bg-slate-50 rounded-lg px-3 py-2">
                   <span className="text-slate-700 truncate">{m.name} <span className="text-slate-400">— {m.dept||'—'}</span></span>
-                  <span className={`text-xs whitespace-nowrap font-medium ${m.util>=100?'text-red-600':m.util>80?'text-amber-600':'text-emerald-600'}`}>{m.util}%</span>
+                  <span className={`text-xs whitespace-nowrap font-medium ${S.UTIL_BAND_META[S.utilBand(m.util)].text}`}>{m.util}%</span>
                 </div>
               )))}
               {openKpi==='Utilization' && team.length===0 && <div className="text-sm text-slate-400">No team members yet.</div>}
@@ -740,7 +739,7 @@ export default function Dashboard(){
       </S.Card>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <S.Card className="p-4 text-center dash-rise" style={ri(19)}><div className="text-xs text-slate-500 mb-1">Consultants Overloaded</div><div className="text-lg font-semibold text-slate-700">{overloaded} ≥ 100% util</div></S.Card>
+        <S.Card className="p-4 text-center dash-rise" style={ri(19)}><div className="text-xs text-slate-500 mb-1">Consultants Overloaded</div><div className="text-lg font-semibold text-slate-700">{overloaded} &gt; 110% util</div></S.Card>
         <S.Card className="p-4 text-center dash-rise" style={ri(20)}><div className="text-xs text-slate-500 mb-1">Open Issues</div><div className="text-lg font-semibold text-slate-700">{issuesBySeverity.High}H / {issuesBySeverity.Medium}M / {issuesBySeverity.Low}L</div></S.Card>
         <S.Card className="p-4 text-center dash-rise" style={ri(21)}><div className="text-xs text-slate-500 mb-1">Avg Resource Availability</div><div className="text-lg font-semibold text-slate-700">{avgAvail}%</div></S.Card>
         <S.Card className="p-4 text-center dash-rise" style={ri(22)}><div className="text-xs text-slate-500 mb-1">Implemented This Month</div><div className="text-lg font-semibold text-slate-700">{implementedThisMonth.length}</div></S.Card>

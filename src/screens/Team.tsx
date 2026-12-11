@@ -26,14 +26,10 @@ const MetricCell = ({ actual, benchmark, fmt, lowerIsBetter }: any) => {
   );
 };
 
-const UTIL_BAND = (u:number) => u>90?'overloaded':u>75?'busy':'healthy';
-const utilBarColor = (u:number) => u>90?'bg-red-500':u>75?'bg-amber-500':'bg-emerald-500';
+const UTIL_BAND = S.utilBand;
+const utilBarColor = S.utilBarClass;
 const initials = (name:string) => (name||'').split(' ').map(x=>x[0]).join('');
-const BAND_META: any = {
-  healthy: { label:'Healthy', dot:'bg-emerald-500', badge:'bg-emerald-100 text-emerald-700' },
-  busy: { label:'Busy', dot:'bg-amber-500', badge:'bg-amber-100 text-amber-700' },
-  overloaded: { label:'Overloaded', dot:'bg-red-500', badge:'bg-red-100 text-red-700' },
-};
+const BAND_META: any = S.UTIL_BAND_META;
 
 export default function Team(){
   // Team is now a live, computed roster (S.computeTeamRoster in shared.tsx) -- every non-Client
@@ -112,7 +108,7 @@ export default function Team(){
 
   const avgUtil = trackedTeam.length ? Math.round(trackedTeam.reduce((a:number,m:any)=>a+m.util,0)/trackedTeam.length) : 0;
   const avgAvail = trackedTeam.length ? Math.round(trackedTeam.reduce((a:number,m:any)=>a+(Number(String(m.avail).replace('%',''))||0),0)/trackedTeam.length) : 0;
-  const overloaded = trackedTeam.filter((m:any)=>m.util>90);
+  const overloaded = trackedTeam.filter((m:any)=>m.util>S.UTIL_BENCH.overloadedFrom);
 
   const setDept = (id:string, dept:string) => { if(!canEdit) return; patchAdmin('users', (us:any[]) => us.map(u=>u.id===id?{...u,dept}:u)); const m=team.find((x:any)=>x.id===id); logActivity({ module:'Team Management', action:`Updated ${m?.name||id}'s department to "${dept}"` }); };
   const setCapacity = (id:string, capacity:string) => { if(!canEdit) return; patchAdmin('users', (us:any[]) => us.map(u=>u.id===id?{...u,capacity}:u)); const m=team.find((x:any)=>x.id===id); logActivity({ module:'Team Management', action:`Updated ${m?.name||id}'s weekly capacity to "${capacity}"` }); };
@@ -248,7 +244,7 @@ export default function Team(){
         <S.Card className="p-4 text-center"><div className="text-xs text-slate-500">Team Size</div><div className="text-2xl font-bold text-slate-800 mt-1">{trackedTeam.length}</div></S.Card>
         <S.Card className="p-4 text-center"><div className="text-xs text-slate-500">Avg Utilization</div><div className="text-2xl font-bold text-blue-600 mt-1">{avgUtil}%</div></S.Card>
         <S.Card className="p-4 text-center"><div className="text-xs text-slate-500">Avg Availability</div><div className="text-2xl font-bold text-emerald-600 mt-1">{avgAvail}%</div></S.Card>
-        <S.Card className="p-4 text-center"><div className="text-xs text-slate-500">Overloaded (&gt;90%)</div><div className="text-2xl font-bold text-red-600 mt-1">{overloaded.length}</div></S.Card>
+        <S.Card className="p-4 text-center"><div className="text-xs text-slate-500">Overloaded (&gt;110%)</div><div className="text-2xl font-bold text-red-600 mt-1">{overloaded.length}</div></S.Card>
       </div>
 
       {tab==='directory' && <S.Card className="p-3 mb-3">
@@ -269,7 +265,7 @@ export default function Team(){
             </select></div>
           <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400">Utilization</label>
             <select value={fBand} onChange={e=>setFBand(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
-              <option value="">All</option><option value="healthy">Healthy</option><option value="busy">Busy</option><option value="overloaded">Overloaded</option>
+              <option value="">All</option><option value="low">Low</option><option value="healthy">Healthy</option><option value="busy">Busy</option><option value="overloaded">Overloaded</option>
             </select></div>
           {filtersActive && <button onClick={clearFilters} className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1.5">Clear filters</button>}
           <div className="text-xs text-slate-400 ml-auto self-center">{filteredTeam.length} of {trackedTeam.length}</div>

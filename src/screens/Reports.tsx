@@ -128,10 +128,10 @@ export default function Reports(){
 
   // Utilization Distribution — headcount bucketed by utilization band.
   const utilBuckets = [
-    { label:'Under 50%', test:(u:number)=>u<50 },
-    { label:'50–75%', test:(u:number)=>u>=50&&u<75 },
-    { label:'75–90%', test:(u:number)=>u>=75&&u<90 },
-    { label:'90%+', test:(u:number)=>u>=90 },
+    { label:'Low (<90%)', test:(u:number)=>S.utilBand(u)==='low' },
+    { label:'Healthy (90–100%)', test:(u:number)=>S.utilBand(u)==='healthy' },
+    { label:'Busy (100–110%)', test:(u:number)=>S.utilBand(u)==='busy' },
+    { label:'Overloaded (>110%)', test:(u:number)=>S.utilBand(u)==='overloaded' },
   ];
   const utilDistData = utilBuckets.map(b=>({ bucket:b.label, count: team.filter((m:any)=>b.test(Number(m.util)||0)).length }));
   const utilRanked = [...team].sort((a:any,b:any)=>(b.util||0)-(a.util||0)).map((m:any)=>({ name:m.name, util:m.util||0 }));
@@ -582,7 +582,7 @@ export default function Reports(){
                 <S.Td className="font-medium">{m.name}</S.Td><S.Td>{m.dept}</S.Td>
                 <S.Td>
                   <div className="flex items-center gap-2">
-                    <div className="w-28 h-2 bg-slate-100 rounded-full"><div className={`h-2 rounded-full ${m.util>90?'bg-red-500':m.util>75?'bg-amber-500':'bg-emerald-500'}`} style={{width:m.util+'%'}}></div></div>
+                    <div className="w-28 h-2 bg-slate-100 rounded-full"><div className={`h-2 rounded-full ${S.utilBarClass(m.util)}`} style={{width:Math.min(100,m.util)+'%'}}></div></div>
                     <span className="text-xs text-slate-500">{m.util}%</span>
                   </div>
                 </S.Td>
@@ -602,7 +602,7 @@ export default function Reports(){
                 <S.Td className="font-medium">{d.dept}</S.Td><S.Td>{d.count}</S.Td>
                 <S.Td>
                   <div className="flex items-center gap-2">
-                    <div className="w-32 h-2 bg-slate-100 rounded-full"><div className={`h-2 rounded-full ${d.avgUtil>90?'bg-red-500':d.avgUtil>75?'bg-amber-500':'bg-emerald-500'}`} style={{width:d.avgUtil+'%'}}></div></div>
+                    <div className="w-32 h-2 bg-slate-100 rounded-full"><div className={`h-2 rounded-full ${S.utilBarClass(d.avgUtil)}`} style={{width:Math.min(100,d.avgUtil)+'%'}}></div></div>
                     <span className="text-xs text-slate-500">{d.avgUtil}%</span>
                   </div>
                 </S.Td>
@@ -632,7 +632,7 @@ export default function Reports(){
                 <S.Td className="font-medium">{r.role}</S.Td><S.Td>{r.count}</S.Td>
                 <S.Td>
                   <div className="flex items-center gap-2">
-                    <div className="w-32 h-2 bg-slate-100 rounded-full"><div className={`h-2 rounded-full ${r.avgUtil>90?'bg-red-500':r.avgUtil>75?'bg-amber-500':'bg-emerald-500'}`} style={{width:r.avgUtil+'%'}}></div></div>
+                    <div className="w-32 h-2 bg-slate-100 rounded-full"><div className={`h-2 rounded-full ${S.utilBarClass(r.avgUtil)}`} style={{width:Math.min(100,r.avgUtil)+'%'}}></div></div>
                     <span className="text-xs text-slate-500">{r.avgUtil}%</span>
                   </div>
                 </S.Td>

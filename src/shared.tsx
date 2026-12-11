@@ -1016,6 +1016,17 @@ export const DEFAULT_PRODUCTIVITY_BENCHMARK: any = { onTimeDelivery:90, concurre
 // projects) instead of hand-typed numbers. Department and Weekly Capacity aren't derivable from
 // project data, so they stay editable -- now stored on the Users record itself (see UsersPanel in
 // Administration.tsx) rather than duplicated in a second table.
+// Utilization bands -- ONE definition used everywhere (Team Management, Reports, Dashboard, insights):
+//   Low below 90%  ·  Healthy 90-100%  ·  Busy above 100% up to 110%  ·  Overloaded above 110%.
+export const UTIL_BENCH = { healthyFrom: 90, busyFrom: 100, overloadedFrom: 110 };
+export const utilBand = (u: number): 'low' | 'healthy' | 'busy' | 'overloaded' => u > UTIL_BENCH.overloadedFrom ? 'overloaded' : u > UTIL_BENCH.busyFrom ? 'busy' : u >= UTIL_BENCH.healthyFrom ? 'healthy' : 'low';
+export const UTIL_BAND_META: any = {
+  low:        { label: 'Low',        dot: 'bg-sky-500',     bar: 'bg-sky-500',     badge: 'bg-sky-100 text-sky-700',         text: 'text-sky-600' },
+  healthy:    { label: 'Healthy',    dot: 'bg-emerald-500', bar: 'bg-emerald-500', badge: 'bg-emerald-100 text-emerald-700', text: 'text-emerald-600' },
+  busy:       { label: 'Busy',       dot: 'bg-amber-500',   bar: 'bg-amber-500',   badge: 'bg-amber-100 text-amber-700',     text: 'text-amber-600' },
+  overloaded: { label: 'Overloaded', dot: 'bg-red-500',     bar: 'bg-red-500',     badge: 'bg-red-100 text-red-700',         text: 'text-red-600' },
+};
+export const utilBarClass = (u: number) => UTIL_BAND_META[utilBand(u)].bar;
 export const computeTeamRoster = (admin: any, projects: any[], tree: any, categories: any[]): any[] => {
   return (admin?.users || []).filter((u: any) => u.type !== 'Client').map((u: any) => {
     const activeProjects = (projects || []).filter((p: any) => p.status === 'In Progress' && (p.team || []).some((t: any) => t.name === u.name));
@@ -1594,9 +1605,9 @@ export const computeInsights = ({ tree, risks, issues, changes, projects, team }
   if (clientPending.length) {
     insights.push({ icon:'approvals', tone:'violet', text:`${clientPending.length} item(s) are sitting in Client Portal awaiting client sign-off. Consider a nudge to client owners on the older ones.` });
   }
-  const overloadedMembers = (team||[]).filter(m=>m.util>90);
+  const overloadedMembers = (team||[]).filter(m=>m.util>UTIL_BENCH.overloadedFrom);
   if (overloadedMembers.length) {
-    insights.push({ icon:'flame', tone:'amber', text:`${overloadedMembers.length} consultant(s) are above 90% utilization (${overloadedMembers.map(m=>m.name).join(', ')}). Consider rebalancing upcoming assignments.` });
+    insights.push({ icon:'flame', tone:'amber', text:`${overloadedMembers.length} consultant(s) are above 110% utilization (${overloadedMembers.map(m=>m.name).join(', ')}). Consider rebalancing upcoming assignments.` });
   }
   const highRisks = risks.filter(r=>(r.status==='Open'||r.status==='In Progress') && r.impact==='High');
   if (highRisks.length) {
