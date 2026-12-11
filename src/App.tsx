@@ -10,6 +10,8 @@ import { useMfaGate, MfaChallengeScreen, MfaSetupRow, IdleGuard } from './Securi
 import GlobalSearch from './GlobalSearch';
 // Two-step sign-in is built but switched off for now. Set to true to show "Two-step sign-in" in the account menu again.
 const MFA_ENABLED = false;
+// Pages that had no entrance animation of their own: they get the automatic one (.page-auto in index.css).
+const AUTO_ANIM_PATHS = ['/admin', '/approvals', '/budget', '/changes', '/deliverables', '/doclibrary', '/documents', '/implementation', '/issues', '/projects', '/structure', '/reports', '/risks', '/team', '/monthlyplan'];
 import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 import PingLauncher from './PingLauncher';
@@ -520,6 +522,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
               </div>
             )}
             <Suspense fallback={<div className="flex items-center justify-center py-24"><S.Icon name="logo" className="w-8 h-8 text-brand-300 animate-pulse"/></div>}>
+            <div key={location.pathname} className={AUTO_ANIM_PATHS.includes(location.pathname) ? 'page-auto' : ''}>
             <Routes>
               {role === 'client' ? (
                 // Hard restriction: a client account can reach exactly these two paths, no matter
@@ -579,6 +582,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                 </>
               )}
             </Routes>
+            </div>
             </Suspense>
           </main>
           {/* Floating Ping launcher -- staff with Communication access only; hidden on the Ping screen itself. */}

@@ -609,3 +609,36 @@ body:has(.dark) { background-color: #0b1220; }
 .dark .recharts-sector[fill="#e2e8f0"], .dark .recharts-rectangle[fill="#e2e8f0"] { fill: #334155; }
 .dark .recharts-sector { stroke: #111c31; }
 
+
+
+/* ===== Automatic page entrance (pages that have no animation of their own) =====
+   Wrapper class set in App.tsx. Sections of the page rise in one after another, the first table rows slide in, and
+   rows/cards get a soft hover. Switched off under prefers-reduced-motion. */
+.page-auto > * { animation: pop-fade .3s ease-out both; }
+.page-auto > * > * { animation: dash-rise .55s cubic-bezier(.22,1,.36,1) both; }
+.page-auto > * > *:nth-child(1) { animation-delay: 0ms; }
+.page-auto > * > *:nth-child(2) { animation-delay: 70ms; }
+.page-auto > * > *:nth-child(3) { animation-delay: 140ms; }
+.page-auto > * > *:nth-child(4) { animation-delay: 210ms; }
+.page-auto > * > *:nth-child(5) { animation-delay: 280ms; }
+.page-auto > * > *:nth-child(6) { animation-delay: 350ms; }
+.page-auto > * > *:nth-child(n+7) { animation-delay: 420ms; }
+.page-auto tbody tr:nth-child(-n+14) { animation: dash-row .4s cubic-bezier(.22,1,.36,1) both; }
+.page-auto tbody tr:nth-child(1) { animation-delay: 155ms; }
+.page-auto tbody tr:nth-child(2) { animation-delay: 190ms; }
+.page-auto tbody tr:nth-child(3) { animation-delay: 225ms; }
+.page-auto tbody tr:nth-child(4) { animation-delay: 260ms; }
+.page-auto tbody tr:nth-child(5) { animation-delay: 295ms; }
+.page-auto tbody tr:nth-child(6) { animation-delay: 330ms; }
+.page-auto tbody tr:nth-child(7) { animation-delay: 365ms; }
+.page-auto tbody tr:nth-child(8) { animation-delay: 400ms; }
+.page-auto tbody tr:nth-child(9) { animation-delay: 435ms; }
+.page-auto tbody tr:nth-child(10) { animation-delay: 470ms; }
+.page-auto tbody tr:nth-child(11) { animation-delay: 505ms; }
+.page-auto tbody tr:nth-child(12) { animation-delay: 540ms; }
+.page-auto tbody tr:nth-child(13) { animation-delay: 575ms; }
+.page-auto tbody tr:nth-child(14) { animation-delay: 610ms; }
+table tbody tr { transition: background-color .15s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .page-auto > *, .page-auto > * > *, .page-auto tbody tr { animation: none !important; }
+}
