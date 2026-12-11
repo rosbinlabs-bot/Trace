@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../shared';
 
-// "My Work": everything waiting on the signed-in person, grouped by client, ranked by priority,
+// "My Work": everything waiting on the signed-in person, grouped by project, ranked by priority,
 // with ageing analysis and a plain, rule-based recommended action on every row.
 // Reads only data the app already loads (nothing new is stored). No bulk approve, by design.
 
@@ -60,7 +60,7 @@ export default function MyWork() {
   const [reminded, setReminded] = React.useState<Record<string, boolean>>({});
 
   const projById = React.useMemo(() => { const m: any = {}; projects.forEach((p: any) => { m[p.id] = p; }); return m; }, [projects]);
-  const clientOf = (pid: string) => { const p = projById[pid]; return (p?.client || p?.name || 'Other') as string; };
+  const clientOf = (pid: string) => (projById[pid]?.name || 'Other') as string; // group by project name
 
   // ---------- build the work list ----------
   const model = React.useMemo(() => {
@@ -161,7 +161,7 @@ export default function MyWork() {
   const critByClient: Record<string, any[]> = {};
   pending.filter(i => i.pri === 'Critical').forEach(i => { (critByClient[i.client] = critByClient[i.client] || []).push(i); });
   const topCrit = Object.entries(critByClient).sort((a, b) => b[1].length - a[1].length)[0];
-  if (topCrit) sugg.push({ tone: 'bg-red-500', title: `Clear ${topCrit[1].length} critical approval${topCrit[1].length === 1 ? '' : 's'} for ${topCrit[0]}`, sub: `The oldest has waited ${Math.max(...topCrit[1].map(i => i.days))} days.`, act: () => { setFClient(topCrit[0]); setFPri('Critical'); setFType('All'); setFBucket(null); } });
+  if (topCrit) sugg.push({ tone: 'bg-red-500', title: `Clear ${topCrit[1].length} critical approval${topCrit[1].length === 1 ? '' : 's'} in ${topCrit[0]}`, sub: `The oldest has waited ${Math.max(...topCrit[1].map(i => i.days))} days.`, act: () => { setFClient(topCrit[0]); setFPri('Critical'); setFType('All'); setFBucket(null); } });
   if (overdueTasks.length) sugg.push({ tone: 'bg-amber-400', title: `${overdueTasks.length} overdue task${overdueTasks.length === 1 ? '' : 's'} of yours`, sub: 'Finish them or update the deadline with a reason.', act: () => { setFType('Task'); setFPri('All'); setFClient('All'); setFBucket(null); } });
   const stuckOthers = waiting.filter(w => w.days >= 3);
   if (stuckOthers.length) sugg.push({ tone: 'bg-blue-400', title: `${stuckOthers.length} of your items are stuck with approvers`, sub: 'Send a reminder from the panel on the right.', act: () => document.getElementById('mw-waiting')?.scrollIntoView({ behavior: 'smooth' }) });
@@ -189,7 +189,7 @@ export default function MyWork() {
       <span className={`mt-0.5 text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${PRI[it.pri].c}`}>{it.pri}{it.pending ? ` · ${it.days}d` : it.overdue ? ` · ${it.late}d late` : it.days !== null && it.days !== undefined ? ` · ${it.days}d left` : ''}</span>
       <span className="flex-1 min-w-0">
         <span className="block text-sm text-slate-800 truncate">{it.raw || it.title}</span>
-        <span className="block text-xs text-slate-400 truncate">{it.project} · {it.kind}</span>
+        <span className="block text-xs text-slate-400 truncate">{it.kind}</span>
         <span className="block text-xs text-brand-600 mt-0.5">→ {it.action}</span>
       </span>
       <span className="text-slate-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition-all mt-1">›</span>
@@ -234,7 +234,7 @@ export default function MyWork() {
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2" style={{ animation: 'pop-fade .5s .3s both' }}>
-        <select className={sel} value={fClient} onChange={e => setFClient(e.target.value)}><option>All</option>{clientNames.map(c => <option key={c}>{c}</option>)}</select>
+        <select className={sel} value={fClient} onChange={e => setFClient(e.target.value)}><option value="All">All projects</option>{clientNames.map(c => <option key={c}>{c}</option>)}</select>
         <select className={sel} value={fType} onChange={e => setFType(e.target.value)}>{['All', 'Approval', 'Carry forward', 'Task'].map(t => <option key={t} value={t}>{t === 'All' ? 'All types' : t}</option>)}</select>
         <select className={sel} value={fPri} onChange={e => setFPri(e.target.value)}>{['All', 'Critical', 'High', 'Normal', 'Low'].map(t => <option key={t} value={t}>{t === 'All' ? 'All priorities' : t}</option>)}</select>
         {fBucket !== null && <span className="text-xs px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700" style={{ animation: 'chip-in .25s both' }}>Waiting {BUCKETS[fBucket][0]}</span>}
@@ -269,7 +269,7 @@ export default function MyWork() {
                 {o && (
                   <div className="border-t border-slate-100" style={{ animation: 'pop-fade .25s both' }}>
                     {shown.map((it, i) => {
-                      const head = it.project !== lastProj && new Set(list.map(x => x.project)).size > 1 ? it.project : '';
+                      const head = '';
                       lastProj = it.project;
                       return <React.Fragment key={i}>{head && <div className="px-4 py-1.5 text-[11px] uppercase tracking-wide text-slate-400 bg-slate-50 border-b border-slate-100">{head}</div>}<Row it={it} i={i} /></React.Fragment>;
                     })}
@@ -301,7 +301,7 @@ export default function MyWork() {
           </Card>
 
           <Card className="p-4" style={{ animation: 'dash-rise .5s .38s both' }}>
-            <div className="text-sm font-semibold text-slate-800 mb-3">Waiting by client</div>
+            <div className="text-sm font-semibold text-slate-800 mb-3">Waiting by project</div>
             {clientNames.length === 0 && <div className="text-xs text-slate-400">Nothing yet.</div>}
             <div className="space-y-2">
               {clientNames.map(c => ({ c, n: byClient[c].length })).sort((a, b) => b.n - a.n).slice(0, 6).map((x, i, arr) => (
