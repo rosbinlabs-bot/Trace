@@ -1448,6 +1448,42 @@ function FlashMessagesPanel(){
   );
 }
 
+
+// Error Log -- Super Admin only. Rows come from src/errorLog.ts (admin_data keys 'err:<hash>'), already in `admin`.
+function ErrorLogPanel(){
+  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
+  const [showDone, setShowDone] = useState(false);
+  const rows = Object.entries(admin || {}).filter(([k, v]: any) => k.startsWith('err:') && v && typeof v === 'object' && !v.removed)
+    .map(([k, v]: any) => ({ key: k, ...v })).filter((r: any) => showDone || !r.resolved)
+    .sort((a: any, b: any) => String(b.lastAt || '').localeCompare(String(a.lastAt || '')));
+  const fmt = (at: string) => at ? new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+  const mark = (r: any, resolved: boolean) => patchAdmin(r.key, (v: any) => ({ ...(v || {}), resolved }));
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <div className="text-sm font-semibold text-slate-700">Error Log <span className="text-xs font-normal text-slate-400">· errors caught in teammates' browsers, grouped by cause</span></div>
+        <label className="text-xs text-slate-500 flex items-center gap-1.5"><input type="checkbox" checked={showDone} onChange={(e)=>setShowDone(e.target.checked)}/> Show resolved</label>
+      </div>
+      {rows.length === 0 ? <S.Card className="p-6 text-sm text-slate-400 text-center">No errors recorded. 🎉</S.Card> : (
+        <div className="space-y-2">
+          {rows.map((r: any) => (
+            <S.Card key={r.key} className="p-3">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-slate-800 break-words">{r.msg}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{r.count}× · last {fmt(r.lastAt)} · first {fmt(r.firstAt)} · {r.where} · {r.url} · {(r.users || []).join(', ')}</div>
+                  {r.stack && <pre className="mt-1.5 text-[11px] text-slate-500 bg-slate-50 rounded p-2 overflow-x-auto whitespace-pre-wrap">{r.stack}</pre>}
+                </div>
+                <button onClick={()=>mark(r, !r.resolved)} className="text-xs px-2 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 shrink-0">{r.resolved ? 'Reopen' : 'Mark resolved'}</button>
+              </div>
+            </S.Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // User Login Log Book — last tab in Administration, Super Admin only (S.isSuperAdmin gates both the
 // tab button itself in Admin() below and this panel's body, same defense-in-depth pattern the rest
 // of this file uses e.g. canEditUsers/iAmSuperAdmin in UsersPanel). Two feeds, both fetched on demand
@@ -1745,7 +1781,7 @@ export default function Admin(){
   // If permissions changed under someone currently sitting on this tab (e.g. their Super Admin
   // override was just revoked in another tab), fall back rather than leave them stranded on a panel
   // whose tab button no longer renders.
-  React.useEffect(() => { if ((tab==='loginLogBook' || tab==='flashMessages') && !iAmSuperAdmin) setTab('overview'); }, [tab, iAmSuperAdmin]);
+  React.useEffect(() => { if ((tab==='loginLogBook' || tab==='flashMessages' || tab==='errorLog') && !iAmSuperAdmin) setTab('overview'); }, [tab, iAmSuperAdmin]);
   const groups = {
     'Organization':['Company','Branch','Departments','Holiday Calendar','Working Days'],
     'Access':['Roles','Permissions','Audit Logs'],
@@ -1765,7 +1801,7 @@ export default function Admin(){
     ['notifications','Notifications'],
     ['incentives','Incentive Settings'],
     ['projectSettings','Project Settings'],
-    ...(iAmSuperAdmin ? [['flashMessages','Flash Messages'],['loginLogBook','User Login Log Book']] : []),
+    ...(iAmSuperAdmin ? [['flashMessages','Flash Messages'],['loginLogBook','User Login Log Book'],['errorLog','Error Log']] : []),
   ];
   return (
     <div>
@@ -1817,6 +1853,7 @@ export default function Admin(){
       {tab==='projectSettings' && <ProjectSettingsPanel/>}
       {tab==='flashMessages' && iAmSuperAdmin && <FlashMessagesPanel/>}
       {tab==='loginLogBook' && iAmSuperAdmin && <LoginLogBookPanel/>}
+      {tab==='errorLog' && iAmSuperAdmin && <ErrorLogPanel/>}
     </div>
   );
 }

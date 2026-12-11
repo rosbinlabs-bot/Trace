@@ -5,6 +5,7 @@ import * as db from './db';
 import { supabase } from './supabaseClient';
 import Login from './Login';
 import OnsitePrompt from './OnsitePrompt';
+import { setErrorLogUser } from './errorLog';
 import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 import PingLauncher from './PingLauncher';
@@ -1326,6 +1327,8 @@ export default function App() {
 
   const myEmail = session?.user?.email || '';
   const myProfile = (admin.users || []).find((u: any) => (u.email || '').toLowerCase() === myEmail.toLowerCase());
+  // Error Log: only active staff accounts report errors (clients can't write to admin_data).
+  useEffect(() => { setErrorLogUser(myProfile && myProfile.type !== 'Client' && myProfile.status === 'Active' ? myEmail : ''); }, [myProfile?.id, myProfile?.status, myProfile?.type, myEmail]); // eslint-disable-line react-hooks/exhaustive-deps
   const role = S.deriveRole(myEmail, admin);
   // A Client-type account only ever sees the one project it was tagged to (Administration -> Users ->
   // "Add Client"). Filtering the shared ProjectsDataContext down to that single project here means
