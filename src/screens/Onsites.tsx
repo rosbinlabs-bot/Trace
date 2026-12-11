@@ -136,6 +136,8 @@ export default function Onsites() {
   const summary = summaryPeople.map((n) => ({ n, st: O.monthStats(res, ym, n, today) }));
   const [showChanges, setShowChanges] = useState<string | null>(null);
   const [showPending, setShowPending] = useState<string | null>(null);
+  const [showNotMade, setShowNotMade] = useState<string | null>(null);
+  const notMadeFor = (n: string) => monthEntries.filter((e) => e.person === n && e.visit && e.visit.visited === false).sort((a, b) => a.date.localeCompare(b.date));
   const pendingFor = (n: string) => monthEntries.filter((e) => e.person === n && e.date < today && !e.visit && !e.conflict).sort((a, b) => a.date.localeCompare(b.date));
   const monthOver = ym < curYm;
 
@@ -212,12 +214,14 @@ export default function Onsites() {
                         <td className="py-1.5 pr-2"><span className="inline-flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${colorOf(n).dot}`}></span>{n}</span></td>
                         <td className="px-2 text-right tabular-nums">{st.plannedDays}</td>
                         <td className="px-2 text-right tabular-nums text-emerald-600">{st.actual}</td>
-                        <td className={`px-2 text-right tabular-nums ${st.notMade ? 'text-red-600' : 'text-slate-400'}`}>{st.notMade}</td>
                         <td className="px-2 text-right">
-                          {st.pending ? <button onClick={() => { setShowPending(showPending === n ? null : n); setShowChanges(null); }} className="tabular-nums text-amber-600 hover:text-amber-700 underline decoration-dotted" title="Confirm these visits">{st.pending}</button> : <span className="text-slate-400">0</span>}
+                          {st.notMade ? <button onClick={() => { setShowNotMade(showNotMade === n ? null : n); setShowPending(null); setShowChanges(null); }} className="tabular-nums text-red-600 hover:text-red-700 underline decoration-dotted" title="Show the not-made visits and reasons">{st.notMade}</button> : <span className="text-slate-400">0</span>}
                         </td>
                         <td className="px-2 text-right">
-                          {st.changed.length ? <button onClick={() => { setShowChanges(showChanges === n ? null : n); setShowPending(null); }} className="tabular-nums text-brand-600 hover:text-brand-700 underline decoration-dotted" title="Show the remarks">{st.changed.length}</button> : <span className="text-slate-400">0</span>}
+                          {st.pending ? <button onClick={() => { setShowPending(showPending === n ? null : n); setShowChanges(null); setShowNotMade(null); }} className="tabular-nums text-amber-600 hover:text-amber-700 underline decoration-dotted" title="Confirm these visits">{st.pending}</button> : <span className="text-slate-400">0</span>}
+                        </td>
+                        <td className="px-2 text-right">
+                          {st.changed.length ? <button onClick={() => { setShowChanges(showChanges === n ? null : n); setShowPending(null); setShowNotMade(null); }} className="tabular-nums text-brand-600 hover:text-brand-700 underline decoration-dotted" title="Show the remarks">{st.changed.length}</button> : <span className="text-slate-400">0</span>}
                         </td>
                         <td className="pl-2 text-right text-xs">
                           {st.confirmed ? <span className="text-emerald-600" title={`Confirmed by ${st.confirmed.by}`}>✓ Confirmed</span>
@@ -230,6 +234,20 @@ export default function Onsites() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {showNotMade && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <div className="text-xs font-medium text-slate-600 mb-1.5">Onsites not made · {showNotMade}</div>
+                <div className="space-y-1.5">
+                  {notMadeFor(showNotMade).map((e) => (
+                    <button key={`${e.date}|${e.project}`} onClick={() => setSel(e.date)} className="w-full text-left bg-slate-50 hover:bg-slate-100 rounded-lg px-2.5 py-2 text-sm">
+                      <div className="text-slate-700"><b>{O.dayShort(e.date)}</b>{e.project ? ` · ${e.project}` : ''}</div>
+                      <div className="text-slate-600">Reason: {e.visit.reason ? `“${e.visit.reason}”` : <span className="text-slate-400">not recorded</span>}</div>
+                      <div className="text-[11px] text-slate-400">{e.visit.by}{e.visit.at ? ` · ${new Date(e.visit.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</div>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             {showPending && (
