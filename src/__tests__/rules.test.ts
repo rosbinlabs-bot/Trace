@@ -142,3 +142,30 @@ describe('crm', () => {
     expect(p.status).toBe('Yet to Start');
   });
 });
+
+describe('crm lead import', () => {
+  const opts = (existing: any[] = []) => { let n = 0; return { owners: ['Mobin', 'Anu'], locations: C.DEFAULT_LOCATIONS, existing, today: '2026-12-14', newId: () => 'L' + (++n) }; };
+  it('has 14 Kerala districts plus Karnataka and Tamil Nadu', () => {
+    expect(C.KERALA_DISTRICTS.length).toBe(14);
+    expect(C.DEFAULT_LOCATIONS).toEqual(expect.arrayContaining(['Karnataka', 'Tamil Nadu', 'Wayanad', 'Kasaragod']));
+    expect(C.DEFAULT_LOCATIONS.length).toBe(16);
+  });
+  it('reads rows, matches owner and location, flags the rest', () => {
+    const rows = [['Company', 'Contact', 'Email', 'Location', 'Owner', 'Stage', 'Fee'],
+      ['Acme', 'Ravi', 'r@acme.com', 'ernakulam', 'mobin', 'qualified', '₹1,50,000'],
+      ['Beta', '', '', 'Mumbai', 'Zed', 'Weird', ''],
+      ['', 'x', '', '', '', '', ''],
+      ['Acme dup', 'Ravi', 'R@ACME.com', '', '', '', '']];
+    const r = C.parseLeadRows(rows, opts());
+    expect(r.ready.length).toBe(2);
+    expect(r.ready[0]).toMatchObject({ name: 'Acme', location: 'Ernakulam', owner: 'Mobin', stage: 'Qualified', estValue: 150000 });
+    expect(r.ready[1]).toMatchObject({ stage: 'New', location: '', owner: '' });
+    expect(r.ready[1].notes).toMatch(/Mumbai/);
+    expect(r.skipped.map(s => s.row)).toEqual([4, 5]);
+    expect(r.warnings.length).toBe(3);
+  });
+  it('skips leads that already exist and needs a Company column', () => {
+    expect(C.parseLeadRows([['Company', 'Email'], ['Acme', 'a@a.com']], opts([{ name: 'X', email: 'A@a.com' }])).skipped.length).toBe(1);
+    expect(C.parseLeadRows([['Foo'], ['bar']], opts()).skipped[0].reason).toMatch(/Company/);
+  });
+});

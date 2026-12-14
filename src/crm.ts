@@ -86,3 +86,70 @@ export function calendarEvents(d: { events: any[]; opps: any[]; proposals: any[]
   (d.mous || []).forEach(m => { if (m.signedOn) out.push({ id: 'ms-' + m.id, title: `MoU signed: ${m.mouNo}`, type: 'MoU signing', date: m.signedOn, own: false }); });
   return out;
 }
+
+
+// ---------- Lead locations (stored in admin_data 'crm:locations'; this is the starting list) ----------
+export const KERALA_DISTRICTS = ['Thiruvananthapuram', 'Kollam', 'Pathanamthitta', 'Alappuzha', 'Kottayam', 'Idukki', 'Ernakulam', 'Thrissur', 'Palakkad', 'Malappuram', 'Kozhikode', 'Wayanad', 'Kannur', 'Kasaragod'];
+export const DEFAULT_LOCATIONS = [...KERALA_DISTRICTS, 'Karnataka', 'Tamil Nadu'];
+export const LOCATIONS_KEY = 'crm:locations';
+
+// ---------- Excel / CSV import of leads ----------
+export const LEAD_IMPORT_COLUMNS = ['Company', 'Contact person', 'Designation', 'Email', 'Phone', 'Source', 'Stage', 'Industry', 'Location', 'Website', 'Estimated monthly fee', 'Lead owner', 'Notes'];
+const ALIASES: Record<string, string[]> = {
+  name: ['company', 'company name', 'lead', 'lead name', 'name', 'organisation', 'organization', 'business'],
+  contactName: ['contact person', 'contact', 'contact name', 'person', 'poc'],
+  designation: ['designation', 'title', 'role', 'position'],
+  email: ['email', 'e-mail', 'email id', 'mail'],
+  phone: ['phone', 'mobile', 'phone number', 'mobile number', 'contact number', 'tel'],
+  source: ['source', 'lead source'],
+  stage: ['stage', 'status', 'lead status'],
+  industry: ['industry', 'sector'],
+  location: ['location', 'district', 'city', 'place', 'state'],
+  website: ['website', 'web', 'url', 'site'],
+  estValue: ['estimated monthly fee', 'est fee', 'est. fee', 'fee', 'monthly fee', 'value', 'estimated value', 'est value'],
+  owner: ['lead owner', 'owner', 'assigned to', 'assignee', 'sales owner'],
+  notes: ['notes', 'remarks', 'comments', 'note'],
+};
+const norm = (v: any) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+const same = (a: any, b: any) => norm(a) === norm(b);
+
+export function parseLeadRows(rows: any[][], opts: { owners: string[]; locations: string[]; existing: any[]; today: string; newId: () => string }) {
+  const out: { ready: any[]; skipped: { row: number; reason: string }[]; warnings: { row: number; text: string }[]; unknownHeaders: string[] } = { ready: [], skipped: [], warnings: [], unknownHeaders: [] };
+  if (!rows || !rows.length) return out;
+  const header = rows[0].map(norm);
+  const col: Record<string, number> = {};
+  header.forEach((h, i) => { for (const k of Object.keys(ALIASES)) if (col[k] === undefined && ALIASES[k].includes(h)) { col[k] = i; return; } if (h) out.unknownHeaders.push(String(rows[0][i])); });
+  const get = (r: any[], k: string) => col[k] === undefined ? '' : String(r[col[k]] ?? '').trim();
+  const seenEmail = new Set((opts.existing || []).map(l => norm(l.email)).filter(Boolean));
+  const seenName = new Set((opts.existing || []).map(l => norm(l.name) + '|' + norm(l.contactName)));
+  if (col.name === undefined) { out.skipped.push({ row: 1, reason: 'No "Company" column found in the first row.' }); return out; }
+  rows.slice(1).forEach((r, idx) => {
+    const n = idx + 2;
+    if (!r || r.every(c => String(c ?? '').trim() === '')) return;
+    const name = get(r, 'name');
+    if (!name) { out.skipped.push({ row: n, reason: 'Company is empty' }); return; }
+    const email = get(r, 'email'), contactName = get(r, 'contactName');
+    const key = norm(name) + '|' + norm(contactName);
+    if ((email && seenEmail.has(norm(email))) || seenName.has(key)) { out.skipped.push({ row: n, reason: 'Already exists (same email or company and contact)' }); return; }
+    if (email) seenEmail.add(norm(email)); seenName.add(key);
+    let notes = get(r, 'notes');
+    let stage = get(r, 'stage');
+    const stageMatch = LEAD_STAGES.find(s => same(s, stage));
+    if (stage && !stageMatch) out.warnings.push({ row: n, text: `Stage "${stage}" is not valid, set to New` });
+    let location = get(r, 'location');
+    const locMatch = opts.locations.find(l => same(l, location));
+    if (location && !locMatch) { out.warnings.push({ row: n, text: `Location "${location}" is not in the list, saved in notes` }); notes = (notes ? notes + ' | ' : '') + `Location (from file): ${location}`; }
+    const owner0 = get(r, 'owner');
+    const ownerMatch = opts.owners.find(o => same(o, owner0));
+    if (owner0 && !ownerMatch) out.warnings.push({ row: n, text: `Owner "${owner0}" is not a Trace teammate, left empty` });
+    const source0 = get(r, 'source');
+    const sourceMatch = LEAD_SOURCES.find(s => same(s, source0));
+    const fee = Number(String(get(r, 'estValue')).replace(/[^0-9.]/g, '')) || 0;
+    out.ready.push({
+      id: opts.newId(), createdAt: opts.today, name, contactName, designation: get(r, 'designation'), email, phone: get(r, 'phone'),
+      source: sourceMatch || source0 || 'Other', stage: stageMatch || 'New', industry: get(r, 'industry'), location: locMatch || '', website: get(r, 'website'),
+      estValue: fee || '', owner: ownerMatch || '', notes, imported: true,
+    });
+  });
+  return out;
+}

@@ -1,11 +1,33 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore } from './CrmKit';
+import { CrmList, StagePicker, Btn, fmtMoney, fmtDate, useStore } from './CrmKit';
+import ImportLeads, { downloadLeadTemplate } from './ImportLeads';
 
 export default function CrmLeads() {
   const opps = useStore(C.CRM_KEYS.opps);
   const contacts = useStore(C.CRM_KEYS.contacts);
+  const leads = useStore(C.CRM_KEYS.leads);
+  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
+  const { team } = React.useContext(S.TeamDataContext);
+  const { logActivity } = React.useContext(S.ActivityLogContext);
+  const [importing, setImporting] = React.useState(false);
+
+  // Locations come from the saved list (admin_data 'crm:locations'); the first visit saves the starting list:
+  // the 14 Kerala districts plus Karnataka and Tamil Nadu.
+  const savedLocs = admin?.[C.LOCATIONS_KEY];
+  React.useEffect(() => { if (!Array.isArray(savedLocs) || !savedLocs.length) patchAdmin(C.LOCATIONS_KEY, C.DEFAULT_LOCATIONS); }, []); // eslint-disable-line
+  const locations: string[] = Array.isArray(savedLocs) && savedLocs.length ? savedLocs : C.DEFAULT_LOCATIONS;
+  // Lead owners: the active teammates in Trace.
+  const owners: string[] = React.useMemo(() => (team || []).filter((m: any) => !m.status || m.status === 'Active').map((m: any) => m.name).filter(Boolean).sort((a: string, b: string) => a.localeCompare(b)), [team]);
+
+  const changeStage = (r: any, stage: string) => {
+    if (stage === r.stage) return;
+    let lostReason = r.lostReason;
+    if (stage === 'Lost') { const why = window.prompt(`Why was "${r.name}" lost? (a short reason)`); if (why === null) return; lostReason = why.trim(); }
+    leads.upsert({ ...r, stage, lostReason, updatedAt: S.TODAY_ISO });
+    logActivity({ module: 'CRM', action: `Lead "${r.name}" moved to ${stage}` });
+  };
   const convert = (lead: any, api: any) => {
     const today = S.TODAY_ISO;
     let cid = lead.contactId;
@@ -18,7 +40,9 @@ export default function CrmLeads() {
     api.save({ ...lead, stage: 'Qualified', oppId: oid, contactId: cid || '' });
   };
   return (
+    <>
     <CrmList title="Leads" sub="People and companies you may work with. Qualify a lead, then convert it to an opportunity." storeKey={C.CRM_KEYS.leads} prefix="LEAD" addLabel="+ New Lead" noun="lead"
+      headerRight={<><Btn kind="ghost" onClick={() => downloadLeadTemplate()}>Template</Btn><Btn kind="ghost" onClick={() => setImporting(true)}>Import from Excel</Btn></>}
       statusKey="stage" statuses={C.LEAD_STAGES} label={r => r.name} searchText={r => `${r.name} ${r.contactName} ${r.email} ${r.phone} ${r.industry} ${r.owner} ${r.source}`}
       blank={() => ({ id: S.uid('LEAD'), createdAt: S.TODAY_ISO, stage: 'New', source: 'Referral' })}
       tiles={list => [
@@ -32,9 +56,10 @@ export default function CrmLeads() {
         { k: 'contactName', label: 'Contact person' }, { k: 'designation', label: 'Designation' },
         { k: 'email', label: 'Email', type: 'email' }, { k: 'phone', label: 'Phone', type: 'tel' },
         { k: 'source', label: 'Source', type: 'select', options: C.LEAD_SOURCES }, { k: 'stage', label: 'Stage', type: 'select', options: C.LEAD_STAGES },
-        { k: 'industry', label: 'Industry' }, { k: 'location', label: 'Location' },
+        { k: 'industry', label: 'Industry' },
+        { k: 'location', label: 'Location', type: 'select', options: ctx => locations.map(l => ({ v: l, l })) },
         { k: 'website', label: 'Website' }, { k: 'estValue', label: 'Estimated monthly fee (₹)', type: 'number' },
-        { k: 'owner', label: 'Lead owner (Rosbin)' },
+        { k: 'owner', label: 'Lead owner', type: 'select', options: ctx => owners.map(o => ({ v: o, l: o })) },
         { k: 'lostReason', label: 'Why was it lost?', type: 'textarea', show: r => r.stage === 'Lost' },
         { k: 'notes', label: 'Notes', type: 'textarea' },
       ]}
@@ -43,8 +68,9 @@ export default function CrmLeads() {
         { h: 'Contact', render: r => <div className="text-xs leading-relaxed"><div>{r.contactName || '—'}</div><div className="text-slate-400">{r.email || r.phone || ''}</div></div> },
         { h: 'Source', render: r => r.source || '—' },
         { h: 'Est. fee / mo', render: r => r.estValue ? fmtMoney(r.estValue) : '—', cls: 'whitespace-nowrap' },
+        { h: 'Location', render: r => r.location || '—' },
         { h: 'Owner', render: r => r.owner || '—' },
-        { h: 'Stage', render: r => <Pill v={r.stage} /> },
+        { h: 'Status', render: r => <StagePicker value={r.stage} options={C.LEAD_STAGES} onChange={v => changeStage(r, v)} /> },
         { h: 'Added', render: r => fmtDate(r.createdAt), cls: 'whitespace-nowrap' },
       ]}
       extra={(rec, api) => (
@@ -55,5 +81,7 @@ export default function CrmLeads() {
         </div>
       )}
     />
+    {importing && <ImportLeads owners={owners} locations={locations} onClose={() => setImporting(false)} />}
+    </>
   );
 }

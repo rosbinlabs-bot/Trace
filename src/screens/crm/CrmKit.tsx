@@ -82,6 +82,19 @@ export const Btn = ({ children, onClick, kind = 'primary', disabled, className =
 
 export const Pill = ({ v }: { v: string }) => v ? <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${C.STAGE_TONE[v] || 'bg-slate-100 text-slate-600'}`}>{v}</span> : <span className="text-slate-300">—</span>;
 
+// Pill that is also a dropdown: click it to change the value in place (used for the status columns).
+export function StagePicker({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+  return (
+    <span className="relative inline-block" onClick={e => e.stopPropagation()}>
+      <select value={value || ''} onChange={e => onChange(e.target.value)} title="Click to change"
+        className={`appearance-none cursor-pointer pl-2.5 pr-6 py-0.5 rounded-full text-xs font-medium border-0 outline-none focus:ring-2 focus:ring-brand-300 ${C.STAGE_TONE[value] || 'bg-slate-100 text-slate-600'}`}>
+        {!value && <option value="">—</option>}{options.map(o => <option key={o} value={o}>{o}</option>)}
+      </select>
+      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[9px] opacity-60">▼</span>
+    </span>
+  );
+}
+
 export async function openFile(f: any) {
   if (!f?.path) return;
   try { window.open(await db.getLibraryDocDownloadUrl(f.path, f.name), '_blank', 'noopener,noreferrer'); } catch (e: any) { window.alert(e?.message || 'Could not open the file.'); }
@@ -109,7 +122,7 @@ export function FormFields({ fields, rec, setRec, ctx }: { fields: Field[]; rec:
           {f.type === 'textarea' ? <textarea rows={3} className={inputCls} value={rec[f.k] || ''} onChange={e => setRec({ [f.k]: e.target.value })} placeholder={f.placeholder} />
             : f.type === 'select' ? (() => {
               const opts = typeof f.options === 'function' ? f.options(ctx) : (f.options || []).map(o => ({ v: o, l: o }));
-              return <select className={inputCls} value={rec[f.k] || ''} onChange={e => setRec({ [f.k]: e.target.value })}><option value="">—</option>{opts.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}</select>;
+              return <select className={inputCls} value={rec[f.k] || ''} onChange={e => setRec({ [f.k]: e.target.value })}><option value="">—</option>{rec[f.k] && !opts.some(o => o.v === rec[f.k]) && <option value={rec[f.k]}>{rec[f.k]}</option>}{opts.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}</select>;
             })()
             : f.type === 'file' ? (
               <div className="flex items-center gap-2">
@@ -141,8 +154,9 @@ export function CrmList(p: {
   const store = useStore(p.storeKey);
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const { settings } = React.useContext(S.SettingsContext);
+  const { team } = React.useContext(S.TeamDataContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
-  const ctx = { admin, patchAdmin, settings };
+  const ctx = { admin, patchAdmin, settings, team };
   const [search, setSearch] = React.useState('');
   const [chip, setChip] = React.useState('All');
   const [rec, setRecState] = React.useState<any>(null);
