@@ -299,11 +299,106 @@ function RolesPermissionsPanel(){
         </table>
       </S.Card>
 
+      <DeptAccessCard canEdit={canEditRoles} />
       <CrmAccessCard canEdit={canEditRoles} />
       <StaffAccessCard canEdit={canEditRoles} />
       <PingAccessCard canEdit={canEditRoles} />
       <FeedbackAccessCard canEdit={canEditRoles} />
     </div>
+  );
+}
+
+// Departments & levels (Roles & Permissions tab): add, rename and delete departments, name each department's L1-L7 levels, map designations to a level,
+// and map people (a person can be in several departments with a separate level in each). Turn "Menu follows department mapping" on when ready;
+// until then nothing changes for anyone. Super Admin, L1 and L2 are mapped everywhere automatically. PMS is mapped for everyone unless switched off.
+function DeptAccessCard({ canEdit }: { canEdit: boolean }){
+  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
+  const { logActivity } = React.useContext(S.ActivityLogContext);
+  const m = S.deptMapOf(admin);
+  const [open, setOpen] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [editName, setEditName] = useState<{ id: string; v: string } | null>(null);
+  const [msg, setMsg] = useState('');
+  const users: any[] = (admin?.users || []).filter((u: any) => u.status === 'Active' && u.type !== 'Client' && u.name);
+  const desigs: string[] = S.designationsList(admin);
+  const save = (next: any, what: string) => { if (!canEdit) return; patchAdmin(S.DEPT_MAP_KEY, (v: any) => ({ ...(v || {}), ...next })); logActivity({ module: 'Administration', action: `Departments & levels: ${what}` }); };
+  const withDepts = (departments: S.AccessDept[]) => ({ departments });
+  const addDept = () => { const n = draft.trim(); if (!n) return; if (m.departments.some(d => d.name.toLowerCase() === n.toLowerCase())) { setMsg(`"${n}" already exists.`); return; }
+    save(withDepts([...m.departments, { id: 'd-' + S.uid('D'), name: n, kind: 'custom', levels: {} }]), `added department ${n}`); setDraft(''); setMsg(''); };
+  const renameDept = (id: string, v: string) => { const n = v.trim(); if (!n) { setEditName(null); return; }
+    if (m.departments.some(d => d.id !== id && d.name.toLowerCase() === n.toLowerCase())) { setMsg(`"${n}" already exists.`); return; }
+    save(withDepts(m.departments.map(d => d.id === id ? { ...d, name: n } : d)), `renamed department to ${n}`); setEditName(null); setMsg(''); };
+  const delDept = (d: S.AccessDept) => { if (d.kind !== 'custom') return;
+    if (m.members.some(x => x.deptId === d.id) || Object.keys(m.designations[d.id] || {}).length) { setMsg(`"${d.name}" still has people or designations mapped. Remove them first.`); return; }
+    if (!window.confirm(`Delete the department "${d.name}"?`)) return;
+    save(withDepts(m.departments.filter(x => x.id !== d.id)), `deleted department ${d.name}`); setMsg(''); };
+  const setLevelName = (d: S.AccessDept, l: string, v: string) => save(withDepts(m.departments.map(x => x.id === d.id ? { ...x, levels: { ...x.levels, [l]: v } } : x)), `${d.name} ${l} named "${v}"`);
+  const setEveryone = (d: S.AccessDept, v: boolean) => save(withDepts(m.departments.map(x => x.id === d.id ? { ...x, everyone: v } : x)), `${d.name}: everyone mapped = ${v ? 'yes' : 'no'}`);
+  const mapDesig = (d: S.AccessDept, des: string, level: string) => { const cur = { ...(m.designations[d.id] || {}) }; if (level) cur[des] = level; else delete cur[des]; save({ designations: { ...m.designations, [d.id]: cur } }, `${d.name}: designation ${des} ${level ? '= ' + level : 'unmapped'}`); };
+  const memberOf = (email: string, deptId: string) => m.members.find(x => x.deptId === deptId && String(x.email || '').toLowerCase() === email.toLowerCase());
+  const mapUser = (u: any, d: S.AccessDept, on: boolean, level?: string) => { const em = String(u.email || '').toLowerCase(); const rest = m.members.filter(x => !(x.deptId === d.id && String(x.email || '').toLowerCase() === em));
+    save({ members: on ? [...rest, { email: em, deptId: d.id, level: level ?? (memberOf(em, d.id)?.level || '') }] : rest }, `${u.name} ${on ? 'mapped to' : 'removed from'} ${d.name}${on && level ? ' at ' + level : ''}`); };
+  // Fill from today's access: puts each person into Staffing and Business Development when they can already open it, so turning the switch on removes nobody by surprise.
+  const fill = () => { const members: S.DeptMember[] = [...m.members];
+    users.forEach(u => { if (S.deptAutoAll(u, admin)) return; const em = String(u.email || '').toLowerCase();
+      [['staffing', S.staffAnyAccessLegacy(u.email, admin)], ['bd', S.crmAnyAccessLegacy(u.email, admin)]].forEach(([id, can]: any) => { if (can && !members.some(x => x.deptId === id && x.email === em)) members.push({ email: em, deptId: id, level: '' }); }); });
+    save({ members }, 'filled the mapping from today\'s access'); };
+  const chip = 'text-[11px] px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-60';
+  return (
+    <S.Card className="p-4">
+      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Departments &amp; levels</div>
+      <div className="text-xs text-slate-400 mb-3">Set up departments (PMS, Staffing, Business Development, or your own), name each department's L1 to L7 levels, map designations to a level, then map people. A person can be in several departments, with a separate level in each. Super Admin, L1 and L2 are mapped to every department automatically.</div>
+      <div className={`rounded-xl border p-3 mb-4 ${m.enabled ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
+        <label className="flex items-start gap-2 text-sm text-slate-800"><input type="checkbox" disabled={!canEdit} checked={m.enabled} onChange={e => save({ enabled: e.target.checked }, `menu follows department mapping ${e.target.checked ? 'ON' : 'OFF'}`)} className="mt-1" />
+          <span><b>Menu follows department mapping</b><br/><span className="text-xs text-slate-500">{m.enabled ? 'ON: Staffing and CRM (Business Development) show only for people mapped to them. PMS stays open to everyone unless you change it below.' : 'OFF: nothing changes. Everyone sees what they see today. Set up the mapping first, then switch this on.'}</span></span></label>
+        {canEdit && <button onClick={fill} className="mt-2 text-xs bg-white border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50">Fill mapping from today's access</button>}
+      </div>
+      {msg && <div className="text-xs text-red-600 mb-2">{msg}</div>}
+      <div className="space-y-2">
+        {m.departments.map(d => {
+          const isOpen = open === d.id; const mapped = users.filter(u => S.inDept(u.email, { ...admin, [S.DEPT_MAP_KEY]: { ...(admin?.[S.DEPT_MAP_KEY] || {}), enabled: true } }, d.id));
+          return (
+            <div key={d.id} className="border border-slate-200 rounded-xl">
+              <div className="flex items-center gap-2 px-3 py-2">
+                <button onClick={() => setOpen(isOpen ? null : d.id)} className="text-slate-400 w-4">{isOpen ? '▼' : '▶'}</button>
+                {editName?.id === d.id
+                  ? <input autoFocus value={editName.v} onChange={e => setEditName({ id: d.id, v: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') renameDept(d.id, editName.v); if (e.key === 'Escape') setEditName(null); }} className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-sm" />
+                  : <button onClick={() => setOpen(isOpen ? null : d.id)} className="flex-1 text-left text-sm font-medium text-slate-800">{d.name}{d.kind !== 'custom' && <span className="ml-2 text-[10px] font-normal text-slate-400">{d.kind === 'pms' ? 'menu: PMS' : d.kind === 'staffing' ? 'menu: Staffing' : 'menu: CRM'}</span>}</button>}
+                <span className="text-xs text-slate-400">{mapped.length} {mapped.length === 1 ? 'person' : 'people'}</span>
+                {canEdit && (editName?.id === d.id
+                  ? <><button onClick={() => renameDept(d.id, editName.v)} className="text-xs text-brand-600">Save</button><button onClick={() => setEditName(null)} className="text-xs text-slate-400">Cancel</button></>
+                  : <><button onClick={() => setEditName({ id: d.id, v: d.name })} className="text-xs text-slate-400 hover:text-brand-600">Edit</button>{d.kind === 'custom' && <button onClick={() => delDept(d)} className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button>}</>)}
+              </div>
+              {isOpen && (
+                <div className="border-t border-slate-100 px-3 py-3 space-y-4">
+                  {d.kind === 'pms' && <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" disabled={!canEdit} checked={d.everyone !== false} onChange={e => setEveryone(d, e.target.checked)} /> Everyone is mapped to PMS (keeps the PMS team exactly as it is today)</label>}
+                  {d.kind !== 'pms' && <div>
+                    <div className="text-xs font-medium text-slate-600 mb-1.5">Level names</div>
+                    <div className="grid sm:grid-cols-4 gap-2">{S.DEPT_LEVELS.map(l => <div key={l} className="flex items-center gap-1.5"><span className="text-[11px] font-mono text-slate-400 w-6">{l}</span><input disabled={!canEdit} defaultValue={d.levels[l] || ''} onBlur={e => { if (e.target.value !== (d.levels[l] || '')) setLevelName(d, l, e.target.value.trim()); }} placeholder="Name" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1 text-xs" /></div>)}</div>
+                  </div>}
+                  {d.kind !== 'pms' && <div>
+                    <div className="text-xs font-medium text-slate-600 mb-1.5">Designations in this department <span className="text-slate-400 font-normal">(everyone with that designation is mapped at the level you pick)</span></div>
+                    <div className="flex flex-wrap gap-2">{desigs.map(des => <label key={des} className="flex items-center gap-1 text-xs text-slate-600"><span>{des}</span>
+                      <select disabled={!canEdit} value={(m.designations[d.id] || {})[des] || ''} onChange={e => mapDesig(d, des, e.target.value)} className={chip}><option value="">not mapped</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{l}{d.levels[l] ? ` · ${d.levels[l]}` : ''}</option>)}</select></label>)}</div>
+                  </div>}
+                  {d.kind !== 'pms' && <div>
+                    <div className="text-xs font-medium text-slate-600 mb-1.5">People <span className="text-slate-400 font-normal">(tick to map one person; their level here is separate from their other departments)</span></div>
+                    <div className="space-y-1 max-h-72 overflow-y-auto">{users.map(u => { const auto = S.deptAutoAll(u, admin); const mem = memberOf(u.email, d.id); const viaDes = !!(m.designations[d.id] || {})[u.designation];
+                      return <div key={u.id || u.email} className="flex items-center gap-2 text-xs bg-slate-50 rounded-lg px-2.5 py-1.5">
+                        <input type="checkbox" disabled={!canEdit || auto} checked={auto || !!mem} onChange={e => mapUser(u, d, e.target.checked)} />
+                        <span className="flex-1 text-slate-700 truncate">{u.name} <span className="text-slate-400">· {u.designation || 'no designation'}</span></span>
+                        {auto ? <span className="text-slate-400">automatic (L1 / L2 / Super Admin)</span> : viaDes && !mem ? <span className="text-slate-400">via designation: {(m.designations[d.id] || {})[u.designation]}</span>
+                          : mem ? <select disabled={!canEdit} value={mem.level} onChange={e => mapUser(u, d, true, e.target.value)} className={chip}><option value="">level…</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{l}{d.levels[l] ? ` · ${d.levels[l]}` : ''}</option>)}</select> : null}
+                      </div>; })}</div>
+                  </div>}
+                  {d.kind === 'pms' && <div className="text-xs text-slate-400">PMS levels (L1 to L9) and permissions are set in Users and in the permission table above. They are not changed here.</div>}
+                  {d.kind === 'custom' && <div className="text-xs text-slate-400">This department has no menu section of its own yet. It is a place to keep levels and people together.</div>}
+                </div>)}
+            </div>);
+        })}
+      </div>
+      {canEdit && <div className="flex gap-1.5 mt-3"><input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addDept(); } }} placeholder="New department, e.g. Accounts" className="flex-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm" /><button onClick={addDept} className="text-xs bg-brand-500 hover:bg-brand-600 text-white rounded-lg px-3 py-1.5 whitespace-nowrap">+ Add</button></div>}
+    </S.Card>
   );
 }
 

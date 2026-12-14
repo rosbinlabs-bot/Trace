@@ -196,3 +196,31 @@ describe('My Work: other departments for the COO', () => {
     expect(DW.crmWork(admin, today, () => false, 'a@x.com')).toEqual([]);
   });
 });
+
+describe('Departments & levels mapping', () => {
+  const U = (name: string, designation: string, level?: string) => ({ id: name, name, email: name.toLowerCase() + '@x.com', designation, level, status: 'Active', type: 'Staff' });
+  const base: any = { designationLevel: { Boss: 'Super Admin' }, designationHierarchyLevel: { Boss: 'L1', Mgr: 'L2', Staffing: 'L5', Dev: 'L6' },
+    users: [U('Boss', 'Boss'), U('Mgr', 'Mgr'), U('Jijin', 'Staffing'), U('Dev', 'Dev'), U('Sup', 'Site Supervisor')], staffAccess: { rules: SH.STAFF_RECOMMENDED() } };
+  const on = (extra: any = {}) => ({ ...base, deptMap: { enabled: true, ...extra } });
+  it('switch off: nothing changes for anyone', () => {
+    expect(SH.inDept('dev@x.com', base, 'staffing')).toBe(true); expect(SH.inDept('dev@x.com', base, 'pms')).toBe(true);
+  });
+  it('switch on: PMS stays open to everyone; Staffing and BD need a mapping', () => {
+    const a = on(); expect(SH.inDept('dev@x.com', a, 'pms')).toBe(true); expect(SH.inDept('dev@x.com', a, 'staffing')).toBe(false); expect(SH.inDept('dev@x.com', a, 'bd')).toBe(false);
+    expect(SH.staffAnyAccess('dev@x.com', a)).toBe(false); expect(SH.crmAnyAccess('dev@x.com', a)).toBe(false);
+  });
+  it('Super Admin, L1 and L2 are mapped everywhere automatically', () => { const a = on(); ['boss@x.com', 'mgr@x.com'].forEach(e => { expect(SH.inDept(e, a, 'staffing')).toBe(true); expect(SH.inDept(e, a, 'bd')).toBe(true); }); });
+  it('a designation mapping or a person mapping brings the department in, with its own level', () => {
+    const a = on({ designations: { staffing: { 'Site Supervisor': 'L5' } }, members: [{ email: 'jijin@x.com', deptId: 'staffing', level: 'L3' }] });
+    expect(SH.inDept('sup@x.com', a, 'staffing')).toBe(true); expect(SH.inDept('jijin@x.com', a, 'staffing')).toBe(true); expect(SH.inDept('jijin@x.com', a, 'bd')).toBe(false);
+    expect(SH.deptLevelOf(a.users[2], a, 'staffing')).toBe('L3'); expect(SH.deptLevelOf(a.users[4], a, 'staffing')).toBe('L5');
+  });
+  it('the level in the department decides the Staffing rights (Jijin is L5 as a person but L3 in Staffing)', () => {
+    const rules = [{ kind: 'level', name: 'L3', role: 'L3', scope: 'all', push: false, rights: SH.staffRuleRights('Edit') }];
+    const a = on({ members: [{ email: 'jijin@x.com', deptId: 'staffing', level: 'L3' }] }); a.staffAccess = { rules };
+    expect(SH.staffRight('jijin@x.com', a, 'clients')).toBe('Edit');
+  });
+  it('PMS can be switched to explicit mapping', () => {
+    const a = on({ departments: [{ id: 'pms', everyone: false }] }); expect(SH.inDept('dev@x.com', a, 'pms')).toBe(false); expect(SH.inDept('mgr@x.com', a, 'pms')).toBe(true);
+  });
+});
