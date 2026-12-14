@@ -1446,6 +1446,9 @@ export const NAV = [
     { id:'monthlyplan', label:'Monthly Plan' },
     { id:'deliverables', label:'Deliverables' },
     { id:'implementation', label:'Implementation Tracker' },
+    { id:'gantt', label:'Gantt Chart' },
+    { id:'calendar', label:'Calendar' },
+    { id:'onsites', label:'Onsites' },
   ]},
   { group:'Staffing', items:[
     { id:'staffdashboard', label:'Dashboard' },
@@ -1461,11 +1464,6 @@ export const NAV = [
   ]},
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
-  ]},
-  { group:'Views', items:[
-    { id:'gantt', label:'Gantt Chart' },
-    { id:'calendar', label:'Calendar' },
-    { id:'onsites', label:'Onsites' },
   ]},
   { group:'Workflow', items:[
     { id:'approvals', label:'Client Approval' },
