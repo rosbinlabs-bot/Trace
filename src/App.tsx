@@ -115,7 +115,7 @@ const loadTheme = (): 'light' | 'dark' => {
 // CRM is Super Admin only. Anyone else who types a /crm... address is sent back to the dashboard.
 // (The database enforces the same rule on the 'crm:' keys: see supabase/migrations/20261214_crm_access.sql.)
 function SuperGate({ admin, email, children }: { admin: any; email: string; children: React.ReactNode }) {
-  if (!S.isSuperAdmin(email, admin)) return <Navigate to="/dashboard" replace />;
+  if (S.crmAccessFor(email, admin) === 'none') return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 
@@ -373,7 +373,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // On mobile (isMobileStaff), swap to S.MOBILE_NAV instead -- the redirect effect just below is what
   // actually stops a typed/bookmarked URL from reaching a desktop-only screen, same role the <Gate>
   // route guards play for capability restrictions.
-  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'CRM') return role !== 'client' && S.isSuperAdmin(email, admin); if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
+  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'CRM') return role !== 'client' && S.crmAccessFor(email, admin) !== 'none'; if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
   // Super Admin gets a 5th mobile tab (Budget) the rest of staff don't -- S.mobileNavFor picks the
   // right base list before the usual capability filter runs on top of it.
   const isSuperAdminAcct = role !== 'client' && S.isSuperAdmin(email, admin);

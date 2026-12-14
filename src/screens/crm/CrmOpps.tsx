@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore, useLeadSync } from './CrmKit';
+import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore, useLeadSync, useCrmEdit } from './CrmKit';
 import { DocPrompt, DocHistory } from './DocVersions';
 import { OppForm } from './Forms';
 import ConvertDeal from './ConvertDeal';
@@ -18,6 +18,7 @@ export default function CrmOpps() {
   const [overStage, setOverStage] = React.useState('');
   const [prompt, setPrompt] = React.useState<any>(null);
   useLeadSync();
+  const canEdit = useCrmEdit();
   const { team } = React.useContext(S.TeamDataContext);
   const ownerNames: string[] = React.useMemo(() => (team || []).filter((m: any) => !m.status || m.status === 'Active').map((m: any) => m.name).filter(Boolean).sort((a: string, b: string) => a.localeCompare(b)), [team]);
   const { projects, setProjects } = React.useContext(S.ProjectsDataContext) as any;
@@ -51,7 +52,7 @@ export default function CrmOpps() {
             onDragOver={e => { e.preventDefault(); setOverStage(st); }} onDragLeave={() => setOverStage('')}
             onDrop={() => {
               setOverStage(''); const o = api.store.list.find((x: any) => x.id === dragId); setDragId('');
-              if (!o || o.stage === st) return;
+              if (!canEdit || !o || o.stage === st) return;
               const moved = { ...o, stage: st, probability: C.STAGE_PROB[st] ?? o.probability, updatedAt: S.TODAY_ISO };
               api.store.upsert(moved); askDoc(moved, o.stage);
             }}
@@ -61,14 +62,14 @@ export default function CrmOpps() {
             </div>
             <div className="space-y-2">
               {col.map((o, i) => (
-                <div key={o.id} draggable onDragStart={() => setDragId(o.id)} onClick={() => api.openRow(o)} style={{ animation: `cell-in .35s ${Math.min(i, 8) * 40}ms both` }}
+                <div key={o.id} draggable={canEdit} onDragStart={() => setDragId(o.id)} onClick={() => api.openRow(o)} style={{ animation: `cell-in .35s ${Math.min(i, 8) * 40}ms both` }}
                   className="bento bg-white rounded-lg border border-slate-200 p-2.5 cursor-grab active:cursor-grabbing hover:shadow-md transition-shadow">
                   <div className="text-sm font-medium text-slate-800 leading-snug">{o.name}</div>
                   <div className="text-xs text-slate-400 truncate">{o.company}</div>
                   <div className="flex items-center justify-between mt-2 text-xs"><span className="text-slate-700 font-medium">{fmtMoney(o.monthlyFee)}<span className="text-slate-400 font-normal">/mo</span></span><span className="text-slate-400">{o.probability ?? 0}%</span></div>
                   {o.expectedClose && <div className="text-[11px] text-slate-400 mt-0.5">Close {fmtDate(o.expectedClose)}</div>}
                   {linked(o) && <div className="text-[11px] text-emerald-600 mt-1">Project {o.projectId}</div>}
-                  {o.stage === 'Won' && !linked(o) && <button onClick={e => { e.stopPropagation(); setConv(o); }} className="mt-2 w-full text-xs font-medium bg-brand-500 text-white rounded-lg py-1 hover:bg-brand-600">Push to onboarding</button>}
+                  {canEdit && o.stage === 'Won' && !linked(o) && <button onClick={e => { e.stopPropagation(); setConv(o); }} className="mt-2 w-full text-xs font-medium bg-brand-500 text-white rounded-lg py-1 hover:bg-brand-600">Push to onboarding</button>}
                 </div>
               ))}
               {!col.length && <div className="text-xs text-slate-300 text-center py-6">Drop here</div>}
@@ -125,7 +126,7 @@ export default function CrmOpps() {
           { h: 'Prob.', render: r => `${r.probability ?? 0}%` },
           { h: 'Stage', render: r => <Pill v={r.stage} /> },
           { h: 'Expected close', render: r => fmtDate(r.expectedClose), cls: 'whitespace-nowrap' },
-          { h: 'Onboarding', render: r => linked(r) ? <span className="text-emerald-600 text-xs">Project {r.projectId}</span> : r.stage === 'Won' ? <button onClick={e => { e.stopPropagation(); setConv(r); }} className="text-xs font-medium bg-brand-500 text-white rounded-lg px-2.5 py-1 hover:bg-brand-600 whitespace-nowrap">Push to onboarding</button> : <span className="text-slate-300">—</span> },
+          { h: 'Onboarding', render: r => linked(r) ? <span className="text-emerald-600 text-xs">Project {r.projectId}</span> : r.stage === 'Won' && canEdit ? <button onClick={e => { e.stopPropagation(); setConv(r); }} className="text-xs font-medium bg-brand-500 text-white rounded-lg px-2.5 py-1 hover:bg-brand-600 whitespace-nowrap">Push to onboarding</button> : <span className="text-slate-300">—</span> },
         ]}
         extra={(rec, api) => {
           const linked = (rec.contactIds || []).map((id: string) => contacts.list.find(c => c.id === id)).filter(Boolean);

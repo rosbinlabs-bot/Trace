@@ -7,10 +7,18 @@ import * as C from '../../crm';
 // Shared building blocks for every CRM page, in the same visual language as Project Master / My Work:
 // small tiles, search + status chips, bento cards, a right-hand form drawer. Super Admin only (gated in App.tsx).
 
+// True when this login may change CRM data (Super Admin). Others with CRM access are view-only.
+export function useCrmEdit(): boolean {
+  const { admin } = React.useContext(S.AdminDataContext);
+  const { email } = React.useContext(S.CurrentUserContext) as any;
+  return S.crmAccessFor(email, admin) === 'edit';
+}
+
 export function useStore(key: string) {
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
+  const canEdit = useCrmEdit();
   const list: any[] = Array.isArray(admin?.[key]) ? admin[key] : [];
-  const set = (u: (l: any[]) => any[]) => patchAdmin(key, (v: any) => u(Array.isArray(v) ? v : []));
+  const set = (u: (l: any[]) => any[]) => { if (!canEdit) return; patchAdmin(key, (v: any) => u(Array.isArray(v) ? v : [])); };
   const upsert = (rec: any) => set(l => l.some(x => x.id === rec.id) ? l.map(x => x.id === rec.id ? rec : x) : [...l, rec]);
   const remove = (id: string) => set(l => l.filter(x => x.id !== id));
   return { list, set, upsert, remove };
@@ -87,9 +95,10 @@ export const Pill = ({ v }: { v: string }) => v ? <span className={`px-2 py-0.5 
 
 // Pill that is also a dropdown: click it to change the value in place (used for the status columns).
 export function StagePicker({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+  const canEdit = useCrmEdit();
   return (
     <span className="relative inline-block" onClick={e => e.stopPropagation()}>
-      <select value={value || ''} onChange={e => onChange(e.target.value)} title="Click to change"
+      <select value={value || ''} disabled={!canEdit} onChange={e => onChange(e.target.value)} title={canEdit ? 'Click to change' : 'View only'}
         className={`appearance-none cursor-pointer pl-2.5 pr-6 py-0.5 rounded-full text-xs font-medium border-0 outline-none focus:ring-2 focus:ring-brand-300 ${C.STAGE_TONE[value] || 'bg-slate-100 text-slate-600'}`}>
         {!value && <option value="">—</option>}{options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
@@ -105,11 +114,13 @@ export async function uploadCrmFile(file: File) {
 
 // Every lead marked Qualified gets a Discovery opportunity (and a contact) automatically, once.
 export function useLeadSync() {
+  const canEdit = useCrmEdit();
   const leads = useStore(C.CRM_KEYS.leads), opps = useStore(C.CRM_KEYS.opps), contacts = useStore(C.CRM_KEYS.contacts);
   const { admin: adm } = React.useContext(S.AdminDataContext);
   const productsList: any[] = Array.isArray(adm?.products) ? adm.products : [];
   const done = React.useRef<Set<string>>(new Set());
   React.useEffect(() => {
+    if (!canEdit) return;
     const todo = leads.list.filter(l => l.stage === 'Qualified' && !l.oppId && !done.current.has(l.id));
     if (!todo.length) return;
     const newOpps: any[] = [], newContacts: any[] = [], patch: Record<string, any> = {};
@@ -184,6 +195,7 @@ export function CrmList(p: {
   openId?: string | null; viewToggle?: React.ReactNode; noAdd?: boolean; canDelete?: (rec: any) => boolean; deleteGuard?: (rec: any) => { block?: string; extra?: string; after?: () => void }; renderForm?: (rec: any, setRec: (p: any) => void, ctx: any, isNew: boolean) => React.ReactNode;
 }) {
   const store = useStore(p.storeKey);
+  const canEdit = useCrmEdit();
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const { settings } = React.useContext(S.SettingsContext);
   const { team } = React.useContext(S.TeamDataContext);
@@ -230,7 +242,7 @@ export function CrmList(p: {
     <div className="page-crm">
       <div className="flex justify-between items-center mb-4 gap-3">
         <S.SectionTitle sub={p.sub}>{p.title}</S.SectionTitle>
-        <div className="flex items-center gap-2">{p.headerRight}{!p.noAdd && <Btn onClick={openNew}>{p.addLabel}</Btn>}</div>
+        <div className="flex items-center gap-2">{!canEdit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{canEdit && p.headerRight}{canEdit && !p.noAdd && <Btn onClick={openNew}>{p.addLabel}</Btn>}</div>
       </div>
       <MiniTiles tiles={p.tiles(all, ctx)} />
       <Toolbar search={search} setSearch={setSearch} chips={p.statuses} chip={chip} setChip={setChip} counts={counts} right={p.viewToggle} />
@@ -253,13 +265,15 @@ export function CrmList(p: {
       )}
       {rec && (
         <Drawer title={isNew ? p.addLabel.replace(/^\+\s*/, '') : p.label(rec) || p.noun} sub={isNew ? undefined : `Added ${fmtDate(rec.createdAt)}${rec.updatedAt && rec.updatedAt !== rec.createdAt ? ` · updated ${fmtDate(rec.updatedAt)}` : ''}`} onClose={close} wide={p.wide}
-          footer={<>
+          footer={canEdit ? <>
             <Btn onClick={() => save()}>{isNew ? 'Add' : 'Save changes'}</Btn><Btn kind="ghost" onClick={close}>Cancel</Btn>
             {err && <span className="text-xs text-red-600 ml-2">{err}</span>}
             {!isNew && (!p.canDelete || p.canDelete(rec)) && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}
-          </>}>
+          </> : <><Btn kind="ghost" onClick={close}>Close</Btn><span className="text-xs text-slate-400 ml-2">View only</span></>}>
+          <fieldset disabled={!canEdit} className="min-w-0 border-0 p-0 m-0">
           {p.renderForm ? p.renderForm(rec, setRec, ctx, isNew) : <FormFields fields={p.fields} rec={rec} setRec={setRec} ctx={ctx} />}
           {!isNew && p.extra?.(rec, api)}
+          </fieldset>
         </Drawer>
       )}
     </div>

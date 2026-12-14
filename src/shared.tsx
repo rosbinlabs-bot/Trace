@@ -553,6 +553,26 @@ export const isSuperAdmin = (email: string, admin: any) => {
   return effectivePermissionLevel(u, admin) === 'Super Admin';
 };
 
+// CRM access. Super Admin can edit everything. Beyond that, people can be given VIEW-ONLY access by designation
+// (default BD, HR, Accounts) and by hierarchy level (default L1 and L2). Editable in Administration -> Roles &
+// Permissions -> CRM access. The database enforces the same rule (supabase/migrations/20261214c_crm_view_access.sql).
+export const CRM_ACCESS_KEY = 'crmAccess';
+export const DEFAULT_CRM_ACCESS = { designations: ['BD', 'HR', 'Accounts'], levels: ['L1', 'L2'] };
+export const crmAccessConfig = (admin: any) => ({
+  designations: Array.isArray(admin?.[CRM_ACCESS_KEY]?.designations) ? admin[CRM_ACCESS_KEY].designations as string[] : DEFAULT_CRM_ACCESS.designations,
+  levels: Array.isArray(admin?.[CRM_ACCESS_KEY]?.levels) ? admin[CRM_ACCESS_KEY].levels as string[] : DEFAULT_CRM_ACCESS.levels,
+});
+export const crmAccessFor = (email: string, admin: any): 'edit' | 'view' | 'none' => {
+  const u = (admin?.users || []).find((x: any) => (x.email || '').toLowerCase() === (email || '').toLowerCase());
+  if (!u || u.status !== 'Active' || u.type === 'Client') return 'none';
+  if (isSuperAdmin(email, admin)) return 'edit';
+  const cfg = crmAccessConfig(admin);
+  const des = String(u.designation || '').trim().toLowerCase();
+  const lvl = u.level || designationHierarchyLevel(u.designation, admin) || '';
+  if (cfg.designations.some(d => String(d).trim().toLowerCase() === des) || cfg.levels.includes(lvl)) return 'view';
+  return 'none';
+};
+
 // Flash Messages (Administration -> Flash Messages, Super Admin only) -- announcements posted as a
 // blocking pop-up at the recipient's next login, targeted by `audience`: 'teammates' (everyone
 // except Client logins), 'clients' (Client logins only), or 'all' (everyone). A message posted

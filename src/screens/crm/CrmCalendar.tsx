@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { Btn, Drawer, FormFields, MiniTiles, fmtDate, useStore } from './CrmKit';
+import { Btn, Drawer, FormFields, MiniTiles, fmtDate, useStore, useCrmEdit } from './CrmKit';
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -12,6 +12,7 @@ const TONE: Record<string, string> = {
 
 // CRM calendar (Super Admin only): your own follow-ups and meetings, plus dates pulled from deals, proposals and MoUs.
 export default function CrmCalendar() {
+  const canEdit = useCrmEdit();
   const events = useStore(C.CRM_KEYS.events), opps = useStore(C.CRM_KEYS.opps), proposals = useStore(C.CRM_KEYS.proposals), mous = useStore(C.CRM_KEYS.mous);
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
@@ -28,7 +29,7 @@ export default function CrmCalendar() {
     // Compare ignoring key order: the database stores JSON with its own key order, so a plain string compare would
     // see a difference after every save and keep writing forever.
     const canon = (v: any): string => Array.isArray(v) ? `[${v.map(canon).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => `${k}:${canon(v[k])}`).join(',')}}` : JSON.stringify(v);
-    if (canon(want) !== canon(have)) patchAdmin(S.CRM_REMINDERS_KEY, want);
+    if (canEdit && canon(want) !== canon(have)) patchAdmin(S.CRM_REMINDERS_KEY, want);
   }, [events.list]); // eslint-disable-line
   const today = S.TODAY_ISO;
   const [year, setYear] = React.useState(Number(today.slice(0, 4)));
@@ -69,8 +70,8 @@ export default function CrmCalendar() {
   return (
     <div>
       <div className="flex justify-between items-center mb-4 gap-3">
-        <S.SectionTitle sub="Follow-ups, meetings and key deal dates. Visible only to Super Admin.">CRM Calendar</S.SectionTitle>
-        <Btn onClick={() => openNew(sel)}>+ New Event</Btn>
+        <S.SectionTitle sub="Follow-ups, meetings and key deal dates. Super Admin edits; BD, HR, Accounts and L1/L2 can view.">CRM Calendar</S.SectionTitle>
+        {canEdit && <Btn onClick={() => openNew(sel)}>+ New Event</Btn>}
       </div>
       <MiniTiles tiles={[
         { l: 'Events this month', v: String(inMonth.length), bar: 'bg-slate-300' },
@@ -97,7 +98,7 @@ export default function CrmCalendar() {
           </div>
         </S.Card>
         <S.Card className="p-4 lg:sticky lg:top-4" style={{ animation: 'dash-rise .5s .2s both' }}>
-          <div className="flex items-center justify-between mb-2"><div className="text-sm font-semibold text-slate-800">{fmtDate(sel)}</div><button onClick={() => openNew(sel)} className="text-xs text-brand-600 hover:underline">+ Add</button></div>
+          <div className="flex items-center justify-between mb-2"><div className="text-sm font-semibold text-slate-800">{fmtDate(sel)}</div>{canEdit && <button onClick={() => openNew(sel)} className="text-xs text-brand-600 hover:underline">+ Add</button>}</div>
           {!dayList.length && <div className="text-xs text-slate-400 py-6 text-center">Nothing on this day.</div>}
           <div className="space-y-2">
             {dayList.map((e, i) => (
@@ -108,7 +109,7 @@ export default function CrmCalendar() {
                     <div className="flex items-center gap-1.5 mt-1"><span className={`text-[10px] px-1.5 py-0.5 rounded ${TONE[e.type] || TONE.Other}`}>{e.type}</span>{e.time && <span className="text-[11px] text-slate-400">{e.time}</span>}{!e.own && <span className="text-[10px] text-slate-400">from deal data</span>}</div>
                     {e.notes && <div className="text-xs text-slate-500 mt-1">{e.notes}</div>}
                     {(e.attendees || []).length > 0 && <div className="text-[11px] text-slate-400 mt-1">With {(e.attendees as string[]).map(nameOfEmail).join(', ')}</div>}</div>
-                  {e.own && <button onClick={() => { const { own, ...r } = e; setRec(r); setErr(''); }} className="text-xs text-slate-400 hover:text-brand-600">Edit</button>}
+                  {e.own && canEdit && <button onClick={() => { const { own, ...r } = e; setRec(r); setErr(''); }} className="text-xs text-slate-400 hover:text-brand-600">Edit</button>}
                 </div>
               </div>
             ))}

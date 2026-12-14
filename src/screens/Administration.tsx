@@ -281,7 +281,7 @@ function RolesPermissionsPanel(){
           <tbody className="divide-y divide-slate-100">
             {S.PERMISSION_MODULES.map(mod=>(
               <tr key={mod}>
-                <S.Td className="font-medium whitespace-nowrap">{mod}{mod==='CRM' && <div className="text-[10px] font-normal text-slate-400">Super Admin only (enforced in the database)</div>}</S.Td>
+                <S.Td className="font-medium whitespace-nowrap">{mod}{mod==='CRM' && <div className="text-[10px] font-normal text-slate-400">Set in the CRM access card below</div>}</S.Td>
                 {S.MATRIX_COLUMNS.map(level=>{
                   const cap = S.matrixRow(admin, mod)[level] || 'None';
                   return (
@@ -299,8 +299,38 @@ function RolesPermissionsPanel(){
         </table>
       </S.Card>
 
+      <CrmAccessCard canEdit={canEditRoles} />
       <FeedbackAccessCard canEdit={canEditRoles} />
     </div>
+  );
+}
+
+// CRM access (Roles & Permissions tab): Super Admin edits CRM. Everyone ticked here, by designation or by
+// hierarchy level, can open CRM and see everything but change nothing. Enforced in the database too.
+function CrmAccessCard({ canEdit }: { canEdit: boolean }){
+  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
+  const { logActivity } = React.useContext(S.ActivityLogContext);
+  const cfg = S.crmAccessConfig(admin);
+  const names: string[] = Array.from(new Set([...S.designationsList(admin), ...S.DEFAULT_CRM_ACCESS.designations, ...cfg.designations]));
+  const save = (next: { designations: string[]; levels: string[] }, what: string) => {
+    patchAdmin(S.CRM_ACCESS_KEY, next);
+    logActivity({ module: 'Administration', action: `CRM view access: ${what}` });
+  };
+  const toggle = (list: string[], v: string) => list.some(x => x.toLowerCase() === v.toLowerCase()) ? list.filter(x => x.toLowerCase() !== v.toLowerCase()) : [...list, v];
+  const chip = (on: boolean) => `text-xs px-3 py-1.5 rounded-full border transition-colors disabled:opacity-60 ${on ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
+  return (
+    <S.Card className="p-4">
+      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> CRM access</div>
+      <div className="text-xs text-slate-400 mb-3">Super Admin can edit CRM. Anyone selected below can open CRM and view everything, but cannot add, change or delete. Applies to the CRM menu and to the database.</div>
+      <div className="text-xs font-medium text-slate-600 mb-1.5">View access by designation</div>
+      <div className="flex flex-wrap gap-2 mb-4">
+        {names.map(n => { const on = cfg.designations.some(x => x.toLowerCase() === n.toLowerCase()); return <button key={n} disabled={!canEdit} onClick={() => save({ ...cfg, designations: toggle(cfg.designations, n) }, `${on ? 'removed' : 'added'} designation ${n}`)} className={chip(on)}>{n}</button>; })}
+      </div>
+      <div className="text-xs font-medium text-slate-600 mb-1.5">View access by hierarchy level</div>
+      <div className="flex flex-wrap gap-2">
+        {S.HIERARCHY_LEVELS.map((l: string) => { const on = cfg.levels.includes(l); return <button key={l} disabled={!canEdit} onClick={() => save({ ...cfg, levels: on ? cfg.levels.filter(x => x !== l) : [...cfg.levels, l] }, `${on ? 'removed' : 'added'} level ${l}`)} className={chip(on)}>{l}</button>; })}
+      </div>
+    </S.Card>
   );
 }
 

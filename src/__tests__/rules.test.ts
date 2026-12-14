@@ -246,3 +246,25 @@ describe('product pricing applied to deals', () => {
     expect(r.opp).toMatchObject({ productId: 'PRD1', monthlyFee: 20000, months: 6, billing: 'Monthly', paymentTerms: 'Full advance' });
   });
 });
+
+describe('CRM access', () => {
+  const admin: any = {
+    designationLevel: { Boss: 'Super Admin', BD: 'Officer', HR: 'Officer', Accounts: 'Officer', Associate: 'Officer', 'Project Head': 'Manager', Intern: 'Officer' },
+    designationHierarchyLevel: { 'Project Head': 'L2', Associate: 'L4', Intern: 'L9', BD: 'L3', HR: 'L5', Accounts: 'L5', Boss: 'L1' },
+    users: [
+      { email: 'boss@x.com', designation: 'Boss', status: 'Active', type: 'Staff' }, { email: 'bd@x.com', designation: 'BD', status: 'Active', type: 'Staff' },
+      { email: 'hr@x.com', designation: 'hr', status: 'Active', type: 'Staff' }, { email: 'ph@x.com', designation: 'Project Head', status: 'Active', type: 'Staff' },
+      { email: 'as@x.com', designation: 'Associate', status: 'Active', type: 'Staff' }, { email: 'off@x.com', designation: 'BD', status: 'Inactive', type: 'Staff' },
+      { email: 'cl@x.com', designation: 'BD', status: 'Active', type: 'Client' },
+    ],
+  };
+  it('super admin edits; BD, HR, Accounts and L1/L2 view; others none', () => {
+    const f = (e: string) => S.crmAccessFor(e, admin);
+    expect(f('boss@x.com')).toBe('edit'); expect(f('bd@x.com')).toBe('view'); expect(f('hr@x.com')).toBe('view'); expect(f('ph@x.com')).toBe('view');
+    expect(f('as@x.com')).toBe('none'); expect(f('off@x.com')).toBe('none'); expect(f('cl@x.com')).toBe('none'); expect(f('nobody@x.com')).toBe('none');
+  });
+  it('follows the saved list', () => {
+    const a2 = { ...admin, crmAccess: { designations: ['Associate'], levels: [] } };
+    expect(S.crmAccessFor('as@x.com', a2)).toBe('view'); expect(S.crmAccessFor('bd@x.com', a2)).toBe('none'); expect(S.crmAccessFor('ph@x.com', a2)).toBe('none');
+  });
+});
