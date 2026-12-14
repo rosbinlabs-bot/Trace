@@ -14,6 +14,19 @@ const TONE: Record<string, string> = {
 export default function CrmCalendar() {
   const events = useStore(C.CRM_KEYS.events), opps = useStore(C.CRM_KEYS.opps), proposals = useStore(C.CRM_KEYS.proposals), mous = useStore(C.CRM_KEYS.mous);
   const { logActivity } = React.useContext(S.ActivityLogContext);
+  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
+  const { addNotification } = React.useContext(S.PhaseDataContext);
+  const { email: myEmail, profile: me } = React.useContext(S.CurrentUserContext) as any;
+  // Teammates who can be tagged: active staff logins in Trace.
+  const people: { email: string; name: string }[] = React.useMemo(() => ((admin?.users || []) as any[])
+    .filter(u => u.type !== 'Client' && (!u.status || u.status === 'Active') && u.email).map(u => ({ email: String(u.email).toLowerCase(), name: u.name || u.email })).sort((a, b) => a.name.localeCompare(b.name)), [admin?.users]);
+  const nameOfEmail = (e: string) => people.find(p => p.email === e)?.name || e;
+  // Mirror events that tag people into a small list every teammate's app can read (see S.crmEventReminders).
+  React.useEffect(() => {
+    const want = events.list.filter(e => (e.attendees || []).length && e.date).map(e => ({ id: e.id, title: e.title, date: e.date, time: e.time || '', eventType: e.type || '', attendees: e.attendees, done: !!e.done }));
+    const have = Array.isArray(admin?.[S.CRM_REMINDERS_KEY]) ? admin[S.CRM_REMINDERS_KEY] : [];
+    if (JSON.stringify(want) !== JSON.stringify(have)) patchAdmin(S.CRM_REMINDERS_KEY, want);
+  }, [events.list]); // eslint-disable-line
   const today = S.TODAY_ISO;
   const [year, setYear] = React.useState(Number(today.slice(0, 4)));
   const [month, setMonth] = React.useState(Number(today.slice(5, 7)) - 1);
@@ -41,7 +54,12 @@ export default function CrmCalendar() {
   const openNew = (date: string) => { setRec({ id: S.uid('EVT'), createdAt: today, type: 'Follow-up', date }); setErr(''); };
   const save = () => {
     if (!rec.title?.trim() || !rec.date) { setErr('Title and date are required.'); return; }
-    events.upsert({ ...rec, updatedAt: today }); logActivity({ module: 'CRM', action: `Saved calendar event "${rec.title}"` }); setRec(null);
+    const before = events.list.find(x => x.id === rec.id);
+    const had = new Set((before?.attendees || []) as string[]);
+    const added = ((rec.attendees || []) as string[]).filter(a => !had.has(a) && a !== (myEmail || '').toLowerCase());
+    events.upsert({ ...rec, updatedAt: today });
+    if (added.length) addNotification({ type: 'CRM Event', priority: 'normal', forEmails: added, tags: added.map(nameOfEmail), eventId: rec.id,
+      message: `${me?.name || 'A teammate'} added you to "${rec.title}" on ${fmtDate(rec.date)}${rec.time ? ' at ' + rec.time : ''}. You will get a reminder the day before and on the day.` }); logActivity({ module: 'CRM', action: `Saved calendar event "${rec.title}"` }); setRec(null);
   };
   const dayList = byDate[sel] || [];
 
@@ -85,7 +103,8 @@ export default function CrmCalendar() {
                   {e.own && <input type="checkbox" className="mt-1" checked={!!e.done} onChange={() => events.upsert({ ...e, own: undefined, done: !e.done })} title="Mark done" />}
                   <div className="flex-1 min-w-0"><div className={`text-sm text-slate-800 ${e.done ? 'line-through opacity-60' : ''}`}>{e.title}</div>
                     <div className="flex items-center gap-1.5 mt-1"><span className={`text-[10px] px-1.5 py-0.5 rounded ${TONE[e.type] || TONE.Other}`}>{e.type}</span>{e.time && <span className="text-[11px] text-slate-400">{e.time}</span>}{!e.own && <span className="text-[10px] text-slate-400">from deal data</span>}</div>
-                    {e.notes && <div className="text-xs text-slate-500 mt-1">{e.notes}</div>}</div>
+                    {e.notes && <div className="text-xs text-slate-500 mt-1">{e.notes}</div>}
+                    {(e.attendees || []).length > 0 && <div className="text-[11px] text-slate-400 mt-1">With {(e.attendees as string[]).map(nameOfEmail).join(', ')}</div>}</div>
                   {e.own && <button onClick={() => { const { own, ...r } = e; setRec(r); setErr(''); }} className="text-xs text-slate-400 hover:text-brand-600">Edit</button>}
                 </div>
               </div>
@@ -98,6 +117,17 @@ export default function CrmCalendar() {
           footer={<><Btn onClick={save}>Save</Btn><Btn kind="ghost" onClick={() => setRec(null)}>Cancel</Btn>{err && <span className="text-xs text-red-600 ml-2">{err}</span>}
             {events.list.some(x => x.id === rec.id) && <Btn kind="danger" className="ml-auto" onClick={() => { if (window.confirm('Delete this event?')) { events.remove(rec.id); setRec(null); } }}>Delete</Btn>}</>}>
           <FormFields fields={fields} rec={rec} setRec={(p: any) => setRec((r: any) => ({ ...r, ...p }))} ctx={{}} />
+          <div className="mt-4">
+            <div className="text-xs text-slate-500 mb-1">Tag teammates <span className="text-slate-400">(they get a reminder the day before and on the day, and a pop-up the first time they open Trace that day)</span></div>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {(rec.attendees || []).map((a: string) => <span key={a} className="inline-flex items-center gap-1 bg-brand-50 text-brand-700 rounded-full pl-2.5 pr-1.5 py-0.5 text-xs">{nameOfEmail(a)}<button type="button" className="text-brand-400 hover:text-brand-700" onClick={() => setRec((r: any) => ({ ...r, attendees: (r.attendees || []).filter((x: string) => x !== a) }))}>×</button></span>)}
+              {!(rec.attendees || []).length && <span className="text-xs text-slate-400">No one tagged.</span>}
+            </div>
+            <select className="text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white" value="" onChange={e => e.target.value && setRec((r: any) => ({ ...r, attendees: [...(r.attendees || []), e.target.value] }))}>
+              <option value="">+ Tag a teammate…</option>
+              {people.filter(p => !(rec.attendees || []).includes(p.email)).map(p => <option key={p.email} value={p.email}>{p.name}</option>)}
+            </select>
+          </div>
         </Drawer>
       )}
     </div>

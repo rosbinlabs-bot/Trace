@@ -247,6 +247,33 @@ function PendingApprovalsFlash({ role, items }: { role: string; items: any[] }) 
 // One-time "you've been away" welcome-back notice -- shown when App.tsx's session-start effect finds
 // the account's last login was more than S.INACTIVITY_NOTICE_DAYS days ago. Same shape/precedence slot
 // as FlashMessageGate/PendingApprovalsFlash above (Shell renders exactly one of the three at a time),
+// Once per day, the first time someone opens Trace: CRM calendar events they were tagged in that are
+// today or tomorrow. "Once per day" is remembered in this browser (localStorage), keyed by person and date.
+function EventReminderFlash({ items, email, onDone }: { items: any[]; email: string; onDone: () => void }) {
+  const navigate = useNavigate();
+  const close = (go?: boolean) => { try { localStorage.setItem(`trace-evtflash:${email.toLowerCase()}`, S.TODAY_ISO); } catch { /* private mode */ } onDone(); if (go) navigate('/crmcalendar'); };
+  const today = items.filter(i => i.kind === 'today'), tomorrow = items.filter(i => i.kind === 'tomorrow');
+  const group = (label: string, list: any[], tone: string) => list.length > 0 && (
+    <div className="mb-3"><div className={`text-xs font-semibold uppercase tracking-wide mb-1.5 ${tone}`}>{label}</div>
+      <div className="space-y-1.5">{list.map(i => (
+        <div key={i.id} className="rounded-lg border border-slate-200 px-3 py-2"><div className="text-sm text-slate-800">{i.eventTitle}</div><div className="text-[11px] text-slate-400">{i.eventTime || 'All day'}</div></div>))}</div></div>);
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[100] p-4">
+      <S.Card className="max-w-md w-full p-5 shadow-2xl">
+        <div className="flex items-center gap-2.5 mb-3">
+          <span className="w-9 h-9 rounded-full bg-violet-100 text-violet-600 flex items-center justify-center shrink-0"><S.Icon name="crmcalendar" className="w-4 h-4" /></span>
+          <div className="font-semibold text-slate-800">Your CRM events</div>
+          <S.Badge cls="bg-slate-100 text-slate-500 ml-auto">{items.length}</S.Badge>
+        </div>
+        <div className="max-h-[50vh] overflow-y-auto">{group('Today', today, 'text-red-600')}{group('Tomorrow', tomorrow, 'text-amber-600')}</div>
+        <div className="flex gap-2 mt-2">
+          <button onClick={() => close()} className="flex-1 bg-brand-600 hover:bg-brand-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium transition-colors">Got it</button>
+        </div>
+      </S.Card>
+    </div>
+  );
+}
+
 // and the same local-dismissed pattern as PendingApprovalsFlash -- closing it just hides it for the
 // rest of this session, which is fine since the login-gap check itself won't fire again until the next
 // genuine multi-day-gap session start.
@@ -388,12 +415,17 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // targeted at this account), PendingApprovalsFlash takes over if this account has anything
   // genuinely pending on it -- the two are mutually exclusive so they never stack.
   const announcementQueue = S.pendingFlashMessages(admin, myProfile, role);
+  const eventItems = role === 'client' ? [] : S.crmEventReminders(admin, email);
+  const [evtFlashDone, setEvtFlashDone] = useState(false);
+  const evtFlashSeenToday = (() => { try { return localStorage.getItem(`trace-evtflash:${email.toLowerCase()}`) === S.TODAY_ISO; } catch { return false; } })();
   const myPendingItems = role === 'client' ? S.clientPendingApprovals(projects, tree) : S.myPendingApprovals(projects, tree, myProfile, admin);
 
   return (
     <div className={theme === 'dark' ? 'dark' : ''}>
       {announcementQueue.length > 0
         ? <FlashMessageGate admin={admin} myProfile={myProfile} patchAdmin={patchAdmin} role={role} />
+        : eventItems.length > 0 && !evtFlashDone && !evtFlashSeenToday
+        ? <EventReminderFlash items={eventItems} email={email} onDone={() => setEvtFlashDone(true)} />
         : myPendingItems.length > 0
         ? <PendingApprovalsFlash role={role} items={myPendingItems} />
         : inactivityDays
@@ -1464,13 +1496,15 @@ export default function App() {
   // regardless since their branch never reaches this list at all).
   const isAdminAudience = (n: any) => n.audience === 'admins';
   const notifGroup: S.NotifGroup = role === 'client' ? 'clients' : 'teammates';
-  const visibleNotifications = (role === 'client'
+  const visibleNotifications = (role === 'client' ? [] : S.crmEventReminders(admin, myEmail)).concat((role === 'client'
     ? notifications.filter((n: any) => n.projectId === myProfile?.project && !String(n.type || '').startsWith('Project Termina'))
     : isProjectScoped
       // isProjectScoped is only ever true for non-admin staff roles (see its own definition below),
       // so an admin-audience notice never belongs here regardless of the exact role value.
       ? notifications.filter((n: any) => !isAdminAudience(n) && (hasNoProject(n) || (n.projectId ? (visibleProjectIds.has(n.projectId) || n.projectId===S.TEAM_CHANNEL_ID) : visibleProjectNames.has(n.project))))
       : notifications.filter((n: any) => !isAdminAudience(n) || role === 'admin'))
+    // Notices addressed to specific people (CRM calendar tags) are visible to those people only.
+    .filter((n: any) => !n.forEmails || n.forEmails.some((e: string) => (e || '').toLowerCase() === myEmail.toLowerCase())))
     // Administration -> Notifications: drop types switched off in-app for this person's group (teammate / client).
     .filter((n: any) => S.notifSetting(admin, n.type, notifGroup, 'inApp'));
   const visibleRisks = isProjectScoped ? risks.filter((r: any) => visibleProjectNames.has(r.project)) : risks;

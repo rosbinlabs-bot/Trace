@@ -2551,3 +2551,27 @@ export const REPORT_CATALOG: any = {
   ],
 };
 
+
+
+// ---- CRM calendar event reminders --------------------------------------------------------------
+// The CRM calendar itself (admin_data 'crm:events') is Super Admin only. Events that tag teammates are
+// mirrored as a small public list ('crmreminders': title, date, time, who is tagged) so each tagged
+// person's own app can show a day-before and same-day reminder without reading any CRM data.
+export const CRM_REMINDERS_KEY = 'crmreminders';
+export const addDaysISO = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export const crmEventReminders = (admin: any, email: string, today: string = TODAY_ISO): any[] => {
+  const me = (email || '').toLowerCase(); if (!me) return [];
+  const list: any[] = Array.isArray(admin?.[CRM_REMINDERS_KEY]) ? admin[CRM_REMINDERS_KEY] : [];
+  const tomorrow = addDaysISO(today, 1); const out: any[] = [];
+  list.forEach(e => {
+    if (e.done || !(e.attendees || []).some((a: string) => (a || '').toLowerCase() === me)) return;
+    const kind = e.date === today ? 'today' : e.date === tomorrow ? 'tomorrow' : '';
+    if (!kind) return;
+    out.push({
+      id: `CRMREM-${e.id}-${kind}`, type: 'CRM Event Reminder', when: today, priority: kind === 'today' ? 'high' : 'normal', local: true, kind, eventId: e.id,
+      eventTitle: e.title, eventDate: e.date, eventTime: e.time || '', forEmails: [me],
+      message: `${kind === 'today' ? 'Today' : 'Tomorrow'}${e.time ? ' at ' + e.time : ''}: ${e.title}${e.eventType ? ' (' + e.eventType + ')' : ''}`,
+    });
+  });
+  return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'today' ? -1 : 1));
+};

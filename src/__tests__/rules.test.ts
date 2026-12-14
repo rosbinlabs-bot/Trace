@@ -186,3 +186,19 @@ describe('crm auto opportunity and versions', () => {
     expect(b.file.path).toBe('b'); expect(b.version).toBe('v2'); expect(b.versions[0].file.path).toBe('a'); expect(b.versions[1].note).toBe('revised');
   });
 });
+
+describe('crm event reminders', () => {
+  const admin = { crmreminders: [
+    { id: 'E1', title: 'Call Acme', date: '2026-12-15', time: '10:30 AM', attendees: ['a@x.com', 'B@x.com'] },
+    { id: 'E2', title: 'Review', date: '2026-12-14', attendees: ['b@x.com'] },
+    { id: 'E3', title: 'Later', date: '2026-12-20', attendees: ['b@x.com'] },
+    { id: 'E4', title: 'Done one', date: '2026-12-14', attendees: ['b@x.com'], done: true },
+  ] };
+  it('shows today and tomorrow only, for tagged people only, today first', () => {
+    const r = S.crmEventReminders(admin, 'b@x.com', '2026-12-14');
+    expect(r.map(x => [x.eventId, x.kind])).toEqual([['E2', 'today'], ['E1', 'tomorrow']]);
+    expect(S.crmEventReminders(admin, 'a@x.com', '2026-12-14').map(x => x.eventId)).toEqual(['E1']);
+    expect(S.crmEventReminders(admin, 'z@x.com', '2026-12-14')).toEqual([]);
+  });
+  it('adds days across month ends', () => { expect(S.addDaysISO('2026-12-31', 1)).toBe('2027-01-01'); });
+});
