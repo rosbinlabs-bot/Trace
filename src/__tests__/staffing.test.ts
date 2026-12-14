@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as S from '../shared';
 import * as T from '../staffing';
+import * as DW from '../deptWork';
 
 describe('Staffing roles', () => {
   const admin: any = {
@@ -167,4 +168,31 @@ describe('Staffing client Ping channels', () => {
   it('an assigned site supervisor sees only their own clients; people outside Team Staffing see none', () => { expect(names('sup@x.com')).toEqual(['Acme']); expect(names('dev@x.com')).toEqual([]); });
   it('a channel for an ended contract is read-only', () => { expect(SH.pingRight('sc:C3', 'hr@x.com', admin)).toBe('View'); expect(SH.pingRight('sc:C2', 'hr@x.com', admin)).toBe('Post'); });
   it('a client that is removed loses its channel', () => { expect(SH.pingRight('sc:NOPE', 'hr@x.com', admin)).toBe('None'); });
+});
+
+describe('My Work: other departments for the COO', () => {
+  const today = '2026-12-14'; const all = () => true;
+  const admin: any = {
+    'staff:clients': [{ id: 'C1', name: 'Acme', status: 'Active', depts: [] }, { id: 'C2', name: 'Beta', status: 'Active', depts: [] }],
+    'staff:reports': [{ id: 'R1', clientId: 'C1', month: '2026-11', remarks: { L4: { text: 'a' }, L3: { text: 'b' }, L2: { text: 'c' } } }],
+    'staff:onboarding': [{ id: 'C2', submittedOn: '2026-12-10' }],
+    'staff:openings': [{ id: 'O1', clientId: 'C1', status: 'Open', dateNeeded: '2026-12-01', needed: 3, filled: 0, createdAt: '2026-11-20' }],
+    'staff:invoices': [{ id: 'I1', clientId: 'C1', date: '2026-10-01', total: 1000, termsDays: 30 }], 'staff:receipts': [],
+    'crm:proposals': [{ id: 'P1', title: 'Prop', status: 'Sent', validUntil: '2026-12-01', oppId: 'X' }],
+    'crm:opps': [{ id: 'X', name: 'Deal X', stage: 'Proposal', expectedClose: '2026-12-01' }],
+    'crm:leads': [{ id: 'L1', name: 'Cold Co', stage: 'New', createdAt: '2026-12-01' }],
+  };
+  it('lists Staffing items: report to acknowledge, onboarding, openings, overdue invoices', () => {
+    const t = DW.staffingWork(admin, today, all, true).map(i => i.id);
+    expect(t).toEqual(expect.arrayContaining(['rep-C1', 'onb-C2', 'open-C1', 'inv-C1']));
+  });
+  it('hides pages the person has no right on, and money without billing rights', () => {
+    expect(DW.staffingWork(admin, today, s => s === 'report', true).map(i => i.id)).toEqual(expect.arrayContaining(['rep-C1']));
+    expect(DW.staffingWork(admin, today, s => s === 'report', true).some(i => i.id === 'onb-C2')).toBe(false);
+    expect(DW.staffingWork(admin, today, all, false).some(i => i.id.startsWith('inv-'))).toBe(false);
+  });
+  it('lists CRM items: expired proposal, deal past close, cold leads', () => {
+    expect(DW.crmWork(admin, today, all, 'a@x.com').map(i => i.id)).toEqual(expect.arrayContaining(['pro-P1', 'opp-X', 'lead-cold']));
+    expect(DW.crmWork(admin, today, () => false, 'a@x.com')).toEqual([]);
+  });
 });

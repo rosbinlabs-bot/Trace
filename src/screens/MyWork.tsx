@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../shared';
+import * as DW from '../deptWork';
 
 // "My Work": everything waiting on the signed-in person, grouped by project, ranked by priority,
 // with ageing analysis and a plain, rule-based recommended action on every row.
@@ -48,7 +49,7 @@ export default function MyWork() {
   const { projects: scoped } = React.useContext(S.ProjectsDataContext);
   const projects = React.useMemo(() => S.liveProjects(scoped).filter((p: any) => !S.isProjectInactive(p)), [scoped]);
   const { admin } = React.useContext(S.AdminDataContext);
-  const { profile: me } = React.useContext(S.CurrentUserContext);
+  const { profile: me, email: myEmail } = React.useContext(S.CurrentUserContext) as any;
   const myName = me?.name;
 
   const [fClient, setFClient] = React.useState('All');
@@ -57,6 +58,7 @@ export default function MyWork() {
   const [fBucket, setFBucket] = React.useState<number | null>(null);
   const [open, setOpen] = React.useState<Record<string, boolean>>({});
   const [showAll, setShowAll] = React.useState<Record<string, boolean>>({});
+  const [deptOpen, setDeptOpen] = React.useState<Record<string, boolean>>({});
   const [reminded, setReminded] = React.useState<Record<string, boolean>>({});
 
   const projById = React.useMemo(() => { const m: any = {}; projects.forEach((p: any) => { m[p.id] = p; }); return m; }, [projects]);
@@ -153,6 +155,12 @@ export default function MyWork() {
   const clearAll = () => { setFClient('All'); setFType('All'); setFPri('All'); setFBucket(null); };
   const isOpen = (name: string, idx: number) => open[name] === undefined ? (idx === 0 || filtering) : open[name];
 
+  // Other departments (Staffing, CRM): shown to the COO (L1) and Super Admin only, limited to the pages they have rights on.
+  const dept = React.useMemo(() => {
+    if (!myEmail || !S.isL1(myEmail, admin)) return null;
+    const sCan = (sec: string) => S.staffCan(myEmail, admin, sec, 'View'), cCan = (sec: string) => S.crmCan(myEmail, admin, sec, 'View');
+    return { staffing: DW.staffingWork(admin, S.TODAY_ISO, sCan, S.staffCan(myEmail, admin, 'billing', 'View')), crm: DW.crmWork(admin, S.TODAY_ISO, cCan, myEmail) };
+  }, [admin, myEmail]);
   const go = (n: any) => navigate('/phases', { state: { projectId: n.projectId, phaseId: n.phaseId, msId: n.msId, stId: n.stId } });
 
   // ---------- start-here suggestions ----------
@@ -241,6 +249,25 @@ export default function MyWork() {
         {filtering && <button onClick={clearAll} className="text-xs text-slate-500 hover:text-slate-800 underline">Clear filters</button>}
         <span className="ml-auto text-xs text-slate-400">{filtered.length} of {items.length} items</span>
       </div>
+
+      {dept && [{ id: 'staffing', title: 'Staffing', sub: 'Client reports, approvals, visits, payrolls, billing', list: dept.staffing, tint: 'bg-violet-50 text-violet-700' }, { id: 'crm', title: 'CRM', sub: 'Proposals, MoUs, deals, leads, follow-ups', list: dept.crm, tint: 'bg-sky-50 text-sky-700' }].map((d, di) => {
+        const o = deptOpen[d.id] ?? d.list.length > 0; const crit = d.list.filter(i => i.pri === 'Critical').length;
+        return (
+          <Card key={d.id} className="overflow-hidden" style={{ animation: `dash-rise .5s ${220 + di * 70}ms both cubic-bezier(.2,.8,.2,1)` }}>
+            <button onClick={() => setDeptOpen(s => ({ ...s, [d.id]: !o }))} className="w-full text-left px-4 py-3.5 flex items-center gap-3 hover:bg-slate-50 transition-colors">
+              <span className={`text-slate-400 transition-transform duration-200 ${o ? 'rotate-90' : ''}`}>›</span>
+              <span className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-semibold shrink-0 ${d.tint}`}>{d.title.slice(0, 1)}</span>
+              <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-slate-800">{d.title}</span><span className="block text-xs text-slate-400">{d.list.length ? `${d.list.length} item${d.list.length === 1 ? '' : 's'} to look into` : 'Nothing needs you here'} · {d.sub}</span></span>
+              {crit > 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold">{crit} critical</span>}
+            </button>
+            {o && d.list.length > 0 && <div className="border-t border-slate-100">{d.list.map((it, i) => (
+              <button key={it.id} onClick={() => navigate(it.to)} style={{ animation: `dash-row .35s ${Math.min(i, 10) * 40}ms both ease-out` }} className={`group w-full text-left flex items-start gap-3 pl-3 pr-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors border-l-4 ${PRI[it.pri].bar.replace('bg-', 'border-')}`}>
+                <span className={`mt-0.5 text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${PRI[it.pri].c}`}>{it.pri}</span>
+                <span className="flex-1 min-w-0"><span className="block text-sm text-slate-800">{it.title}</span><span className="block text-xs text-slate-400">{it.tag} · {it.sub}</span></span>
+                <span className="text-slate-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition-all mt-1">›</span>
+              </button>))}</div>}
+          </Card>);
+      })}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
         {/* Client groups */}
