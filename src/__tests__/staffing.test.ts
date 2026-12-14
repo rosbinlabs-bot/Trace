@@ -236,4 +236,9 @@ describe('Departments & levels mapping', () => {
     expect(SH.inDept('sup@x.com', a, 'pms')).toBe(true); // mapped to PMS on purpose
     expect(SH.inDept('boss@x.com', a, 'pms')).toBe(true);
   });
+  it("a person's Department in Users maps them too (Staffing, Sales & BD), so Jijin is a Staffing person without being ticked", () => {
+    const a = on(); a.users = [...a.users, { id: 'J', name: 'Jijin2', email: 'jijin2@x.com', designation: 'Staffing In-charge', level: 'L3', dept: 'Staffing', status: 'Active', type: 'Staff' }, { id: 'M', name: 'Manu', email: 'manu@x.com', designation: 'BD', level: 'L5', dept: 'Sales & BD', status: 'Active', type: 'Staff' }];
+    expect(SH.inDept('jijin2@x.com', a, 'staffing')).toBe(true); expect(SH.inDept('jijin2@x.com', a, 'pms')).toBe(false); expect(SH.inDept('jijin2@x.com', a, 'bd')).toBe(false);
+    expect(SH.inDept('manu@x.com', a, 'bd')).toBe(true); expect(SH.inDept('manu@x.com', a, 'staffing')).toBe(false); expect(SH.inDept('manu@x.com', a, 'pms')).toBe(true);
+  });
 });

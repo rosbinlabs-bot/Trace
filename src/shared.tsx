@@ -688,6 +688,15 @@ export const deptLevelOf = (u: any, admin: any, deptId: string): string => {
   const des = Object.keys(m.designations[deptId] || {}).find(d => d.trim().toLowerCase() === String(u.designation || '').trim().toLowerCase());
   return des ? m.designations[deptId][des] : '';
 };
+// A person's Department in Administration -> Users also maps them: "Staffing" to Staffing, "Sales & BD" / "BD" / "Business Development" to Business Development, "PMS" to PMS.
+export const deptByUserDept = (u: any, d: AccessDept | undefined): boolean => {
+  const x = String(u?.dept || '').trim().toLowerCase(); if (!x || !d) return false;
+  if (x === String(d.name || '').trim().toLowerCase()) return true;
+  if (d.kind === 'staffing') return /staffing/.test(x);
+  if (d.kind === 'bd') return /(^|[^a-z])bd([^a-z]|$)|business development/.test(x);
+  if (d.kind === 'pms') return x === 'pms';
+  return false;
+};
 export const inDept = (email: string, admin: any, deptId: string): boolean => {
   const m = deptMapOf(admin); if (!m.enabled) return true;
   const u = (admin?.users || []).find((x: any) => (x.email || '').toLowerCase() === (email || '').toLowerCase());
@@ -695,7 +704,7 @@ export const inDept = (email: string, admin: any, deptId: string): boolean => {
   if (deptAutoAll(u, admin)) return true;
   const d = m.departments.find(x => x.id === deptId);
   const em = String(u.email || '').toLowerCase(); const des = String(u.designation || '').trim().toLowerCase();
-  const mapped = (id: string) => m.members.some(x => x.deptId === id && String(x.email || '').toLowerCase() === em) || Object.keys(m.designations[id] || {}).some(x => x.trim().toLowerCase() === des);
+  const mapped = (id: string) => m.members.some(x => x.deptId === id && String(x.email || '').toLowerCase() === em) || Object.keys(m.designations[id] || {}).some(x => x.trim().toLowerCase() === des) || deptByUserDept(u, m.departments.find(x => x.id === id));
   if (d?.kind === 'pms') {
     if (mapped(deptId)) return true; // mapped to PMS on purpose
     if (d.everyone === false) return false;

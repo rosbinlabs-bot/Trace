@@ -398,18 +398,18 @@ function DeptAccessCard({ canEdit }: { canEdit: boolean }){
                   </div>}
                   {(() => {
                     const lvOf = (u: any) => d.kind === 'pms' ? (u.level || S.designationHierarchyLevel(u.designation, admin) || '') : (S.deptLevelOf(u, viewAdmin, d.id) || (S.deptAutoAll(u, admin) ? (u.level || S.designationHierarchyLevel(u.designation, admin) || 'L1') : ''));
-                    const rows = users.filter(u => S.inDept(u.email, viewAdmin, d.id)).map(u => ({ u, lv: lvOf(u), auto: S.deptAutoAll(u, admin), mem: memberOf(u.email, d.id), via: !!(m.designations[d.id] || {})[u.designation] }))
+                    const rows = users.filter(u => S.inDept(u.email, viewAdmin, d.id)).map(u => ({ u, lv: lvOf(u), auto: S.deptAutoAll(u, admin), mem: memberOf(u.email, d.id), via: !!(m.designations[d.id] || {})[u.designation], byDept: S.deptByUserDept(u, d) }))
                       .sort((a, b) => (a.lv || 'Z').localeCompare(b.lv || 'Z') || a.u.name.localeCompare(b.u.name));
                     const rest = users.filter(u => !S.inDept(u.email, viewAdmin, d.id));
                     return (<div>
                       <div className="text-xs font-medium text-slate-600 mb-1.5">People in {d.name} ({rows.length})</div>
                       <div className="space-y-1 max-h-72 overflow-y-auto">
-                        {rows.map(({ u, lv, auto, mem, via }) => (
+                        {rows.map(({ u, lv, auto, mem, via, byDept }) => (
                           <div key={u.id || u.email} className="flex items-center gap-2 text-xs bg-slate-50 rounded-lg px-2.5 py-1.5">
                             <span className="flex-1 text-slate-700 truncate">{u.name} <span className="text-slate-400">· {u.designation || 'no designation'}</span></span>
                             {d.kind !== 'pms' && mem && !auto ? <select disabled={!canEdit} value={mem.level} onChange={e => mapUser(u, d, true, e.target.value)} className={chip}><option value="">level…</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{l}{d.levels[l] ? ` · ${d.levels[l]}` : ''}</option>)}</select>
                               : <span className="text-slate-500">{lv ? `${lv}${d.levels[lv] ? ' · ' + d.levels[lv] : ''}` : 'no level'}</span>}
-                            <span className="text-[10px] text-slate-400 w-28 text-right">{auto ? 'automatic' : mem ? 'mapped' : via ? 'by designation' : d.kind === 'pms' ? 'everyone' : ''}</span>
+                            <span className="text-[10px] text-slate-400 w-28 text-right">{auto ? 'automatic' : mem ? 'mapped' : via ? 'by designation' : byDept ? 'by department' : d.kind === 'pms' ? 'everyone' : ''}</span>
                             {canEdit && mem && !auto ? <button onClick={() => mapUser(u, d, false)} title="Remove from this department" className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button> : <span className="w-3.5" />}
                           </div>))}
                         {!rows.length && <div className="text-xs text-slate-400">Nobody yet.</div>}
