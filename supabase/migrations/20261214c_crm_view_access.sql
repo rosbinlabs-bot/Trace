@@ -1,3 +1,4 @@
+-- SUPERSEDED by 20261214d_crm_roles.sql. Do NOT run this file; run 20261214d instead.
 -- CRM view access (2026-12-14). Run ONCE in the Supabase SQL editor, after 20261214_crm_access.sql and
 -- 20261212_hardening.sql. Safe to run again.
 --

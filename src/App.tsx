@@ -112,10 +112,10 @@ const loadTheme = (): 'light' | 'dark' => {
 // approach the pre-existing client route table already used, just generalized to every module via
 // S.NAV_MODULE + S.capabilityFor instead of a role==='client' special case. Redirects to /dashboard,
 // which is always reachable (NAV_MODULE.dashboard is null), so there's always somewhere safe to land.
-// CRM is Super Admin only. Anyone else who types a /crm... address is sent back to the dashboard.
-// (The database enforces the same rule on the 'crm:' keys: see supabase/migrations/20261214_crm_access.sql.)
-function SuperGate({ admin, email, children }: { admin: any; email: string; children: React.ReactNode }) {
-  if (S.crmAccessFor(email, admin) === 'none') return <Navigate to="/dashboard" replace />;
+// CRM pages need at least View on that CRM section (Administration -> Roles & Permissions -> CRM roles & permissions).
+// Anyone else who types a /crm... address is sent back to the dashboard. The database enforces the same table on the 'crm:' keys.
+function CrmGate({ section, admin, email, children }: { section: string; admin: any; email: string; children: React.ReactNode }) {
+  if (!S.crmCan(email, admin, section, 'View')) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 
@@ -373,7 +373,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // On mobile (isMobileStaff), swap to S.MOBILE_NAV instead -- the redirect effect just below is what
   // actually stops a typed/bookmarked URL from reaching a desktop-only screen, same role the <Gate>
   // route guards play for capability restrictions.
-  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'CRM') return role !== 'client' && S.crmAccessFor(email, admin) !== 'none'; if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
+  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
   // Super Admin gets a 5th mobile tab (Budget) the rest of staff don't -- S.mobileNavFor picks the
   // right base list before the usual capability filter runs on top of it.
   const isSuperAdminAcct = role !== 'client' && S.isSuperAdmin(email, admin);
@@ -611,14 +611,14 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/mywork" element={<MyWork />} />
-                  <Route path="/crmdash" element={<SuperGate admin={admin} email={email}><CrmDashboard /></SuperGate>} />
-                  <Route path="/crmleads" element={<SuperGate admin={admin} email={email}><CrmLeads /></SuperGate>} />
-                  <Route path="/crmopps" element={<SuperGate admin={admin} email={email}><CrmOpps /></SuperGate>} />
-                  <Route path="/crmcontacts" element={<SuperGate admin={admin} email={email}><CrmContacts /></SuperGate>} />
-                  <Route path="/crmclients" element={<SuperGate admin={admin} email={email}><CrmClients /></SuperGate>} />
-                  <Route path="/crmproposals" element={<SuperGate admin={admin} email={email}><CrmProposals /></SuperGate>} />
-                  <Route path="/crmmous" element={<SuperGate admin={admin} email={email}><CrmMous /></SuperGate>} />
-                  <Route path="/crmcalendar" element={<SuperGate admin={admin} email={email}><CrmCalendar /></SuperGate>} />
+                  <Route path="/crmdash" element={<CrmGate section="dashboard" admin={admin} email={email}><CrmDashboard /></CrmGate>} />
+                  <Route path="/crmleads" element={<CrmGate section="leads" admin={admin} email={email}><CrmLeads /></CrmGate>} />
+                  <Route path="/crmopps" element={<CrmGate section="opps" admin={admin} email={email}><CrmOpps /></CrmGate>} />
+                  <Route path="/crmcontacts" element={<CrmGate section="contacts" admin={admin} email={email}><CrmContacts /></CrmGate>} />
+                  <Route path="/crmclients" element={<CrmGate section="clients" admin={admin} email={email}><CrmClients /></CrmGate>} />
+                  <Route path="/crmproposals" element={<CrmGate section="proposals" admin={admin} email={email}><CrmProposals /></CrmGate>} />
+                  <Route path="/crmmous" element={<CrmGate section="mous" admin={admin} email={email}><CrmMous /></CrmGate>} />
+                  <Route path="/crmcalendar" element={<CrmGate section="calendar" admin={admin} email={email}><CrmCalendar /></CrmGate>} />
                   <Route path="/projects" element={<Gate module={S.NAV_MODULE.projects} admin={admin} email={email}><ProjectMaster /></Gate>} />
                   <Route path="/structure" element={<Gate module={S.NAV_MODULE.structure} admin={admin} email={email}><ProjectStructure /></Gate>} />
                   <Route path="/phases" element={<Gate module={S.NAV_MODULE.phases} admin={admin} email={email}><Phases /></Gate>} />

@@ -553,25 +553,62 @@ export const isSuperAdmin = (email: string, admin: any) => {
   return effectivePermissionLevel(u, admin) === 'Super Admin';
 };
 
-// CRM access. Super Admin can edit everything. Beyond that, people can be given VIEW-ONLY access by designation
-// (default BD, HR, Accounts) and by hierarchy level (default L1 and L2). Editable in Administration -> Roles &
-// Permissions -> CRM access. The database enforces the same rule (supabase/migrations/20261214c_crm_view_access.sql).
+// CRM roles & permissions. Super Admin always has full rights. Everyone else gets what the table in
+// Administration -> Roles & Permissions -> "CRM roles & permissions" gives their designation or hierarchy level,
+// per CRM section. Rights: None < View < Edit < Full (Full = add, change and delete). "Push to onboarding" is a separate switch.
+// The database enforces the same table for reading (View) and saving (Edit) (supabase/migrations/20261214d_crm_roles.sql);
+// deleting an individual record is enforced in the app.
 export const CRM_ACCESS_KEY = 'crmAccess';
+export const CRM_SECTIONS: { id: string; label: string; key: string; nav: string }[] = [
+  { id: 'dashboard', label: 'Dashboard', key: '', nav: 'crmdash' },
+  { id: 'leads', label: 'Leads', key: 'crm:leads', nav: 'crmleads' },
+  { id: 'opps', label: 'Opportunities', key: 'crm:opps', nav: 'crmopps' },
+  { id: 'contacts', label: 'Contacts', key: 'crm:contacts', nav: 'crmcontacts' },
+  { id: 'clients', label: 'Clients', key: 'crm:clients', nav: 'crmclients' },
+  { id: 'proposals', label: 'Proposals', key: 'crm:proposals', nav: 'crmproposals' },
+  { id: 'mous', label: 'MoU', key: 'crm:mous', nav: 'crmmous' },
+  { id: 'calendar', label: 'Calendar', key: 'crm:events', nav: 'crmcalendar' },
+];
+export const CRM_RIGHTS = ['None', 'View', 'Edit', 'Full'];
+export const CRM_RIGHT_RANK: Record<string, number> = { None: 0, View: 1, Edit: 2, Full: 3 };
+export type CrmRule = { kind: 'designation' | 'level'; name: string; rights: Record<string, string>; push: boolean };
 export const DEFAULT_CRM_ACCESS = { designations: ['BD', 'HR', 'Accounts'], levels: ['L1', 'L2'] };
-export const crmAccessConfig = (admin: any) => ({
-  designations: Array.isArray(admin?.[CRM_ACCESS_KEY]?.designations) ? admin[CRM_ACCESS_KEY].designations as string[] : DEFAULT_CRM_ACCESS.designations,
-  levels: Array.isArray(admin?.[CRM_ACCESS_KEY]?.levels) ? admin[CRM_ACCESS_KEY].levels as string[] : DEFAULT_CRM_ACCESS.levels,
-});
-export const crmAccessFor = (email: string, admin: any): 'edit' | 'view' | 'none' => {
+export const crmRuleRights = (r: string) => Object.fromEntries(CRM_SECTIONS.map(x => [x.id, r])) as Record<string, string>;
+// Saved rules, or (until someone saves the table) view-only rules for the default designations and levels.
+export const crmRules = (admin: any): CrmRule[] => {
+  const v = admin?.[CRM_ACCESS_KEY];
+  if (Array.isArray(v?.rules)) return v.rules as CrmRule[];
+  const ds: string[] = Array.isArray(v?.designations) ? v.designations : DEFAULT_CRM_ACCESS.designations;
+  const ls: string[] = Array.isArray(v?.levels) ? v.levels : DEFAULT_CRM_ACCESS.levels;
+  return [
+    ...ds.map(n => ({ kind: 'designation' as const, name: n, rights: crmRuleRights('View'), push: false })),
+    ...ls.map(n => ({ kind: 'level' as const, name: n, rights: crmRuleRights('View'), push: false })),
+  ];
+};
+const crmUser = (email: string, admin: any) => {
   const u = (admin?.users || []).find((x: any) => (x.email || '').toLowerCase() === (email || '').toLowerCase());
-  if (!u || u.status !== 'Active' || u.type === 'Client') return 'none';
-  if (isSuperAdmin(email, admin)) return 'edit';
-  const cfg = crmAccessConfig(admin);
+  return !u || u.status !== 'Active' || u.type === 'Client' ? null : u;
+};
+const crmMatches = (u: any, admin: any): CrmRule[] => {
   const des = String(u.designation || '').trim().toLowerCase();
   const lvl = u.level || designationHierarchyLevel(u.designation, admin) || '';
-  if (cfg.designations.some(d => String(d).trim().toLowerCase() === des) || cfg.levels.includes(lvl)) return 'view';
-  return 'none';
+  return crmRules(admin).filter(r => r.kind === 'designation' ? String(r.name || '').trim().toLowerCase() === des : r.name === lvl);
 };
+// This login's right on one CRM section ('dashboard', 'leads', 'opps', ...): 'None' | 'View' | 'Edit' | 'Full'.
+export const crmRight = (email: string, admin: any, section: string): string => {
+  const u = crmUser(email, admin); if (!u) return 'None';
+  if (isSuperAdmin(email, admin)) return 'Full';
+  let best = 0;
+  crmMatches(u, admin).forEach(r => { best = Math.max(best, CRM_RIGHT_RANK[r.rights?.[section] || 'None'] || 0); });
+  return CRM_RIGHTS[best];
+};
+export const crmCan = (email: string, admin: any, section: string, min: 'View' | 'Edit' | 'Full') => (CRM_RIGHT_RANK[crmRight(email, admin, section)] || 0) >= CRM_RIGHT_RANK[min];
+export const crmCanPush = (email: string, admin: any): boolean => {
+  const u = crmUser(email, admin); if (!u) return false;
+  return isSuperAdmin(email, admin) || crmMatches(u, admin).some(r => !!r.push);
+};
+export const crmAnyAccess = (email: string, admin: any) => CRM_SECTIONS.some(x => crmCan(email, admin, x.id, 'View'));
+export const crmSectionOfKey = (key: string) => key === 'crm:locations' ? 'leads' : (CRM_SECTIONS.find(x => x.key === key)?.id || '');
 
 // Flash Messages (Administration -> Flash Messages, Super Admin only) -- announcements posted as a
 // blocking pop-up at the recipient's next login, targeted by `audience`: 'teammates' (everyone

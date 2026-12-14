@@ -7,16 +7,23 @@ import * as C from '../../crm';
 // Shared building blocks for every CRM page, in the same visual language as Project Master / My Work:
 // small tiles, search + status chips, bento cards, a right-hand form drawer. Super Admin only (gated in App.tsx).
 
-// True when this login may change CRM data (Super Admin). Others with CRM access are view-only.
-export function useCrmEdit(): boolean {
+// This login's rights on one CRM section (see S.crmRight): view / edit (add + change) / del (delete).
+export function useCrmCap(section: string) {
   const { admin } = React.useContext(S.AdminDataContext);
   const { email } = React.useContext(S.CurrentUserContext) as any;
-  return S.crmAccessFor(email, admin) === 'edit';
+  const rank = S.CRM_RIGHT_RANK[S.crmRight(email, admin, section)] || 0;
+  return { view: rank >= 1, edit: rank >= 2, del: rank >= 3 };
+}
+// May this login push a won deal to onboarding? Needs the switch plus Edit on Opportunities, Clients and Contacts.
+export function useCrmCanPush(): boolean {
+  const { admin } = React.useContext(S.AdminDataContext);
+  const { email } = React.useContext(S.CurrentUserContext) as any;
+  return S.crmCanPush(email, admin) && ['opps', 'clients', 'contacts'].every(x => S.crmCan(email, admin, x, 'Edit'));
 }
 
 export function useStore(key: string) {
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
-  const canEdit = useCrmEdit();
+  const canEdit = useCrmCap(S.crmSectionOfKey(key)).edit;
   const list: any[] = Array.isArray(admin?.[key]) ? admin[key] : [];
   const set = (u: (l: any[]) => any[]) => { if (!canEdit) return; patchAdmin(key, (v: any) => u(Array.isArray(v) ? v : [])); };
   const upsert = (rec: any) => set(l => l.some(x => x.id === rec.id) ? l.map(x => x.id === rec.id ? rec : x) : [...l, rec]);
@@ -95,7 +102,7 @@ export const Pill = ({ v }: { v: string }) => v ? <span className={`px-2 py-0.5 
 
 // Pill that is also a dropdown: click it to change the value in place (used for the status columns).
 export function StagePicker({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
-  const canEdit = useCrmEdit();
+  const canEdit = useCrmCap('leads').edit;
   return (
     <span className="relative inline-block" onClick={e => e.stopPropagation()}>
       <select value={value || ''} disabled={!canEdit} onChange={e => onChange(e.target.value)} title={canEdit ? 'Click to change' : 'View only'}
@@ -114,7 +121,8 @@ export async function uploadCrmFile(file: File) {
 
 // Every lead marked Qualified gets a Discovery opportunity (and a contact) automatically, once.
 export function useLeadSync() {
-  const canEdit = useCrmEdit();
+  const cl = useCrmCap('leads'), co = useCrmCap('opps'), cc = useCrmCap('contacts');
+  const canEdit = cl.edit && co.edit && cc.edit;
   const leads = useStore(C.CRM_KEYS.leads), opps = useStore(C.CRM_KEYS.opps), contacts = useStore(C.CRM_KEYS.contacts);
   const { admin: adm } = React.useContext(S.AdminDataContext);
   const productsList: any[] = Array.isArray(adm?.products) ? adm.products : [];
@@ -195,7 +203,8 @@ export function CrmList(p: {
   openId?: string | null; viewToggle?: React.ReactNode; noAdd?: boolean; canDelete?: (rec: any) => boolean; deleteGuard?: (rec: any) => { block?: string; extra?: string; after?: () => void }; renderForm?: (rec: any, setRec: (p: any) => void, ctx: any, isNew: boolean) => React.ReactNode;
 }) {
   const store = useStore(p.storeKey);
-  const canEdit = useCrmEdit();
+  const cap = useCrmCap(S.crmSectionOfKey(p.storeKey));
+  const canEdit = cap.edit;
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const { settings } = React.useContext(S.SettingsContext);
   const { team } = React.useContext(S.TeamDataContext);
@@ -268,7 +277,7 @@ export function CrmList(p: {
           footer={canEdit ? <>
             <Btn onClick={() => save()}>{isNew ? 'Add' : 'Save changes'}</Btn><Btn kind="ghost" onClick={close}>Cancel</Btn>
             {err && <span className="text-xs text-red-600 ml-2">{err}</span>}
-            {!isNew && (!p.canDelete || p.canDelete(rec)) && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}
+            {!isNew && cap.del && (!p.canDelete || p.canDelete(rec)) && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}
           </> : <><Btn kind="ghost" onClick={close}>Close</Btn><span className="text-xs text-slate-400 ml-2">View only</span></>}>
           <fieldset disabled={!canEdit} className="min-w-0 border-0 p-0 m-0">
           {p.renderForm ? p.renderForm(rec, setRec, ctx, isNew) : <FormFields fields={p.fields} rec={rec} setRec={setRec} ctx={ctx} />}

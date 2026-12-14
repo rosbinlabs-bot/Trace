@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore, useLeadSync, useCrmEdit } from './CrmKit';
+import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore, useLeadSync, useCrmCap, useCrmCanPush } from './CrmKit';
 import { DocPrompt, DocHistory } from './DocVersions';
 import { OppForm } from './Forms';
 import ConvertDeal from './ConvertDeal';
@@ -18,7 +18,9 @@ export default function CrmOpps() {
   const [overStage, setOverStage] = React.useState('');
   const [prompt, setPrompt] = React.useState<any>(null);
   useLeadSync();
-  const canEdit = useCrmEdit();
+  const canEdit = useCrmCap('opps').edit;
+  const canPush = useCrmCanPush();
+  const canProposal = useCrmCap('proposals').edit, canMou = useCrmCap('mous').edit, delProposal = useCrmCap('proposals').del, delMou = useCrmCap('mous').del;
   const { team } = React.useContext(S.TeamDataContext);
   const ownerNames: string[] = React.useMemo(() => (team || []).filter((m: any) => !m.status || m.status === 'Active').map((m: any) => m.name).filter(Boolean).sort((a: string, b: string) => a.localeCompare(b)), [team]);
   const { projects, setProjects } = React.useContext(S.ProjectsDataContext) as any;
@@ -35,7 +37,7 @@ export default function CrmOpps() {
   // Remember each deal's stage as of the last render, so a stage change made in the form can be recognised after saving.
   const snap = React.useRef<Record<string, string>>({});
   snap.current = Object.fromEntries(useStore(C.CRM_KEYS.opps).list.map(o => [o.id, o.stage]));
-  const askDoc = (o: any, was?: string) => { if (o.stage !== was && (o.stage === 'Proposal' || o.stage === 'MoU')) setPrompt({ kind: o.stage === 'Proposal' ? 'proposal' : 'mou', opp: o }); };
+  const askDoc = (o: any, was?: string) => { if (o.stage !== was && ((o.stage === 'Proposal' && canProposal) || (o.stage === 'MoU' && canMou))) setPrompt({ kind: o.stage === 'Proposal' ? 'proposal' : 'mou', opp: o }); };
 
   const toggle = (
     <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs bg-white">
@@ -69,7 +71,7 @@ export default function CrmOpps() {
                   <div className="flex items-center justify-between mt-2 text-xs"><span className="text-slate-700 font-medium">{fmtMoney(o.monthlyFee)}<span className="text-slate-400 font-normal">/mo</span></span><span className="text-slate-400">{o.probability ?? 0}%</span></div>
                   {o.expectedClose && <div className="text-[11px] text-slate-400 mt-0.5">Close {fmtDate(o.expectedClose)}</div>}
                   {linked(o) && <div className="text-[11px] text-emerald-600 mt-1">Project {o.projectId}</div>}
-                  {canEdit && o.stage === 'Won' && !linked(o) && <button onClick={e => { e.stopPropagation(); setConv(o); }} className="mt-2 w-full text-xs font-medium bg-brand-500 text-white rounded-lg py-1 hover:bg-brand-600">Push to onboarding</button>}
+                  {canPush && o.stage === 'Won' && !linked(o) && <button onClick={e => { e.stopPropagation(); setConv(o); }} className="mt-2 w-full text-xs font-medium bg-brand-500 text-white rounded-lg py-1 hover:bg-brand-600">Push to onboarding</button>}
                 </div>
               ))}
               {!col.length && <div className="text-xs text-slate-300 text-center py-6">Drop here</div>}
@@ -91,6 +93,7 @@ export default function CrmOpps() {
         deleteGuard={r => {
           if (linked(r)) return { block: `This deal was pushed to onboarding as project ${r.projectId}. Use "Remove from Project Master" first, then delete the deal.` };
           const ps = proposals.list.filter(p => p.oppId === r.id), ms = mous.list.filter(m => m.oppId === r.id);
+          if ((ps.length && !delProposal) || (ms.length && !delMou)) return { block: 'This deal has proposals or MoUs that you do not have the right to delete, so the deal cannot be deleted.' };
           return {
             extra: ps.length || ms.length ? `Its ${ps.length} proposal(s) and ${ms.length} MoU(s) will be deleted too.` : '',
             after: () => { ps.forEach(p => proposals.remove(p.id)); ms.forEach(m => mous.remove(m.id)); },
@@ -126,7 +129,7 @@ export default function CrmOpps() {
           { h: 'Prob.', render: r => `${r.probability ?? 0}%` },
           { h: 'Stage', render: r => <Pill v={r.stage} /> },
           { h: 'Expected close', render: r => fmtDate(r.expectedClose), cls: 'whitespace-nowrap' },
-          { h: 'Onboarding', render: r => linked(r) ? <span className="text-emerald-600 text-xs">Project {r.projectId}</span> : r.stage === 'Won' && canEdit ? <button onClick={e => { e.stopPropagation(); setConv(r); }} className="text-xs font-medium bg-brand-500 text-white rounded-lg px-2.5 py-1 hover:bg-brand-600 whitespace-nowrap">Push to onboarding</button> : <span className="text-slate-300">—</span> },
+          { h: 'Onboarding', render: r => linked(r) ? <span className="text-emerald-600 text-xs">Project {r.projectId}</span> : r.stage === 'Won' && canPush ? <button onClick={e => { e.stopPropagation(); setConv(r); }} className="text-xs font-medium bg-brand-500 text-white rounded-lg px-2.5 py-1 hover:bg-brand-600 whitespace-nowrap">Push to onboarding</button> : <span className="text-slate-300">—</span> },
         ]}
         extra={(rec, api) => {
           const linked = (rec.contactIds || []).map((id: string) => contacts.list.find(c => c.id === id)).filter(Boolean);
@@ -143,9 +146,9 @@ export default function CrmOpps() {
               <DocHistory kind="proposal" rec={proposals.list.find(p => p.oppId === rec.id)} canUpload onUpload={() => setPrompt({ kind: 'proposal', opp: rec, manual: true })} />
               <DocHistory kind="mou" rec={mous.list.find(m => m.oppId === rec.id)} canUpload onUpload={() => setPrompt({ kind: 'mou', opp: rec, manual: true })} />
               <div className="rounded-xl border border-slate-200 p-4 bg-slate-50">
-                {linked(rec) ? <div className="flex items-center gap-3"><span className="text-sm text-slate-600 flex-1">Project <b>{rec.projectId}</b> was created in Project Master.</span><Btn kind="ghost" onClick={() => navigate('/projects', { state: { projectId: rec.projectId } })}>Open project</Btn><Btn kind="danger" onClick={() => unlinkProject(rec, api)}>Remove from Project Master</Btn></div>
+                {linked(rec) ? <div className="flex items-center gap-3"><span className="text-sm text-slate-600 flex-1">Project <b>{rec.projectId}</b> was created in Project Master.</span><Btn kind="ghost" onClick={() => navigate('/projects', { state: { projectId: rec.projectId } })}>Open project</Btn>{canPush && <Btn kind="danger" onClick={() => unlinkProject(rec, api)}>Remove from Project Master</Btn>}</div>
                   : rec.stage !== 'Won' ? <div className="text-sm text-slate-500">{rec.stage === 'Lost' ? 'A lost deal cannot be pushed to onboarding.' : 'Once this deal is Won, a Push to onboarding button appears here and in the table.'}</div>
-                  : <><div className="text-sm text-slate-600 mb-2">Deal won. Push it to onboarding to create the client and the project, with all details captured here, in Project Master.</div><Btn onClick={() => setConv(rec)}>Push to onboarding</Btn></>}
+                  : <><div className="text-sm text-slate-600 mb-2">Deal won. Push it to onboarding to create the client and the project, with all details captured here, in Project Master.</div>{canPush ? <Btn onClick={() => setConv(rec)}>Push to onboarding</Btn> : <div className="text-xs text-slate-400">You do not have the Push to onboarding right.</div>}</>}
               </div>
             </div>
           );

@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { Btn, Drawer, FormFields, MiniTiles, fmtDate, useStore, useCrmEdit } from './CrmKit';
+import { Btn, Drawer, FormFields, MiniTiles, fmtDate, useStore, useCrmCap } from './CrmKit';
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -12,7 +12,8 @@ const TONE: Record<string, string> = {
 
 // CRM calendar (Super Admin only): your own follow-ups and meetings, plus dates pulled from deals, proposals and MoUs.
 export default function CrmCalendar() {
-  const canEdit = useCrmEdit();
+  const cap = useCrmCap('calendar');
+  const canEdit = cap.edit;
   const events = useStore(C.CRM_KEYS.events), opps = useStore(C.CRM_KEYS.opps), proposals = useStore(C.CRM_KEYS.proposals), mous = useStore(C.CRM_KEYS.mous);
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
@@ -119,7 +120,7 @@ export default function CrmCalendar() {
       {rec && (
         <Drawer title={events.list.some(x => x.id === rec.id) ? 'Edit event' : 'New event'} onClose={() => setRec(null)}
           footer={<><Btn onClick={save}>Save</Btn><Btn kind="ghost" onClick={() => setRec(null)}>Cancel</Btn>{err && <span className="text-xs text-red-600 ml-2">{err}</span>}
-            {events.list.some(x => x.id === rec.id) && <Btn kind="danger" className="ml-auto" onClick={() => { if (window.confirm('Delete this event?')) { events.remove(rec.id); setRec(null); } }}>Delete</Btn>}</>}>
+            {cap.del && events.list.some(x => x.id === rec.id) && <Btn kind="danger" className="ml-auto" onClick={() => { if (window.confirm('Delete this event?')) { events.remove(rec.id); setRec(null); } }}>Delete</Btn>}</>}>
           <FormFields fields={fields} rec={rec} setRec={(p: any) => setRec((r: any) => ({ ...r, ...p }))} ctx={{}} />
           <div className="mt-4">
             <div className="text-xs text-slate-500 mb-1">Tag teammates <span className="text-slate-400">(they get a reminder the day before and on the day, and a pop-up the first time they open Trace that day)</span></div>

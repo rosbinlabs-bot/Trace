@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { Modal, Btn, inputCls, useStore } from './CrmKit';
+import { Modal, Btn, inputCls, useStore, useCrmCap } from './CrmKit';
 
 // "Convert to client & create project": the single hand-off from CRM to Project Master.
 // Everything captured on the lead, opportunity, client, contacts and MoU is carried into the new project.
@@ -10,6 +10,8 @@ const L = ({ t, children, span }: any) => <label className={span ? 'col-span-2' 
 
 export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; mou?: any; onClose: () => void; onDone?: () => void }) {
   const navigate = useNavigate();
+  const dO = useCrmCap('opps'), dP = useCrmCap('proposals'), dM = useCrmCap('mous');
+  const canDelDeal = dO.del && dP.del && dM.del;
   const { projects, setProjects } = React.useContext(S.ProjectsDataContext);
   const { settings } = React.useContext(S.SettingsContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
@@ -65,7 +67,7 @@ export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; m
 
   return (
     <Modal title="Convert to client & create project" sub={`From opportunity: ${opp.name}`} onClose={onClose}
-      footer={<><Btn kind="danger" onClick={deleteDeal}>Delete deal</Btn>{blocker ? <span className="text-xs text-red-600 mr-auto ml-3">{blocker}</span> : <span className="mr-auto" />}<Btn kind="ghost" onClick={onClose}>Cancel</Btn><Btn disabled={!!blocker} onClick={confirm}>Create client & project</Btn></>}>
+      footer={<>{canDelDeal && <Btn kind="danger" onClick={deleteDeal}>Delete deal</Btn>}{blocker ? <span className="text-xs text-red-600 mr-auto ml-3">{blocker}</span> : <span className="mr-auto" />}<Btn kind="ghost" onClick={onClose}>Cancel</Btn><Btn disabled={!!blocker} onClick={confirm}>Create client & project</Btn></>}>
       <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Project</div>
       <div className="grid grid-cols-2 gap-3 mb-4">
         <L t="MoU No. (becomes the project ID) *"><input className={inputCls} value={f.mouNo} onChange={e => set({ mouNo: e.target.value })} /></L>

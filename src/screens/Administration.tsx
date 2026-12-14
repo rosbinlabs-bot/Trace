@@ -305,31 +305,68 @@ function RolesPermissionsPanel(){
   );
 }
 
-// CRM access (Roles & Permissions tab): Super Admin edits CRM. Everyone ticked here, by designation or by
-// hierarchy level, can open CRM and see everything but change nothing. Enforced in the database too.
+// CRM roles & permissions (Roles & Permissions tab): pick the designations (and hierarchy levels) that may use CRM and
+// what each can do in every CRM section. Super Admin always has full rights. Reading and saving are enforced in the
+// database too; deleting a single record is enforced in the app.
 function CrmAccessCard({ canEdit }: { canEdit: boolean }){
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
-  const cfg = S.crmAccessConfig(admin);
-  const names: string[] = Array.from(new Set([...S.designationsList(admin), ...S.DEFAULT_CRM_ACCESS.designations, ...cfg.designations]));
-  const save = (next: { designations: string[]; levels: string[] }, what: string) => {
-    patchAdmin(S.CRM_ACCESS_KEY, next);
-    logActivity({ module: 'Administration', action: `CRM view access: ${what}` });
-  };
-  const toggle = (list: string[], v: string) => list.some(x => x.toLowerCase() === v.toLowerCase()) ? list.filter(x => x.toLowerCase() !== v.toLowerCase()) : [...list, v];
+  const rules = S.crmRules(admin);
+  const names: string[] = Array.from(new Set([...S.designationsList(admin), ...S.DEFAULT_CRM_ACCESS.designations, ...rules.filter(r => r.kind === 'designation').map(r => r.name)]));
+  const save = (next: S.CrmRule[], what: string) => { patchAdmin(S.CRM_ACCESS_KEY, { rules: next }); logActivity({ module: 'Administration', action: `CRM roles & permissions: ${what}` }); };
+  const has = (kind: string, name: string) => rules.some(r => r.kind === kind && r.name.toLowerCase() === name.toLowerCase());
+  const toggle = (kind: 'designation' | 'level', name: string) => has(kind, name)
+    ? save(rules.filter(r => !(r.kind === kind && r.name.toLowerCase() === name.toLowerCase())), `removed ${kind} ${name}`)
+    : save([...rules, { kind, name, rights: S.crmRuleRights('View'), push: false }], `added ${kind} ${name} (view only)`);
+  const setRight = (r: S.CrmRule, section: string, right: string) => save(rules.map(x => x === r ? { ...x, rights: { ...x.rights, [section]: right } } : x), `${r.name}: ${section} = ${right}`);
+  const setAll = (r: S.CrmRule, right: string) => { if (!right) return; save(rules.map(x => x === r ? { ...x, rights: S.crmRuleRights(right) } : x), `${r.name}: all sections = ${right}`); };
+  const setPush = (r: S.CrmRule, v: boolean) => save(rules.map(x => x === r ? { ...x, push: v } : x), `${r.name}: push to onboarding = ${v ? 'yes' : 'no'}`);
   const chip = (on: boolean) => `text-xs px-3 py-1.5 rounded-full border transition-colors disabled:opacity-60 ${on ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
+  const sel = 'text-xs font-medium rounded-full px-2 py-1 border-0 disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-brand-400';
+  const tone = (r: string) => r === 'Full' ? 'bg-emerald-100 text-emerald-700' : r === 'Edit' ? 'bg-sky-100 text-sky-700' : r === 'View' ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-400';
   return (
-    <S.Card className="p-4">
-      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> CRM access</div>
-      <div className="text-xs text-slate-400 mb-3">Super Admin can edit CRM. Anyone selected below can open CRM and view everything, but cannot add, change or delete. Applies to the CRM menu and to the database.</div>
-      <div className="text-xs font-medium text-slate-600 mb-1.5">View access by designation</div>
+    <S.Card className="p-4 overflow-x-auto">
+      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> CRM roles &amp; permissions</div>
+      <div className="text-xs text-slate-400 mb-3">Choose who can use CRM and what they can do in each part of it. Super Admin always has full rights.</div>
+      <div className="grid sm:grid-cols-4 gap-2 mb-4 text-[11px] text-slate-500">
+        <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">None</b><br/>Cannot see that part. It is hidden from the menu.</div>
+        <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">View</b><br/>Can open and read. Cannot add, change or delete.</div>
+        <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">Edit</b><br/>View, plus add, change, move stages and upload files.</div>
+        <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">Full</b><br/>Edit, plus delete records.</div>
+      </div>
+      <div className="text-xs font-medium text-slate-600 mb-1.5">1. Designations that can access CRM <span className="text-slate-400 font-normal">(tick as many as you like)</span></div>
       <div className="flex flex-wrap gap-2 mb-4">
-        {names.map(n => { const on = cfg.designations.some(x => x.toLowerCase() === n.toLowerCase()); return <button key={n} disabled={!canEdit} onClick={() => save({ ...cfg, designations: toggle(cfg.designations, n) }, `${on ? 'removed' : 'added'} designation ${n}`)} className={chip(on)}>{n}</button>; })}
+        {names.map(n => <button key={n} disabled={!canEdit} onClick={() => toggle('designation', n)} className={chip(has('designation', n))}>{has('designation', n) ? '✓ ' : ''}{n}</button>)}
       </div>
-      <div className="text-xs font-medium text-slate-600 mb-1.5">View access by hierarchy level</div>
-      <div className="flex flex-wrap gap-2">
-        {S.HIERARCHY_LEVELS.map((l: string) => { const on = cfg.levels.includes(l); return <button key={l} disabled={!canEdit} onClick={() => save({ ...cfg, levels: on ? cfg.levels.filter(x => x !== l) : [...cfg.levels, l] }, `${on ? 'removed' : 'added'} level ${l}`)} className={chip(on)}>{l}</button>; })}
+      <div className="text-xs font-medium text-slate-600 mb-1.5">2. Hierarchy levels that can access CRM <span className="text-slate-400 font-normal">(everyone at that level, whatever their designation)</span></div>
+      <div className="flex flex-wrap gap-2 mb-4">
+        {S.HIERARCHY_LEVELS.map((l: string) => <button key={l} disabled={!canEdit} onClick={() => toggle('level', l)} className={chip(has('level', l))}>{has('level', l) ? '✓ ' : ''}{l}</button>)}
       </div>
+      <div className="text-xs font-medium text-slate-600 mb-1.5">3. What each can do</div>
+      <table className="w-full text-sm min-w-[980px]">
+        <thead className="bg-slate-50 border-b border-slate-200">
+          <tr><S.Th>Who</S.Th><S.Th>Set all</S.Th>{S.CRM_SECTIONS.map(x => <S.Th key={x.id}>{x.label}</S.Th>)}<S.Th>Push to onboarding</S.Th></tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          <tr className="bg-slate-50/60">
+            <S.Td className="font-medium whitespace-nowrap">Super Admin<div className="text-[10px] font-normal text-slate-400">always</div></S.Td><S.Td>—</S.Td>
+            {S.CRM_SECTIONS.map(x => <S.Td key={x.id}><span className={`text-xs font-medium rounded-full px-2 py-1 ${tone('Full')}`}>Full</span></S.Td>)}
+            <S.Td><span className="text-xs text-emerald-700">Yes</span></S.Td>
+          </tr>
+          {rules.map(r => (
+            <tr key={r.kind + r.name}>
+              <S.Td className="font-medium whitespace-nowrap">{r.name}<div className="text-[10px] font-normal text-slate-400">{r.kind === 'level' ? 'hierarchy level' : 'designation'}</div></S.Td>
+              <S.Td><select disabled={!canEdit} value="" onChange={e => setAll(r, e.target.value)} className="text-xs border border-slate-200 rounded-lg px-1.5 py-1 disabled:opacity-60"><option value="">—</option>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></S.Td>
+              {S.CRM_SECTIONS.map(x => { const v = r.rights?.[x.id] || 'None'; return (
+                <S.Td key={x.id}><select disabled={!canEdit} value={v} onChange={e => setRight(r, x.id, e.target.value)} className={`${sel} ${tone(v)}`}>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></S.Td>
+              ); })}
+              <S.Td><label className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" disabled={!canEdit} checked={!!r.push} onChange={e => setPush(r, e.target.checked)} /> Allowed</label></S.Td>
+            </tr>
+          ))}
+          {!rules.length && <tr><S.Td colSpan={11} className="text-center text-xs text-slate-400 py-6">Nobody but Super Admin can use CRM. Tick a designation or level above.</S.Td></tr>}
+        </tbody>
+      </table>
+      <div className="text-[11px] text-slate-400 mt-3">If someone matches a designation and a level, they get the higher right in each part. Push to onboarding also needs Edit on Opportunities, Clients and Contacts. The database also checks View and Edit; deleting a single record is checked in the app.</div>
     </S.Card>
   );
 }

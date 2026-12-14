@@ -247,10 +247,10 @@ describe('product pricing applied to deals', () => {
   });
 });
 
-describe('CRM access', () => {
+describe('CRM roles', () => {
   const admin: any = {
-    designationLevel: { Boss: 'Super Admin', BD: 'Officer', HR: 'Officer', Accounts: 'Officer', Associate: 'Officer', 'Project Head': 'Manager', Intern: 'Officer' },
-    designationHierarchyLevel: { 'Project Head': 'L2', Associate: 'L4', Intern: 'L9', BD: 'L3', HR: 'L5', Accounts: 'L5', Boss: 'L1' },
+    designationLevel: { Boss: 'Super Admin', BD: 'Officer', HR: 'Officer', Accounts: 'Officer', Associate: 'Officer', 'Project Head': 'Manager' },
+    designationHierarchyLevel: { 'Project Head': 'L2', Associate: 'L4', BD: 'L3', HR: 'L5', Accounts: 'L5', Boss: 'L1' },
     users: [
       { email: 'boss@x.com', designation: 'Boss', status: 'Active', type: 'Staff' }, { email: 'bd@x.com', designation: 'BD', status: 'Active', type: 'Staff' },
       { email: 'hr@x.com', designation: 'hr', status: 'Active', type: 'Staff' }, { email: 'ph@x.com', designation: 'Project Head', status: 'Active', type: 'Staff' },
@@ -258,13 +258,23 @@ describe('CRM access', () => {
       { email: 'cl@x.com', designation: 'BD', status: 'Active', type: 'Client' },
     ],
   };
-  it('super admin edits; BD, HR, Accounts and L1/L2 view; others none', () => {
-    const f = (e: string) => S.crmAccessFor(e, admin);
-    expect(f('boss@x.com')).toBe('edit'); expect(f('bd@x.com')).toBe('view'); expect(f('hr@x.com')).toBe('view'); expect(f('ph@x.com')).toBe('view');
-    expect(f('as@x.com')).toBe('none'); expect(f('off@x.com')).toBe('none'); expect(f('cl@x.com')).toBe('none'); expect(f('nobody@x.com')).toBe('none');
+  it('defaults: Super Admin full; BD, HR, Accounts and L1/L2 view everything; others none', () => {
+    const f = (e: string, s = 'leads') => S.crmRight(e, admin, s);
+    expect(f('boss@x.com')).toBe('Full'); expect(f('bd@x.com')).toBe('View'); expect(f('hr@x.com', 'mous')).toBe('View'); expect(f('ph@x.com', 'dashboard')).toBe('View');
+    expect(f('as@x.com')).toBe('None'); expect(f('off@x.com')).toBe('None'); expect(f('cl@x.com')).toBe('None'); expect(f('nobody@x.com')).toBe('None');
+    expect(S.crmCanPush('bd@x.com', admin)).toBe(false); expect(S.crmCanPush('boss@x.com', admin)).toBe(true);
   });
-  it('follows the saved list', () => {
-    const a2 = { ...admin, crmAccess: { designations: ['Associate'], levels: [] } };
-    expect(S.crmAccessFor('as@x.com', a2)).toBe('view'); expect(S.crmAccessFor('bd@x.com', a2)).toBe('none'); expect(S.crmAccessFor('ph@x.com', a2)).toBe('none');
+  it('saved rules: per section rights, best of designation and level, push switch', () => {
+    const rules = [
+      { kind: 'designation', name: 'BD', rights: { ...S.crmRuleRights('View'), leads: 'Full', opps: 'Edit' }, push: true },
+      { kind: 'level', name: 'L3', rights: { ...S.crmRuleRights('None'), mous: 'Edit' }, push: false },
+      { kind: 'designation', name: 'Associate', rights: { ...S.crmRuleRights('None'), calendar: 'Edit' }, push: false },
+    ];
+    const a2 = { ...admin, crmAccess: { rules } };
+    expect(S.crmRight('bd@x.com', a2, 'leads')).toBe('Full'); expect(S.crmRight('bd@x.com', a2, 'opps')).toBe('Edit'); expect(S.crmRight('bd@x.com', a2, 'mous')).toBe('Edit');
+    expect(S.crmRight('bd@x.com', a2, 'contacts')).toBe('View'); expect(S.crmCanPush('bd@x.com', a2)).toBe(true);
+    expect(S.crmRight('as@x.com', a2, 'calendar')).toBe('Edit'); expect(S.crmRight('as@x.com', a2, 'leads')).toBe('None');
+    expect(S.crmRight('ph@x.com', a2, 'leads')).toBe('None'); expect(S.crmCan('as@x.com', a2, 'calendar', 'View')).toBe(true); expect(S.crmAnyAccess('ph@x.com', a2)).toBe(false);
+    expect(S.crmSectionOfKey('crm:events')).toBe('calendar'); expect(S.crmSectionOfKey('crm:locations')).toBe('leads');
   });
 });
