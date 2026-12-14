@@ -245,4 +245,20 @@ describe('Departments & levels mapping', () => {
     const a = on({ excluded: [{ email: 'dev@x.com', deptId: 'pms' }, { email: 'jijin@x.com', deptId: 'staffing' }], designations: { staffing: { Staffing: 'L3' } } });
     expect(SH.inDept('dev@x.com', a, 'pms')).toBe(false); expect(SH.inDept('jijin@x.com', a, 'staffing')).toBe(false); expect(SH.inDept('boss@x.com', a, 'pms')).toBe(true);
   });
+  it('nothing is automatic except Super Admin: an L1 person must be mapped, and the L1 rule is not forced', () => {
+    const a: any = on({ designations: { staffing: { Staffing: 'L3' } } }); a.designationHierarchyLevel.Chief = 'L1'; a.users = [...a.users, U('Chief', 'Chief')];
+    expect(SH.deptAutoAll(a.users[5], a)).toBe(false); expect(SH.inDept('chief@x.com', a, 'staffing')).toBe(false);
+    const b: any = { ...a, staffAccess: { rules: [] } }; expect(SH.staffRules(b).length).toBe(0); expect(SH.staffRules({ ...b, deptMap: { enabled: false } }).some(r => r.name === 'L1')).toBe(true);
+    const c = { ...a, deptMap: { enabled: true, members: [{ email: 'chief@x.com', deptId: 'staffing', level: 'L2' }] }, staffAccess: { rules: [{ kind: 'level', name: 'L2', rights: SH.staffRuleRights('Edit'), push: false }] } };
+    expect(SH.staffRight('chief@x.com', c, 'clients')).toBe('Edit'); expect(SH.staffRight('boss@x.com', c, 'clients')).toBe('Full');
+  });
+  it('a personal exception replaces the level rights for that person only', () => {
+    const a: any = on({ members: [{ email: 'jijin@x.com', deptId: 'staffing', level: 'L3' }, { email: 'sup@x.com', deptId: 'staffing', level: 'L3' }], overrides: [{ email: 'jijin@x.com', deptId: 'staffing', rights: { clients: 'View', payrolls: 'None' } }] });
+    a.staffAccess = { rules: [{ kind: 'level', name: 'L3', rights: SH.staffRuleRights('Edit'), push: false }] };
+    expect(SH.staffRight('jijin@x.com', a, 'clients')).toBe('View'); expect(SH.staffRight('jijin@x.com', a, 'payrolls')).toBe('None'); expect(SH.staffRight('sup@x.com', a, 'payrolls')).toBe('Edit');
+  });
+  it('reporting: a named manager wins, otherwise the first person at the level above', () => {
+    const a: any = on({ members: [{ email: 'mgr@x.com', deptId: 'staffing', level: 'L2' }, { email: 'jijin@x.com', deptId: 'staffing', level: 'L3' }, { email: 'sup@x.com', deptId: 'staffing', level: 'L3' }], levelParent: { staffing: { L3: 'L2' } }, managers: [{ email: 'sup@x.com', deptId: 'staffing', managerEmail: 'jijin@x.com' }] });
+    expect(SH.deptManagerOf('jijin@x.com', a, 'staffing')).toEqual({ email: 'mgr@x.com', by: 'level' }); expect(SH.deptManagerOf('sup@x.com', a, 'staffing')).toEqual({ email: 'jijin@x.com', by: 'person' }); expect(SH.deptManagerOf('mgr@x.com', a, 'staffing')).toBe(null);
+  });
 });

@@ -644,7 +644,7 @@ export const crmL1Rule = (): CrmRule => ({ kind: 'level', name: 'L1', rights: cr
 export const withCrmL1 = (rules: CrmRule[]): CrmRule[] => [crmL1Rule(), ...rules.filter(r => !(r.kind === 'level' && r.name === 'L1'))];
 export const crmRules = (admin: any): CrmRule[] => {
   const v = admin?.[CRM_ACCESS_KEY];
-  if (Array.isArray(v?.rules)) return withCrmL1(v.rules as CrmRule[]);
+  if (Array.isArray(v?.rules)) return deptMapOf(admin).enabled ? (v.rules as CrmRule[]) : withCrmL1(v.rules as CrmRule[]); // L1 stays forced only while the department mapping is off
   const ds: string[] = Array.isArray(v?.designations) ? v.designations : DEFAULT_CRM_ACCESS.designations;
   const ls: string[] = Array.isArray(v?.levels) ? v.levels : DEFAULT_CRM_ACCESS.levels;
   return [
@@ -666,19 +666,23 @@ export const DEPT_LEVELS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7'];
 export type AccessDept = { id: string; name: string; kind: 'pms' | 'staffing' | 'bd' | 'custom'; levels: Record<string, string>; everyone?: boolean };
 export const DEFAULT_ACCESS_DEPTS = (): AccessDept[] => [
   { id: 'pms', name: 'PMS', kind: 'pms', levels: {}, everyone: true },
-  { id: 'staffing', name: 'Staffing', kind: 'staffing', levels: { L1: 'COO', L2: 'Operations Manager', L3: 'Staffing In-charge', L4: 'Key Accounts Officer', L5: 'Site Supervisor' } },
+  { id: 'staffing', name: 'Staffing', kind: 'staffing', levels: {} },
   { id: 'bd', name: 'Business Development', kind: 'bd', levels: {} },
 ];
 export type DeptMember = { email: string; deptId: string; level: string };
-export const deptMapOf = (admin: any): { enabled: boolean; departments: AccessDept[]; designations: Record<string, Record<string, string>>; members: DeptMember[]; excluded: { email: string; deptId: string }[] } => {
+// Per-person permission exceptions (replace the level's rights for that person in that department) and the reporting structure
+// (levelParent: which level reports to which, per department; managers: a named 'reports to' person, which wins over the level rule).
+export type DeptOverride = { email: string; deptId: string; rights: Record<string, string>; push?: boolean };
+export type DeptManager = { email: string; deptId: string; managerEmail: string };
+export const deptMapOf = (admin: any): { enabled: boolean; departments: AccessDept[]; designations: Record<string, Record<string, string>>; members: DeptMember[]; excluded: { email: string; deptId: string }[]; overrides: DeptOverride[]; levelParent: Record<string, Record<string, string>>; managers: DeptManager[] } => {
   const v = admin?.[DEPT_MAP_KEY]; const base = DEFAULT_ACCESS_DEPTS();
   const saved: AccessDept[] = Array.isArray(v?.departments) ? v.departments : [];
   const departments = [...base.map(b => ({ ...b, ...(saved.find(x => x.id === b.id) || {}), kind: b.kind, levels: { ...(saved.find(x => x.id === b.id)?.levels || b.levels) } })), ...saved.filter(x => !base.some(b => b.id === x.id))];
-  return { enabled: !!v?.enabled, departments, designations: v?.designations && typeof v.designations === 'object' ? v.designations : {}, members: Array.isArray(v?.members) ? v.members : [], excluded: Array.isArray(v?.excluded) ? v.excluded : [] };
+  return { enabled: !!v?.enabled, departments, designations: v?.designations && typeof v.designations === 'object' ? v.designations : {}, members: Array.isArray(v?.members) ? v.members : [], excluded: Array.isArray(v?.excluded) ? v.excluded : [], overrides: Array.isArray(v?.overrides) ? v.overrides : [], levelParent: v?.levelParent && typeof v.levelParent === 'object' ? v.levelParent : {}, managers: Array.isArray(v?.managers) ? v.managers : [] };
 };
 const deptIdOfKind = (kind: string) => kind; // built-in departments use their kind as the id
-// Mapped automatically everywhere: Super Admin, and people at hierarchy level L1.
-export const deptAutoAll = (u: any, admin: any): boolean => !!u && (isSuperAdmin(u.email, admin) || (u.level || designationHierarchyLevel(u.designation, admin) || '') === 'L1');
+// Mapped automatically everywhere: Super Admin only. Everyone else (including L1 and L2) is mapped by hand, so L1 does not have to mean COO.
+export const deptAutoAll = (u: any, admin: any): boolean => !!u && isSuperAdmin(u.email, admin);
 // This person's mapped level in one department ('' when only mapped by being L1/L2/Super Admin, by "everyone", or not mapped).
 export const deptLevelOf = (u: any, admin: any, deptId: string): string => {
   if (!u) return '';
@@ -716,6 +720,22 @@ export const inDept = (email: string, admin: any, deptId: string): boolean => {
   }
   return mapped(deptId);
 };
+export const deptOverrideOf = (u: any, admin: any, deptId: string): DeptOverride | undefined => {
+  const m = deptMapOf(admin); if (!m.enabled || !u) return undefined;
+  return m.overrides.find(x => x.deptId === deptId && String(x.email || '').toLowerCase() === String(u.email || '').toLowerCase());
+};
+// Who this person reports to in a department: the named manager if one is set, otherwise the first person mapped at the level above (levelParent).
+export const deptManagerOf = (email: string, admin: any, deptId: string): { email: string; by: 'person' | 'level' } | null => {
+  const m = deptMapOf(admin); const em = String(email || '').toLowerCase();
+  const named = m.managers.find(x => x.deptId === deptId && String(x.email || '').toLowerCase() === em);
+  if (named?.managerEmail) return { email: String(named.managerEmail).toLowerCase(), by: 'person' };
+  const u = (admin?.users || []).find((x: any) => String(x.email || '').toLowerCase() === em); if (!u) return null;
+  const view = { ...admin, [DEPT_MAP_KEY]: { ...(admin?.[DEPT_MAP_KEY] || {}), enabled: true } };
+  const lv = deptLevelOf(u, view, deptId); const parent = lv ? m.levelParent[deptId]?.[lv] : '';
+  if (!parent) return null;
+  const boss = (admin?.users || []).find((x: any) => x.status === 'Active' && x.type !== 'Client' && String(x.email || '').toLowerCase() !== em && inDept(x.email, view, deptId) && deptLevelOf(x, view, deptId) === parent);
+  return boss ? { email: String(boss.email).toLowerCase(), by: 'level' } : null;
+};
 const crmMatches = (u: any, admin: any): CrmRule[] => {
   const des = String(u.designation || '').trim().toLowerCase();
   const lvl = deptLevelOf(u, admin, 'bd') || u.level || designationHierarchyLevel(u.designation, admin) || '';
@@ -726,6 +746,7 @@ export const crmRight = (email: string, admin: any, section: string): string => 
   const u = crmUser(email, admin); if (!u) return 'None';
   if (isSuperAdmin(email, admin)) return 'Full';
   if (!inDept(email, admin, 'bd')) return 'None';
+  const ov = deptOverrideOf(u, admin, 'bd'); if (ov) return CRM_RIGHTS[CRM_RIGHT_RANK[ov.rights?.[section] || 'None'] || 0];
   let best = 0;
   crmMatches(u, admin).forEach(r => { best = Math.max(best, CRM_RIGHT_RANK[r.rights?.[section] || 'None'] || 0); });
   return CRM_RIGHTS[best];
@@ -797,7 +818,7 @@ export const staffL1Rule = (): CrmRule => ({ kind: 'level', name: 'L1', role: 'L
 export const withStaffL1 = (rules: CrmRule[]): CrmRule[] => [staffL1Rule(), ...rules.filter(r => !(r.kind === 'level' && r.name === 'L1'))];
 export const staffRules = (admin: any): CrmRule[] => {
   const v = admin?.[STAFF_ACCESS_KEY];
-  if (Array.isArray(v?.rules)) return withStaffL1(v.rules as CrmRule[]);
+  if (Array.isArray(v?.rules)) return deptMapOf(admin).enabled ? (v.rules as CrmRule[]) : withStaffL1(v.rules as CrmRule[]);
   return DEFAULT_STAFF_ACCESS.levels.map(n => ({ kind: 'level' as const, name: n, rights: staffRuleRights(n === 'L1' ? 'Full' : 'View'), push: n === 'L1', role: n, scope: 'all' as const }));
 };
 const staffMatches = (u: any, admin: any): CrmRule[] => {
@@ -810,6 +831,7 @@ export const staffRight = (email: string, admin: any, section: string): string =
   const u = crmUser(email, admin); if (!u) return 'None';
   if (isSuperAdmin(email, admin)) return 'Full';
   if (!inDept(email, admin, 'staffing')) return 'None';
+  const ov = deptOverrideOf(u, admin, 'staffing'); if (ov) return CRM_RIGHTS[CRM_RIGHT_RANK[ov.rights?.[section] || 'None'] || 0];
   let best = 0;
   staffMatches(u, admin).forEach(r => { best = Math.max(best, CRM_RIGHT_RANK[r.rights?.[section] || 'None'] || 0); });
   return CRM_RIGHTS[best];
@@ -840,7 +862,7 @@ export const isL1 = (email: string, admin: any) => {
 export const staffRoleIds = (email: string, admin: any): string[] => {
   const u = crmUser(email, admin); if (!u) return [];
   const ids = new Set<string>(staffMatches(u, admin).map(r => r.role || '').filter(Boolean));
-  if (isL1(email, admin)) ids.add('L1');
+  if (!deptMapOf(admin).enabled && isL1(email, admin)) ids.add('L1'); // with the mapping on, L1 is only what you set in the Staffing table
   return Array.from(ids);
 };
 // 'assigned' only when every matching row limits the person to their own clients (Site Supervisor, Key Accounts Officer).

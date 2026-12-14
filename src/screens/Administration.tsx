@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
 import ProductsPanel from './ProductsPanel';
 import * as S from '../shared';
 import * as db from '../db';
+import { DeptSetupCard, DeptTab } from './DeptRoles';
 
 function TagListSetting({ title, hint, field, placeholder, settings, setSettings, canEdit=true }: any){
   const { logActivity } = React.useContext(S.ActivityLogContext);
@@ -210,7 +211,7 @@ function RolesPermissionsPanel(){
       </div>
 
       <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
-        {[['depts','Departments & mapping'],['desig','Designations'],['pms','PMS permissions'],['staff','Staffing'],['bd','Business Development (CRM)'],['ping','Ping channels'],['fb','Client Feedback']].map(([id,label])=>(
+        {[['depts','Overview & switch'],['pms','PMS'],...S.deptMapOf(admin).departments.filter(d=>d.kind!=='pms').map(d=>['dept:'+d.id,d.name]),['desig','Designations'],['ping','Ping channels'],['fb','Client Feedback']].map(([id,label])=>(
           <button key={id} onClick={()=>setRtab(id)} className={`text-xs px-3.5 py-1.5 rounded-full border transition-colors ${rtab===id?'bg-brand-500 text-white border-brand-500':'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>
         ))}
       </div>
@@ -254,6 +255,7 @@ function RolesPermissionsPanel(){
       </S.Card>
       )}
 
+      {rtab==='pms' && <DeptTab deptId="pms" canEdit={canEditRoles} perm={null} />}
       {rtab==='pms' && (
       <S.Card className="p-4 overflow-x-auto">
         <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Capability Matrix</div>
@@ -284,9 +286,8 @@ function RolesPermissionsPanel(){
       </S.Card>
       )}
 
-      {rtab==='depts' && <DeptAccessCard canEdit={canEditRoles} />}
-      {rtab==='bd' && <CrmAccessCard canEdit={canEditRoles} />}
-      {rtab==='staff' && <StaffAccessCard canEdit={canEditRoles} />}
+      {rtab==='depts' && <DeptSetupCard canEdit={canEditRoles} />}
+      {rtab.startsWith('dept:') && (()=>{ const did=rtab.slice(5); const dk=S.deptMapOf(admin).departments.find(x=>x.id===did)?.kind; return <DeptTab key={did} deptId={did} canEdit={canEditRoles} perm={dk==='staffing'?<StaffAccessCard canEdit={canEditRoles}/>:dk==='bd'?<CrmAccessCard canEdit={canEditRoles}/>:null} />; })()}
       {rtab==='ping' && <PingAccessCard canEdit={canEditRoles} />}
       {rtab==='fb' && <FeedbackAccessCard canEdit={canEditRoles} />}
     </div>
@@ -322,119 +323,6 @@ function DeptOverviewCard(){
   );
 }
 
-// Departments & levels (Roles & Permissions tab): add, rename and delete departments, name each department's L1-L7 levels, map designations to a level,
-// and map people (a person can be in several departments with a separate level in each). Turn "Menu follows department mapping" on when ready;
-// until then nothing changes for anyone. Super Admin and L1 are mapped everywhere automatically (L2 is not). PMS is mapped for everyone unless switched off.
-function DeptAccessCard({ canEdit }: { canEdit: boolean }){
-  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
-  const { logActivity } = React.useContext(S.ActivityLogContext);
-  const m = S.deptMapOf(admin);
-  const [open, setOpen] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const [editName, setEditName] = useState<{ id: string; v: string } | null>(null);
-  const [msg, setMsg] = useState('');
-  const users: any[] = (admin?.users || []).filter((u: any) => u.status === 'Active' && u.type !== 'Client' && u.name);
-  const viewAdmin = { ...admin, [S.DEPT_MAP_KEY]: { ...(admin?.[S.DEPT_MAP_KEY] || {}), enabled: true } };
-  const desigs: string[] = S.designationsList(admin);
-  const save = (next: any, what: string) => { if (!canEdit) return; patchAdmin(S.DEPT_MAP_KEY, (v: any) => ({ ...(v || {}), ...next })); logActivity({ module: 'Administration', action: `Departments & levels: ${what}` }); };
-  const withDepts = (departments: S.AccessDept[]) => ({ departments });
-  const addDept = () => { const n = draft.trim(); if (!n) return; if (m.departments.some(d => d.name.toLowerCase() === n.toLowerCase())) { setMsg(`"${n}" already exists.`); return; }
-    save(withDepts([...m.departments, { id: 'd-' + S.uid('D'), name: n, kind: 'custom', levels: {} }]), `added department ${n}`); setDraft(''); setMsg(''); };
-  const renameDept = (id: string, v: string) => { const n = v.trim(); if (!n) { setEditName(null); return; }
-    if (m.departments.some(d => d.id !== id && d.name.toLowerCase() === n.toLowerCase())) { setMsg(`"${n}" already exists.`); return; }
-    save(withDepts(m.departments.map(d => d.id === id ? { ...d, name: n } : d)), `renamed department to ${n}`); setEditName(null); setMsg(''); };
-  const delDept = (d: S.AccessDept) => { if (d.kind !== 'custom') return;
-    if (m.members.some(x => x.deptId === d.id) || Object.keys(m.designations[d.id] || {}).length) { setMsg(`"${d.name}" still has people or designations mapped. Remove them first.`); return; }
-    if (!window.confirm(`Delete the department "${d.name}"?`)) return;
-    save(withDepts(m.departments.filter(x => x.id !== d.id)), `deleted department ${d.name}`); setMsg(''); };
-  const setLevelName = (d: S.AccessDept, l: string, v: string) => save(withDepts(m.departments.map(x => x.id === d.id ? { ...x, levels: { ...x.levels, [l]: v } } : x)), `${d.name} ${l} named "${v}"`);
-  const setEveryone = (d: S.AccessDept, v: boolean) => save(withDepts(m.departments.map(x => x.id === d.id ? { ...x, everyone: v } : x)), `${d.name}: everyone mapped = ${v ? 'yes' : 'no'}`);
-  const mapDesig = (d: S.AccessDept, des: string, level: string) => { const cur = { ...(m.designations[d.id] || {}) }; if (level) cur[des] = level; else delete cur[des]; save({ designations: { ...m.designations, [d.id]: cur } }, `${d.name}: designation ${des} ${level ? '= ' + level : 'unmapped'}`); };
-  const memberOf = (email: string, deptId: string) => m.members.find(x => x.deptId === deptId && String(x.email || '').toLowerCase() === email.toLowerCase());
-  const isEx = (em: string, deptId: string) => m.excluded.some(x => x.deptId === deptId && String(x.email || '').toLowerCase() === em.toLowerCase());
-  const mapUser = (u: any, d: S.AccessDept, on: boolean, level?: string) => { const em = String(u.email || '').toLowerCase(); const rest = m.members.filter(x => !(x.deptId === d.id && String(x.email || '').toLowerCase() === em));
-    save({ members: on ? [...rest, { email: em, deptId: d.id, level: level ?? (memberOf(em, d.id)?.level || '') }] : rest, excluded: m.excluded.filter(x => !(x.deptId === d.id && String(x.email || '').toLowerCase() === em)) }, `${u.name} ${on ? 'mapped to' : 'removed from'} ${d.name}${on && level ? ' at ' + level : ''}`); };
-  // Take someone out of a department even when they are in it by "everyone", designation or Users department.
-  const takeOut = (u: any, d: S.AccessDept) => { const em = String(u.email || '').toLowerCase();
-    save({ members: m.members.filter(x => !(x.deptId === d.id && String(x.email || '').toLowerCase() === em)), excluded: [...m.excluded.filter(x => !(x.deptId === d.id && String(x.email || '').toLowerCase() === em)), { email: em, deptId: d.id }] }, `${u.name} taken out of ${d.name}`); };
-  // Fill from today's access: puts each person into Staffing and Business Development when they can already open it, so turning the switch on removes nobody by surprise.
-  const fill = () => { const members: S.DeptMember[] = [...m.members];
-    users.forEach(u => { if (S.deptAutoAll(u, admin)) return; const em = String(u.email || '').toLowerCase();
-      [['staffing', S.staffAnyAccessLegacy(u.email, admin)], ['bd', S.crmAnyAccessLegacy(u.email, admin)]].forEach(([id, can]: any) => { if (can && !members.some(x => x.deptId === id && x.email === em)) members.push({ email: em, deptId: id, level: '' }); }); });
-    save({ members }, 'filled the mapping from today\'s access'); };
-  const chip = 'text-[11px] px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-60';
-  return (
-    <S.Card className="p-4">
-      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Departments &amp; levels</div>
-      <div className="text-xs text-slate-400 mb-3">Set up departments (PMS, Staffing, Business Development, or your own), name each department's L1 to L7 levels, map designations to a level, then map people. A person can be in several departments, with a separate level in each. Super Admin and L1 are mapped to every department automatically.</div>
-      <div className={`rounded-xl border p-3 mb-4 ${m.enabled ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
-        <label className="flex items-start gap-2 text-sm text-slate-800"><input type="checkbox" disabled={!canEdit} checked={m.enabled} onChange={e => save({ enabled: e.target.checked }, `menu follows department mapping ${e.target.checked ? 'ON' : 'OFF'}`)} className="mt-1" />
-          <span><b>Menu follows department mapping</b><br/><span className="text-xs text-slate-500">{m.enabled ? 'ON: Staffing and CRM (Business Development) show only for people mapped to them. PMS stays open to everyone unless you change it below.' : 'OFF: nothing changes. Everyone sees what they see today. Set up the mapping first, then switch this on.'}</span></span></label>
-        {canEdit && <button onClick={fill} className="mt-2 text-xs bg-white border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50">Fill mapping from today's access</button>}
-      </div>
-      {msg && <div className="text-xs text-red-600 mb-2">{msg}</div>}
-      <div className="space-y-2">
-        {m.departments.map(d => {
-          const isOpen = open === d.id; const mapped = users.filter(u => S.inDept(u.email, { ...admin, [S.DEPT_MAP_KEY]: { ...(admin?.[S.DEPT_MAP_KEY] || {}), enabled: true } }, d.id));
-          return (
-            <div key={d.id} className="border border-slate-200 rounded-xl">
-              <div className="flex items-center gap-2 px-3 py-2">
-                <button onClick={() => setOpen(isOpen ? null : d.id)} className="text-slate-400 w-4">{isOpen ? '▼' : '▶'}</button>
-                {editName?.id === d.id
-                  ? <input autoFocus value={editName.v} onChange={e => setEditName({ id: d.id, v: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') renameDept(d.id, editName.v); if (e.key === 'Escape') setEditName(null); }} className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-sm" />
-                  : <button onClick={() => setOpen(isOpen ? null : d.id)} className="flex-1 text-left text-sm font-medium text-slate-800">{d.name}{d.kind !== 'custom' && <span className="ml-2 text-[10px] font-normal text-slate-400">{d.kind === 'pms' ? 'menu: PMS' : d.kind === 'staffing' ? 'menu: Staffing' : 'menu: CRM'}</span>}</button>}
-                <span className="text-xs text-slate-400">{mapped.length} {mapped.length === 1 ? 'person' : 'people'}</span>
-                {canEdit && (editName?.id === d.id
-                  ? <><button onClick={() => renameDept(d.id, editName.v)} className="text-xs text-brand-600">Save</button><button onClick={() => setEditName(null)} className="text-xs text-slate-400">Cancel</button></>
-                  : <><button onClick={() => setEditName({ id: d.id, v: d.name })} className="text-xs text-slate-400 hover:text-brand-600">Edit</button>{d.kind === 'custom' && <button onClick={() => delDept(d)} className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button>}</>)}
-              </div>
-              {isOpen && (
-                <div className="border-t border-slate-100 px-3 py-3 space-y-4">
-                  {d.kind === 'pms' && <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" disabled={!canEdit} checked={d.everyone !== false} onChange={e => setEveryone(d, e.target.checked)} /> Everyone is mapped to PMS (keeps the PMS team exactly as it is today). Exception: people mapped to Staffing do not get PMS unless they are L2 or above, or you add them here.</label>}
-                  {d.kind !== 'pms' && <div>
-                    <div className="text-xs font-medium text-slate-600 mb-1.5">Level names</div>
-                    <div className="grid sm:grid-cols-4 gap-2">{S.DEPT_LEVELS.map(l => <div key={l} className="flex items-center gap-1.5"><span className="text-[11px] font-mono text-slate-400 w-6">{l}</span><input disabled={!canEdit} defaultValue={d.levels[l] || ''} onBlur={e => { if (e.target.value !== (d.levels[l] || '')) setLevelName(d, l, e.target.value.trim()); }} placeholder="Name" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1 text-xs" /></div>)}</div>
-                  </div>}
-                  {d.kind !== 'pms' && <div>
-                    <div className="text-xs font-medium text-slate-600 mb-1.5">Designations in this department <span className="text-slate-400 font-normal">(everyone with that designation is mapped at the level you pick)</span></div>
-                    <div className="flex flex-wrap gap-2">{desigs.map(des => <label key={des} className="flex items-center gap-1 text-xs text-slate-600"><span>{des}</span>
-                      <select disabled={!canEdit} value={(m.designations[d.id] || {})[des] || ''} onChange={e => mapDesig(d, des, e.target.value)} className={chip}><option value="">not mapped</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{l}{d.levels[l] ? ` · ${d.levels[l]}` : ''}</option>)}</select></label>)}</div>
-                  </div>}
-                  {(() => {
-                    const lvOf = (u: any) => d.kind === 'pms' ? (u.level || S.designationHierarchyLevel(u.designation, admin) || '') : (S.deptLevelOf(u, viewAdmin, d.id) || (S.deptAutoAll(u, admin) ? (u.level || S.designationHierarchyLevel(u.designation, admin) || 'L1') : ''));
-                    const rows = users.filter(u => S.inDept(u.email, viewAdmin, d.id)).map(u => ({ u, lv: lvOf(u), auto: S.deptAutoAll(u, admin), mem: memberOf(u.email, d.id), via: !!(m.designations[d.id] || {})[u.designation], byDept: S.deptByUserDept(u, d) }))
-                      .sort((a, b) => (a.lv || 'Z').localeCompare(b.lv || 'Z') || a.u.name.localeCompare(b.u.name));
-                    const rest = users.filter(u => !S.inDept(u.email, viewAdmin, d.id));
-                    return (<div>
-                      <div className="text-xs font-medium text-slate-600 mb-1.5">People in {d.name} ({rows.length})</div>
-                      <div className="space-y-1 max-h-72 overflow-y-auto">
-                        {rows.map(({ u, lv, auto, mem, via, byDept }) => (
-                          <div key={u.id || u.email} className="flex items-center gap-2 text-xs bg-slate-50 rounded-lg px-2.5 py-1.5">
-                            <span className="flex-1 text-slate-700 truncate">{u.name} <span className="text-slate-400">· {u.designation || 'no designation'}</span></span>
-                            {d.kind !== 'pms' && mem && !auto ? <select disabled={!canEdit} value={mem.level} onChange={e => mapUser(u, d, true, e.target.value)} className={chip}><option value="">level…</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{l}{d.levels[l] ? ` · ${d.levels[l]}` : ''}</option>)}</select>
-                              : <span className="text-slate-500">{lv ? `${lv}${d.levels[lv] ? ' · ' + d.levels[lv] : ''}` : 'no level'}</span>}
-                            <span className="text-[10px] text-slate-400 w-28 text-right">{auto ? 'automatic' : mem ? 'mapped' : via ? 'by designation' : byDept ? 'by department' : d.kind === 'pms' ? 'everyone' : ''}</span>
-                            {canEdit && !auto ? <button onClick={() => (mem && !via && !byDept && d.kind !== 'pms') ? mapUser(u, d, false) : takeOut(u, d)} title="Remove from this department" className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button> : <span className="w-3.5" />}
-                          </div>))}
-                        {!rows.length && <div className="text-xs text-slate-400">Nobody yet.</div>}
-                      </div>
-                      {canEdit && rest.length > 0 && <div className="flex items-center gap-2 mt-2"><span className="text-xs text-slate-500">{d.kind === 'pms' ? 'Give PMS to a person' : 'Add a person'}</span>
-                        <select value="" onChange={e => { const u = users.find(x => (x.id || x.email) === e.target.value); if (u) mapUser(u, d, true); }} className={chip}><option value="">Pick…</option>{rest.map(u => <option key={u.id || u.email} value={u.id || u.email}>{u.name} · {u.designation || 'no designation'}</option>)}</select>
-                        <span className="text-[11px] text-slate-400">{d.kind === 'pms' ? 'For a Staffing person who is below L2 but must still use PMS.' : 'then choose their level in this department. A person\'s designation (set in Users) is the same everywhere.'}</span></div>}
-                      {m.excluded.some(x => x.deptId === d.id) && <div className="mt-2 text-xs text-slate-500">Taken out: {m.excluded.filter(x => x.deptId === d.id).map(x => { const u = users.find(y => String(y.email || '').toLowerCase() === String(x.email || '').toLowerCase()); return u ? <span key={x.email} className="inline-flex items-center gap-1 mr-2 bg-amber-50 border border-amber-100 rounded-full px-2 py-0.5">{u.name}{canEdit && <button onClick={() => mapUser(u, d, false)} className="text-brand-600 hover:underline">restore</button>}</span> : null; })}</div>}
-                    </div>);
-                  })()}
-                  {d.kind === 'pms' && <div className="text-xs text-slate-400">PMS levels (L1 to L9) and permissions are set in Users and in the permission table above. They are not changed here.</div>}
-                  {d.kind === 'custom' && <div className="text-xs text-slate-400">This department has no menu section of its own yet. It is a place to keep levels and people together.</div>}
-                </div>)}
-            </div>);
-        })}
-      </div>
-      {canEdit && <div className="flex gap-1.5 mt-3"><input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addDept(); } }} placeholder="New department, e.g. Accounts" className="flex-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm" /><button onClick={addDept} className="text-xs bg-brand-500 hover:bg-brand-600 text-white rounded-lg px-3 py-1.5 whitespace-nowrap">+ Add</button></div>}
-    </S.Card>
-  );
-}
-
 // CRM roles & permissions (Roles & Permissions tab): pick the designations (and hierarchy levels) that may use CRM and
 // what each can do in every CRM section. Super Admin always has full rights. Reading and saving are enforced in the
 // database too; deleting a single record is enforced in the app.
@@ -443,9 +331,7 @@ function CrmAccessCard({ canEdit }: { canEdit: boolean }){
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const rules = S.crmRules(admin);
   const names: string[] = Array.from(new Set([...S.designationsList(admin), ...S.DEFAULT_CRM_ACCESS.designations, ...rules.filter(r => r.kind === 'designation').map(r => r.name)]));
-  const save = (next: S.CrmRule[], what: string) => { patchAdmin(S.CRM_ACCESS_KEY, { rules: S.withCrmL1(next) }); logActivity({ module: 'Administration', action: `CRM roles & permissions: ${what}` }); };
-  const savedCrm = Array.isArray((admin as any)?.[S.CRM_ACCESS_KEY]?.rules); const l1Stored = savedCrm && ((admin as any)[S.CRM_ACCESS_KEY].rules as S.CrmRule[]).some(r => r.kind === 'level' && r.name === 'L1' && Object.values(r.rights || {}).every(v => v === 'Full'));
-  React.useEffect(() => { if (canEdit && savedCrm && !l1Stored) patchAdmin(S.CRM_ACCESS_KEY, { rules: S.withCrmL1((admin as any)[S.CRM_ACCESS_KEY].rules) }); }, [canEdit, savedCrm, l1Stored]); // L1 is mandatory: store it so the database sees it too
+  const save = (next: S.CrmRule[], what: string) => { patchAdmin(S.CRM_ACCESS_KEY, { rules: next }); logActivity({ module: 'Administration', action: `CRM roles & permissions: ${what}` }); };
   const has = (kind: string, name: string) => rules.some(r => r.kind === kind && r.name.toLowerCase() === name.toLowerCase());
   const toggle = (kind: 'designation' | 'level', name: string) => has(kind, name)
     ? save(rules.filter(r => !(r.kind === kind && r.name.toLowerCase() === name.toLowerCase())), `removed ${kind} ${name}`)
@@ -459,7 +345,7 @@ function CrmAccessCard({ canEdit }: { canEdit: boolean }){
   return (
     <S.Card className="p-4 overflow-x-auto">
       <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> CRM roles &amp; permissions</div>
-      <div className="text-xs text-slate-400 mb-3">Choose who can use CRM and what they can do in each part of it. Super Admin always has full rights. L1 is mandatory and always has full rights; every other level is optional.</div>
+      <div className="text-xs text-slate-400 mb-3">Choose who can use CRM and what they can do in each part of it. Super Admin always has full rights.  Levels mean whatever you decide: nothing is automatic.</div>
       <div className="grid sm:grid-cols-4 gap-2 mb-4 text-[11px] text-slate-500">
         <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">None</b><br/>Cannot see that part. It is hidden from the menu.</div>
         <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">View</b><br/>Can open and read. Cannot add, change or delete.</div>
@@ -472,7 +358,7 @@ function CrmAccessCard({ canEdit }: { canEdit: boolean }){
       </div>
       <div className="text-xs font-medium text-slate-600 mb-1.5">2. Hierarchy levels that can access CRM <span className="text-slate-400 font-normal">(everyone at that level, whatever their designation)</span></div>
       <div className="flex flex-wrap gap-2 mb-4">
-        {S.HIERARCHY_LEVELS.map((l: string) => <button key={l} disabled={!canEdit || l === 'L1'} title={l === 'L1' ? 'L1 is mandatory and always has full rights' : undefined} onClick={() => toggle('level', l)} className={chip(has('level', l))}>{has('level', l) ? '✓ ' : ''}{l}{l === 'L1' ? ' (mandatory)' : ''}</button>)}
+        {S.HIERARCHY_LEVELS.map((l: string) => <button key={l} disabled={!canEdit} onClick={() => toggle('level', l)} className={chip(has('level', l))}>{has('level', l) ? '✓ ' : ''}{l}</button>)}
       </div>
       <div className="text-xs font-medium text-slate-600 mb-1.5">3. What each can do</div>
       <table className="w-full text-sm min-w-[980px]">
@@ -486,8 +372,8 @@ function CrmAccessCard({ canEdit }: { canEdit: boolean }){
             <S.Td><span className="text-xs text-emerald-700">Yes</span></S.Td>
           </tr>
           {rules.map(r => (
-            <tr key={r.kind + r.name} className={r.kind === 'level' && r.name === 'L1' ? 'pointer-events-none opacity-80 bg-violet-50/40' : ''}>
-              <S.Td className="font-medium whitespace-nowrap">{r.name}<div className="text-[10px] font-normal text-slate-400">{r.kind === 'level' ? (r.name === 'L1' ? 'hierarchy level · mandatory, full' : 'hierarchy level') : 'designation'}</div></S.Td>
+            <tr key={r.kind + r.name} >
+              <S.Td className="font-medium whitespace-nowrap">{r.name}<div className="text-[10px] font-normal text-slate-400">{r.kind === 'level' ? 'level' : 'designation'}</div></S.Td>
               <S.Td><select disabled={!canEdit} value="" onChange={e => setAll(r, e.target.value)} className="text-xs border border-slate-200 rounded-lg px-1.5 py-1 disabled:opacity-60"><option value="">—</option>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></S.Td>
               {S.CRM_SECTIONS.map(x => { const v = r.rights?.[x.id] || 'None'; return (
                 <S.Td key={x.id}><select disabled={!canEdit} value={v} onChange={e => setRight(r, x.id, e.target.value)} className={`${sel} ${tone(v)}`}>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></S.Td>
@@ -503,8 +389,7 @@ function CrmAccessCard({ canEdit }: { canEdit: boolean }){
   );
 }
 
-// Staffing roles & permissions (Roles & Permissions tab). The staffing ladder, bottom to top: Site Supervisor (L5) -> Key Accounts Officer (L4)
-// -> Staffing In-charge (L3) -> Operations Manager (L2) -> COO (L1); BD, Accounts and HRM take part from outside the ladder.
+// Staffing roles & permissions (Roles & Permissions tab). A row's "role" is only a preset of responsibilities; levels and who sits at them are set by hand.
 // Each row below says WHO (a designation or hierarchy level), their staffing ROLE, whether they see ALL clients or only ASSIGNED ones,
 // what they can do on every page, and their DUTIES. Super Admin always has full rights. View/Edit is enforced in the database;
 // the assigned-clients limit and deleting a single record are enforced in the app.
@@ -514,9 +399,7 @@ function StaffAccessCard({ canEdit }: { canEdit: boolean }){
   const rules = S.staffRules(admin);
   const designations: string[] = Array.from(new Set([...S.designationsList(admin), ...rules.filter(r => r.kind === 'designation').map(r => r.name)]));
   const saved = Array.isArray((admin as any)?.[S.STAFF_ACCESS_KEY]?.rules);
-  const save = (next: S.CrmRule[], what: string) => { patchAdmin(S.STAFF_ACCESS_KEY, { rules: S.withStaffL1(next) }); logActivity({ module: 'Administration', action: `Staffing roles & permissions: ${what}` }); };
-  const l1Stored = saved && ((admin as any)[S.STAFF_ACCESS_KEY].rules as S.CrmRule[]).some(r => r.kind === 'level' && r.name === 'L1' && Object.values(r.rights || {}).every(v => v === 'Full'));
-  React.useEffect(() => { if (canEdit && saved && !l1Stored) patchAdmin(S.STAFF_ACCESS_KEY, { rules: S.withStaffL1((admin as any)[S.STAFF_ACCESS_KEY].rules) }); }, [canEdit, saved, l1Stored]); // L1 is mandatory: store it so the database sees it too
+  const save = (next: S.CrmRule[], what: string) => { patchAdmin(S.STAFF_ACCESS_KEY, { rules: next }); logActivity({ module: 'Administration', action: `Staffing roles & permissions: ${what}` }); };
   const upd = (i: number, p: Partial<S.CrmRule>, what: string) => save(rules.map((x, j) => j === i ? { ...x, ...p } : x), what);
   const setRight = (i: number, section: string, right: string) => upd(i, { rights: { ...rules[i].rights, [section]: right } }, `${rules[i].name}: ${section} = ${right}`);
   const setAll = (i: number, right: string) => right && upd(i, { rights: S.staffRuleRights(right) }, `${rules[i].name}: all pages = ${right}`);
@@ -533,22 +416,17 @@ function StaffAccessCard({ canEdit }: { canEdit: boolean }){
     <S.Card className="p-4">
       <div className="flex items-start justify-between gap-3 flex-wrap mb-1">
         <div><div className="font-semibold text-slate-800 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Staffing roles &amp; permissions</div>
-          <div className="text-xs text-slate-400 mt-0.5">Who can use Staffing, which clients they see, what they can do on each page and what they are responsible for. Super Admin always has full rights. L1 is mandatory and always has full rights; every other level is optional.</div></div>
+          <div className="text-xs text-slate-400 mt-0.5">Who can use Staffing, which clients they see, what they can do on each page and what they are responsible for. Super Admin always has full rights.  Levels mean whatever you decide: nothing is automatic.</div></div>
         {canEdit && <div className="flex gap-2"><button onClick={recommended} className="text-xs px-3 py-1.5 rounded-lg bg-brand-500 text-white hover:bg-brand-600">Use recommended setup</button><button onClick={addRow} className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50">+ Add a row</button></div>}
       </div>
 
-      <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 my-3">
-        <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-2">The staffing ladder (top to bottom)</div>
-        <div className="grid md:grid-cols-5 gap-2">{S.STAFF_ROLES.slice(0, 5).map((r, i) => <div key={r.id} className="rounded-lg bg-white border border-slate-200 p-2"><div className="flex items-center gap-1.5 mb-1"><span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${roleTone[r.id]}`}>{r.short}</span><span className="text-xs font-medium text-slate-700">{r.label}</span></div><div className="text-[10.5px] text-slate-400 leading-snug">{r.what}</div>{i < 4 && <div className="text-[10px] text-slate-300 mt-1">reports to ↑ {S.STAFF_ROLES[i + 1].label}</div>}</div>)}</div>
-        <div className="grid md:grid-cols-3 gap-2 mt-2">{S.STAFF_ROLES.slice(5).map(r => <div key={r.id} className="rounded-lg bg-white border border-dashed border-slate-300 p-2"><div className="flex items-center gap-1.5 mb-1"><span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${roleTone[r.id]}`}>{r.short}</span><span className="text-xs font-medium text-slate-700">{r.label}</span></div><div className="text-[10.5px] text-slate-400 leading-snug">{r.what}</div></div>)}</div>
-      </div>
-      {!saved && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mb-3">The table has not been saved yet, so only L1 (full) and L2 (view) can use Staffing. Click “Use recommended setup” to create the rows for every role, then adjust.</div>}
+      {!saved && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mb-3">The table has not been saved yet, so only the default rows apply. Click “Use recommended setup” to create the rows for every role, then adjust.</div>}
 
       <div className="space-y-3">
         {rules.map((r, i) => { const role = S.STAFF_ROLES.find(x => x.id === r.role); return (
-          <div key={i} className={`rounded-xl border border-slate-200 bg-white overflow-hidden ${r.kind === 'level' && r.name === 'L1' ? 'pointer-events-none opacity-80' : ''}`}>
+          <div key={i} className={`rounded-xl border border-slate-200 bg-white overflow-hidden `}>
             <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100">
-              <select disabled={!canEdit} value={r.role || ''} onChange={e => setRole(i, e.target.value)} className={`${field} font-medium ${r.role ? roleTone[r.role] : ''}`}><option value="">Role…</option>{S.STAFF_ROLES.map(x => <option key={x.id} value={x.id}>{x.short} · {x.label}</option>)}</select>
+              <select disabled={!canEdit} value={r.role || ''} onChange={e => setRole(i, e.target.value)} className={`${field} font-medium ${r.role ? roleTone[r.role] : ''}`}><option value="">Responsibility preset…</option>{S.STAFF_ROLES.map(x => <option key={x.id} value={x.id}>{x.label} (preset)</option>)}</select>
               <span className="text-[11px] text-slate-400">applies to</span>
               <select disabled={!canEdit} value={r.kind} onChange={e => upd(i, { kind: e.target.value as any, name: e.target.value === 'level' ? 'L1' : (designations[0] || '') }, `${r.name}: match by ${e.target.value}`)} className={field}><option value="designation">designation</option><option value="level">hierarchy level</option></select>
               {r.kind === 'level'
