@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Btn, MiniTiles, Toolbar, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
+import { Drawer, Btn, ErrChip, Section, Grid, Seg, Callout, MiniTiles, Toolbar, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
 
 const blank = (today: string, me: string) => ({ id: S.uid('OPN'), createdAt: today, clientId: '', dept: '', position: '', needed: '', filled: 0, dateNeeded: '', owner: me, status: 'Open', remarks: '', updatedOn: today, closedOn: '', log: [] as any[] });
 
@@ -85,22 +85,32 @@ export default function StaffHiring() {
       </div></S.Card>
 
       {rec && (
-        <Drawer title={isNew ? 'New opening' : `${rec.position} · ${cn(rec.clientId)}`} sub={isNew ? undefined : `Added ${fmtDate(rec.createdAt)} · updated ${fmtDate(rec.updatedOn)}`} onClose={close}
-          footer={cap.edit ? <><Btn onClick={save}>{isNew ? 'Add' : 'Save changes'}</Btn><Btn kind="ghost" onClick={close}>Cancel</Btn>{err && <span className="text-xs text-red-600 ml-2">{err}</span>}{!isNew && cap.del && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}</> : <><Btn kind="ghost" onClick={close}>Close</Btn><span className="text-xs text-slate-400 ml-2">View only</span></>}>
+        <Drawer icon="users" title={isNew ? 'New opening' : `${rec.position} · ${cn(rec.clientId)}`} sub={isNew ? 'A position the client needs filled.' : `Added ${fmtDate(rec.createdAt)} · updated ${fmtDate(rec.updatedAt || rec.updatedOn)}`} onClose={close}
+          footer={cap.edit ? <><Btn onClick={save}>{isNew ? 'Add opening' : 'Save changes'}</Btn><Btn kind="ghost" onClick={close}>Cancel</Btn><ErrChip>{err}</ErrChip>{!isNew && cap.del && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}</> : <><Btn kind="ghost" onClick={close}>Close</Btn><span className="text-xs text-slate-400 ml-2">View only</span></>}>
           <fieldset disabled={!cap.edit} className="min-w-0 border-0 p-0 m-0">
-            <div className="grid grid-cols-2 gap-3">
-              <L t="Client *" span><select className={inputCls} value={rec.clientId} onChange={e => { const c = clients.list.find(x => x.id === e.target.value); patch({ clientId: e.target.value, dept: '', owner: rec.owner || c?.ownerEmail || '' }); }}><option value="">—</option>{usable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>
-              <L t="Department *"><input className={inputCls} list="staff-depts" value={rec.dept} onChange={e => patch({ dept: e.target.value })} placeholder="Pick or type" /></L>
-              <datalist id="staff-depts">{(rc?.depts || []).map((d: any) => <option key={d.id} value={d.name} />)}</datalist>
-              <L t="Position *"><input className={inputCls} value={rec.position} onChange={e => patch({ position: e.target.value })} placeholder="e.g. Housekeeping staff" /></L>
-              <L t="People needed *"><input type="number" min={1} className={inputCls} value={rec.needed} onChange={e => patch({ needed: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
-              <L t="Positions filled so far"><input type="number" min={0} className={inputCls} value={rec.filled} onChange={e => patch({ filled: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
-              <L t="Needed by"><input type="date" className={inputCls} value={rec.dateNeeded || ''} onChange={e => patch({ dateNeeded: e.target.value })} /></L>
-              <L t="Handled by"><select className={inputCls} value={rec.owner || ''} onChange={e => patch({ owner: e.target.value })}><option value="">—</option>{users.map((u: any) => <option key={u.email} value={u.email}>{u.name}</option>)}</select></L>
-              <L t="Status" span hint="Set from the numbers: Filled when all are filled, Partly filled when some are. Choose In progress while hiring is under way, or Cancelled."><select className={inputCls} value={rec.status} onChange={e => patch({ status: e.target.value })}>{T.HIRING_STATUSES.map(s => <option key={s}>{s}</option>)}</select></L>
-              <L t="Remarks (targets, blockers)" span><textarea rows={3} className={inputCls} value={rec.remarks || ''} onChange={e => patch({ remarks: e.target.value })} /></L>
-            </div>
-            {!isNew && (rec.log || []).length > 0 && <div className="mt-5"><div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">History</div>{[...rec.log].reverse().slice(0, 8).map((l: any, i: number) => <div key={i} className="text-xs text-slate-600"><span className="text-slate-400">{fmtDate(l.date)}</span> · {l.status} · {l.filled} filled · {l.by}</div>)}</div>}
+            <Section title="Where and what" icon="building">
+              <Grid>
+                <L t="Client *" span><select className={inputCls} value={rec.clientId} onChange={e => { const c = clients.list.find(x => x.id === e.target.value); patch({ clientId: e.target.value, dept: '', owner: rec.owner || c?.ownerEmail || '' }); }}><option value="">Select client</option>{usable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>
+                <L t="Department *"><input className={inputCls} list="staff-depts" value={rec.dept} onChange={e => patch({ dept: e.target.value })} placeholder="Pick or type" /></L>
+                <datalist id="staff-depts">{(rc?.depts || []).map((d: any) => <option key={d.id} value={d.name} />)}</datalist>
+                <L t="Position *"><input className={inputCls} value={rec.position} onChange={e => patch({ position: e.target.value })} placeholder="e.g. Housekeeping staff" /></L>
+              </Grid>
+            </Section>
+            <Section title="Numbers and timing" icon="clock">
+              <Grid>
+                <L t="People needed *"><input type="number" min={1} className={inputCls} value={rec.needed} onChange={e => patch({ needed: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
+                <L t="Positions filled so far"><input type="number" min={0} className={inputCls} value={rec.filled} onChange={e => patch({ filled: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
+                <div className="col-span-full"><div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${Number(rec.needed) ? Math.min(100, (Number(rec.filled) || 0) / Number(rec.needed) * 100) : 0}%` }} /></div><div className="text-[11px] text-slate-400 mt-1">{Number(rec.needed) ? `${Math.max(0, Number(rec.needed) - (Number(rec.filled) || 0))} still to fill` : 'Enter how many are needed'}</div></div>
+                <L t="Needed by"><input type="date" className={inputCls} value={rec.dateNeeded || ''} onChange={e => patch({ dateNeeded: e.target.value })} /></L>
+                <L t="Handled by"><select className={inputCls} value={rec.owner || ''} onChange={e => patch({ owner: e.target.value })}><option value="">—</option>{users.map((u: any) => <option key={u.email} value={u.email}>{u.name}</option>)}</select></L>
+              </Grid>
+            </Section>
+            <Section title="Status" icon="flag" hint="Set from the numbers when you save">
+              <Seg options={['Open', 'In progress', 'Cancelled']} value={['Open', 'In progress', 'Cancelled'].includes(rec.status) ? rec.status : 'In progress'} onChange={v => patch({ status: v })} />
+              <div className="mt-2"><Callout>Filled and Partly filled are set automatically from the numbers above. Pick In progress while hiring is under way, or Cancelled to close it without filling.</Callout></div>
+              <div className="mt-3"><L t="Remarks (targets, blockers)"><textarea rows={3} className={inputCls} value={rec.remarks || ''} onChange={e => patch({ remarks: e.target.value })} /></L></div>
+            </Section>
+            {!isNew && (rec.log || []).length > 0 && <Section title="History" icon="clock">{[...rec.log].reverse().slice(0, 8).map((l: any, i: number) => <div key={i} className="text-xs text-slate-600"><span className="text-slate-400">{fmtDate(l.date)}</span> · {l.status} · {l.filled} filled · {l.by}</div>)}</Section>}
           </fieldset>
         </Drawer>
       )}

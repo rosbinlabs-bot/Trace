@@ -2,7 +2,7 @@ import React from 'react';
 import { useLocation } from 'react-router-dom';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Modal, Btn, MiniTiles, Toolbar, inputCls, fmtDate, L, H, FileBox, StatusPill, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
+import { Drawer, Modal, Btn, ErrChip, Section, Grid, Seg, Money, AddLink, XBtn, Callout, MiniTiles, Toolbar, inputCls, fmtDate, L, H, FileBox, StatusPill, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
 
 const rowBlank = (k: string) => k === 'contacts' ? { name: '', designation: '', phone: '', email: '' } : { name: '', location: '', state: T.STAFF_STATES[0] };
 
@@ -145,97 +145,97 @@ export default function StaffClients() {
       </S.Card>
 
       {rec && (
-        <Drawer wide title={isNew ? 'New staffing client' : rec.name || 'Client'} sub={isNew ? undefined : `Added ${fmtDate(rec.createdAt)}${rec.updatedAt && rec.updatedAt !== rec.createdAt ? ` · updated ${fmtDate(rec.updatedAt)}` : ''}`} onClose={close}
-          footer={cap.edit ? <><Btn onClick={save}>{isNew ? 'Add' : 'Save changes'}</Btn><Btn kind="ghost" onClick={close}>Cancel</Btn>{err && <span className="text-xs text-red-600 ml-2">{err}</span>}{!isNew && cap.del && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}</> : <><Btn kind="ghost" onClick={close}>Close</Btn><span className="text-xs text-slate-400 ml-2">View only</span></>}>
+        <Drawer wide icon="building" title={isNew ? 'New staffing client' : rec.name || 'Client'} sub={isNew ? 'Company, contract, fees, people and headcount. Only the company name is required.' : `Added ${fmtDate(rec.createdAt)}${rec.updatedAt && rec.updatedAt !== rec.createdAt ? ` · updated ${fmtDate(rec.updatedAt)}` : ''}`} onClose={close}
+          footer={cap.edit ? <><Btn onClick={save}>{isNew ? 'Add client' : 'Save changes'}</Btn><Btn kind="ghost" onClick={close}>Cancel</Btn><ErrChip>{err}</ErrChip>{!isNew && cap.del && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}</> : <><Btn kind="ghost" onClick={close}>Close</Btn><span className="text-xs text-slate-400 ml-2">View only</span></>}>
           <fieldset disabled={!cap.edit} className="min-w-0 border-0 p-0 m-0">
-            <div className="flex items-center gap-3 mb-3"><StatusPill v={rec.status} />{!isNew && cap.edit && <button type="button" onClick={() => { setStatusFor(rec); setStTo(''); setStWhy(''); }} className="text-xs text-brand-600 hover:underline">Change status</button>}{rec.status === 'Onboarding' && !isNew && <span className="text-xs text-slate-400">Becomes Active when L1 approves the onboarding.</span>}</div>
-            <div className="grid grid-cols-2 gap-3">
-              <L t={<>Company name <span className="text-red-500">*</span></>} span><input className={inputCls} value={rec.name} onChange={e => patch({ name: e.target.value })} /></L>
-              <L t="GST number"><input className={inputCls} value={rec.gst || ''} onChange={e => patch({ gst: e.target.value })} placeholder="32ABCDE1234F1Z5" /></L>
-              <L t="PAN"><input className={inputCls} value={rec.pan || ''} onChange={e => patch({ pan: e.target.value })} placeholder="ABCDE1234F" /></L>
-              <L t="Contract start"><input type="date" className={inputCls} value={rec.contractStart || ''} onChange={e => patch({ contractStart: e.target.value })} /></L>
-              <L t="Contract end"><input type="date" className={inputCls} value={rec.contractEnd || ''} onChange={e => patch({ contractEnd: e.target.value })} /></L>
-              <L t="Notice period (days)"><input type="number" min={0} className={inputCls} value={rec.noticeDays ?? ''} onChange={e => patch({ noticeDays: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
-              <L t="Account owner (key accounts)"><select className={inputCls} value={rec.ownerEmail || ''} onChange={e => patch({ ownerEmail: e.target.value })}><option value="">—</option>{users.map((u: any) => <option key={u.email} value={u.email}>{u.name}{u.designation ? ` · ${u.designation}` : ''}</option>)}</select></L>
-              <L t="Agreement" span><FileBox value={rec.agreement} onChange={f => patch({ agreement: f })} disabled={!cap.edit} /></L>
-            </div>
+            <div className="flex items-center gap-3 mb-4"><StatusPill v={rec.status} />{!isNew && cap.edit && <button type="button" onClick={() => { setStatusFor(rec); setStTo(''); setStWhy(''); }} className="text-xs font-medium text-brand-600 hover:underline">Change status</button>}{rec.status === 'Onboarding' && !isNew && <span className="text-xs text-slate-400">Becomes Active when L1 approves the onboarding.</span>}</div>
 
-            <H>Management fee</H>
-            <div className="grid grid-cols-2 gap-3">
-              <L t="How we charge" span><select className={inputCls} value={rec.feeModel} onChange={e => patch({ feeModel: e.target.value })}>{T.FEE_MODELS.map(m => <option key={m}>{m}</option>)}</select></L>
-              {rec.feeModel === T.FEE_MODELS[0] ? <>
-                <L t="% on payroll cost"><input type="number" min={0} max={100} step="0.01" className={inputCls} value={rec.payrollPct ?? ''} onChange={e => patch({ payrollPct: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
-                <L t="% on other payments (bonus, expenses…)"><input type="number" min={0} max={100} step="0.01" className={inputCls} value={rec.otherPct ?? ''} onChange={e => patch({ otherPct: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
-              </> : <L t="Amount per worker per month (₹)" span><input type="number" min={0} className={inputCls} value={rec.perWorkerFee ?? ''} onChange={e => patch({ perWorkerFee: e.target.value === '' ? '' : Number(e.target.value) })} /></L>}
-              <L t="Payment terms (days)"><input type="number" min={0} className={inputCls} value={rec.paymentTermsDays ?? ''} onChange={e => patch({ paymentTermsDays: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
-            </div>
+            <Section title="Company and contract" icon="building">
+              <Grid>
+                <L t="Company name *" span><input className={inputCls} value={rec.name} onChange={e => patch({ name: e.target.value })} placeholder="Registered name of the client" /></L>
+                <L t="GST number"><input className={inputCls} value={rec.gst || ''} onChange={e => patch({ gst: e.target.value })} placeholder="32ABCDE1234F1Z5" /></L>
+                <L t="PAN"><input className={inputCls} value={rec.pan || ''} onChange={e => patch({ pan: e.target.value })} placeholder="ABCDE1234F" /></L>
+                <L t="Contract start"><input type="date" className={inputCls} value={rec.contractStart || ''} onChange={e => patch({ contractStart: e.target.value })} /></L>
+                <L t="Contract end"><input type="date" className={inputCls} value={rec.contractEnd || ''} onChange={e => patch({ contractEnd: e.target.value })} /></L>
+                <L t="Notice period (days)"><input type="number" min={0} className={inputCls} value={rec.noticeDays ?? ''} onChange={e => patch({ noticeDays: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
+                <L t="Account owner (key accounts)"><select className={inputCls} value={rec.ownerEmail || ''} onChange={e => patch({ ownerEmail: e.target.value })}><option value="">—</option>{users.map((u: any) => <option key={u.email} value={u.email}>{u.name}{u.designation ? ` · ${u.designation}` : ''}</option>)}</select></L>
+                <L t="Agreement" span><FileBox value={rec.agreement} onChange={f => patch({ agreement: f })} disabled={!cap.edit} /></L>
+              </Grid>
+            </Section>
 
-            <H>Payroll cycle</H>
-            <div className="grid grid-cols-2 gap-3">
-              <L t="Cycle starts on day"><input type="number" min={1} max={31} className={inputCls} value={rec.cycleFrom ?? ''} onChange={e => patch({ cycleFrom: e.target.value === '' ? '' : Number(e.target.value) })} placeholder="1, 25, 26…" /></L>
-              <L t="Cycle ends on day" hint="A cycle like 26 to 25 runs from the 26th to the 25th of the next month."><input type="number" min={1} max={31} className={inputCls} value={rec.cycleTo ?? ''} onChange={e => patch({ cycleTo: e.target.value === '' ? '' : Number(e.target.value) })} placeholder="30, 25…" /></L>
-            </div>
+            <Section title="Management fee and payroll cycle" icon="money" hint="How we charge, and when the client's payroll month runs">
+              <Grid>
+                <L t="How we charge" span><Seg options={T.FEE_MODELS} value={rec.feeModel} onChange={v => patch({ feeModel: v })} /></L>
+                {rec.feeModel === T.FEE_MODELS[0] ? <>
+                  <L t="% on payroll cost"><input type="number" min={0} max={100} step="0.01" className={inputCls} value={rec.payrollPct ?? ''} onChange={e => patch({ payrollPct: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
+                  <L t="% on other payments" hint="Bonus, expenses and so on"><input type="number" min={0} max={100} step="0.01" className={inputCls} value={rec.otherPct ?? ''} onChange={e => patch({ otherPct: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
+                </> : <L t="Amount per worker per month" span><Money value={rec.perWorkerFee} onChange={(v: any) => patch({ perWorkerFee: v })} /></L>}
+                <L t="Payment terms (days)"><input type="number" min={0} className={inputCls} value={rec.paymentTermsDays ?? ''} onChange={e => patch({ paymentTermsDays: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
+                <span />
+                <L t="Payroll cycle starts on day"><input type="number" min={1} max={31} className={inputCls} value={rec.cycleFrom ?? ''} onChange={e => patch({ cycleFrom: e.target.value === '' ? '' : Number(e.target.value) })} placeholder="1, 25, 26…" /></L>
+                <L t="Payroll cycle ends on day" hint="A cycle of 26 to 25 runs from the 26th to the 25th of the next month."><input type="number" min={1} max={31} className={inputCls} value={rec.cycleTo ?? ''} onChange={e => patch({ cycleTo: e.target.value === '' ? '' : Number(e.target.value) })} placeholder="30, 25…" /></L>
+              </Grid>
+            </Section>
 
-            <H>Contact people at the client</H>
-            {(rec.contacts || []).map((p: any, i: number) => (
-              <div key={i} className="grid grid-cols-4 gap-2 mb-2">
-                <input className={inputCls} placeholder="Name" value={p.name} onChange={e => setRow('contacts', i, { name: e.target.value })} />
-                <input className={inputCls} placeholder="Designation" value={p.designation} onChange={e => setRow('contacts', i, { designation: e.target.value })} />
-                <input className={inputCls} placeholder="Phone" value={p.phone} onChange={e => setRow('contacts', i, { phone: e.target.value })} />
-                <div className="flex gap-1"><input className={inputCls} placeholder="Email" value={p.email} onChange={e => setRow('contacts', i, { email: e.target.value })} />{cap.edit && <button type="button" title="Remove" onClick={() => patch({ contacts: rec.contacts.filter((_: any, j: number) => j !== i) })} className="text-slate-400 hover:text-red-500 px-1">×</button>}</div>
-              </div>))}
-            {cap.edit && <button type="button" onClick={() => patch({ contacts: [...(rec.contacts || []), rowBlank('contacts')] })} className="text-xs text-brand-600 hover:underline">+ Add contact</button>}
+            <Section title="Contact people at the client" icon="user" right={cap.edit && <AddLink onClick={() => patch({ contacts: [...(rec.contacts || []), rowBlank('contacts')] })}>Add contact</AddLink>}>
+              {(rec.contacts || []).map((p: any, i: number) => (
+                <div key={i} className="grid grid-cols-[1fr_1fr_1fr_1.3fr_1.75rem] gap-2 mb-2">
+                  <input className={inputCls} placeholder="Name" value={p.name} onChange={e => setRow('contacts', i, { name: e.target.value })} />
+                  <input className={inputCls} placeholder="Designation" value={p.designation} onChange={e => setRow('contacts', i, { designation: e.target.value })} />
+                  <input className={inputCls} placeholder="Phone" value={p.phone} onChange={e => setRow('contacts', i, { phone: e.target.value })} />
+                  <input className={inputCls} placeholder="Email" value={p.email} onChange={e => setRow('contacts', i, { email: e.target.value })} />
+                  {cap.edit ? <XBtn onClick={() => patch({ contacts: rec.contacts.filter((_: any, j: number) => j !== i) })} /> : <span />}
+                </div>))}
+              {!(rec.contacts || []).length && <div className="text-xs text-slate-400">No contacts added.</div>}
+            </Section>
 
-            <H>Sites and locations</H>
-            {(rec.sites || []).map((p: any, i: number) => (
-              <div key={i} className="grid grid-cols-3 gap-2 mb-2">
-                <input className={inputCls} placeholder="Site name" value={p.name} onChange={e => setRow('sites', i, { name: e.target.value })} />
-                <input className={inputCls} placeholder="Location / address" value={p.location} onChange={e => setRow('sites', i, { location: e.target.value })} />
-                <div className="flex gap-1"><select className={inputCls} value={p.state} onChange={e => setRow('sites', i, { state: e.target.value })}>{T.STAFF_STATES.map(s => <option key={s}>{s}</option>)}</select>{cap.edit && <button type="button" title="Remove" onClick={() => patch({ sites: rec.sites.filter((_: any, j: number) => j !== i) })} className="text-slate-400 hover:text-red-500 px-1">×</button>}</div>
-              </div>))}
-            {cap.edit && <button type="button" onClick={() => patch({ sites: [...(rec.sites || []), rowBlank('sites')] })} className="text-xs text-brand-600 hover:underline">+ Add site</button>}
+            <Section title="Escalation matrix" icon="shield" hint="Who to call, in order">
+              {(rec.escalation || []).map((p: any, i: number) => (
+                <div key={i} className="mb-3 last:mb-0 flex gap-3">
+                  <div className="flex flex-col items-center pt-1"><span className="w-6 h-6 rounded-full bg-brand-500 text-white text-[11px] font-semibold flex items-center justify-center">{i + 1}</span>{i < (rec.escalation.length - 1) && <span className="flex-1 w-px bg-brand-200 mt-1" />}</div>
+                  <div className="flex-1 min-w-0"><div className="text-[11px] font-medium text-slate-500 mb-1">{T.ESCALATION_LEVELS[i]}</div>
+                    <div className="grid grid-cols-4 gap-2">
+                      {(['name', 'designation', 'phone', 'email'] as const).map(f => <input key={f} className={inputCls} placeholder={f[0].toUpperCase() + f.slice(1)} value={p[f]} onChange={e => patch({ escalation: rec.escalation.map((x: any, j: number) => j === i ? { ...x, [f]: e.target.value } : x) })} />)}
+                    </div></div>
+                </div>))}
+            </Section>
 
-            <H>Escalation matrix</H>
-            {(rec.escalation || []).map((p: any, i: number) => (
-              <div key={i} className="mb-2">
-                <div className="text-[11px] text-slate-400 mb-1">{T.ESCALATION_LEVELS[i]}</div>
-                <div className="grid grid-cols-4 gap-2">
-                  <input className={inputCls} placeholder="Name" value={p.name} onChange={e => patch({ escalation: rec.escalation.map((x: any, j: number) => j === i ? { ...x, name: e.target.value } : x) })} />
-                  <input className={inputCls} placeholder="Designation" value={p.designation} onChange={e => patch({ escalation: rec.escalation.map((x: any, j: number) => j === i ? { ...x, designation: e.target.value } : x) })} />
-                  <input className={inputCls} placeholder="Phone" value={p.phone} onChange={e => patch({ escalation: rec.escalation.map((x: any, j: number) => j === i ? { ...x, phone: e.target.value } : x) })} />
-                  <input className={inputCls} placeholder="Email" value={p.email} onChange={e => patch({ escalation: rec.escalation.map((x: any, j: number) => j === i ? { ...x, email: e.target.value } : x) })} />
-                </div>
-              </div>))}
+            <Section title="Sites and locations" icon="pin" right={cap.edit && <AddLink onClick={() => patch({ sites: [...(rec.sites || []), rowBlank('sites')] })}>Add site</AddLink>}>
+              {(rec.sites || []).map((p: any, i: number) => (
+                <div key={i} className="grid grid-cols-[1fr_1.2fr_9rem_1.75rem] gap-2 mb-2">
+                  <input className={inputCls} placeholder="Site name" value={p.name} onChange={e => setRow('sites', i, { name: e.target.value })} />
+                  <input className={inputCls} placeholder="Location / address" value={p.location} onChange={e => setRow('sites', i, { location: e.target.value })} />
+                  <select className={inputCls} value={p.state} onChange={e => setRow('sites', i, { state: e.target.value })}>{T.STAFF_STATES.map(s => <option key={s}>{s}</option>)}</select>
+                  {cap.edit ? <XBtn onClick={() => patch({ sites: rec.sites.filter((_: any, j: number) => j !== i) })} /> : <span />}
+                </div>))}
+              {!(rec.sites || []).length && <div className="text-xs text-slate-400">No sites added.</div>}
+            </Section>
 
-            <H>Departments and headcount</H>
-            <div className="text-[11px] text-slate-400 mb-2">The client's own departments. Required is what the contract needs; deployed is what is on site now. Deployed is updated every Monday (use “Update counts” on the list).</div>
-            {(rec.depts || []).map((d: any, i: number) => (
-              <div key={d.id} className="grid grid-cols-[1fr_7rem_7rem_1.5rem] gap-2 mb-2 items-center">
-                <input className={inputCls} placeholder="Department (e.g. Housekeeping)" value={d.name} onChange={e => patch({ depts: rec.depts.map((x: any, j: number) => j === i ? { ...x, name: e.target.value } : x) })} />
-                <input type="number" min={0} className={inputCls} placeholder="Required" value={d.required ?? ''} onChange={e => patch({ depts: rec.depts.map((x: any, j: number) => j === i ? { ...x, required: e.target.value === '' ? '' : Number(e.target.value) } : x) })} />
-                <input type="number" min={0} className={inputCls} placeholder="Deployed" value={d.deployed ?? ''} onChange={e => patch({ depts: rec.depts.map((x: any, j: number) => j === i ? { ...x, deployed: e.target.value === '' ? '' : Number(e.target.value) } : x) })} />
-                {cap.edit && <button type="button" title="Remove" onClick={() => patch({ depts: rec.depts.filter((_: any, j: number) => j !== i) })} className="text-slate-400 hover:text-red-500">×</button>}
-              </div>))}
-            {cap.edit && <button type="button" onClick={() => patch({ depts: [...(rec.depts || []), { id: S.uid('DPT'), name: '', required: '', deployed: '' }] })} className="text-xs text-brand-600 hover:underline">+ Add department</button>}
-            {(rec.depts || []).length > 0 && <div className="text-xs text-slate-500 mt-2">Total: {T.deptTotal(rec, 'deployed')} deployed of {T.deptTotal(rec, 'required')} required</div>}
+            <Section title="Departments and headcount" icon="users" hint="Required is the contract need; deployed is on site now"
+              right={cap.edit && <AddLink onClick={() => patch({ depts: [...(rec.depts || []), { id: S.uid('DPT'), name: '', required: '', deployed: '' }] })}>Add department</AddLink>}>
+              {(rec.depts || []).length > 0 && <div className="grid grid-cols-[1fr_6.5rem_6.5rem_1.75rem] gap-2 mb-1 text-[11px] text-slate-400 px-1"><span>Department</span><span>Required</span><span>Deployed</span><span /></div>}
+              {(rec.depts || []).map((d: any, i: number) => (
+                <div key={d.id} className="grid grid-cols-[1fr_6.5rem_6.5rem_1.75rem] gap-2 mb-2 items-center">
+                  <input className={inputCls} placeholder="e.g. Housekeeping" value={d.name} onChange={e => patch({ depts: rec.depts.map((x: any, j: number) => j === i ? { ...x, name: e.target.value } : x) })} />
+                  <input type="number" min={0} className={inputCls} placeholder="0" value={d.required ?? ''} onChange={e => patch({ depts: rec.depts.map((x: any, j: number) => j === i ? { ...x, required: e.target.value === '' ? '' : Number(e.target.value) } : x) })} />
+                  <input type="number" min={0} className={inputCls} placeholder="0" value={d.deployed ?? ''} onChange={e => patch({ depts: rec.depts.map((x: any, j: number) => j === i ? { ...x, deployed: e.target.value === '' ? '' : Number(e.target.value) } : x) })} />
+                  {cap.edit ? <XBtn onClick={() => patch({ depts: rec.depts.filter((_: any, j: number) => j !== i) })} /> : <span />}
+                </div>))}
+              {(rec.depts || []).length > 0 ? (() => { const dp = T.deptTotal(rec, 'deployed'), rq = T.deptTotal(rec, 'required'); return <div className="mt-2"><div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full rounded-full ${dp >= rq ? 'bg-emerald-400' : 'bg-brand-400'}`} style={{ width: `${rq ? Math.min(100, dp / rq * 100) : 0}%` }} /></div><div className="text-xs text-slate-500 mt-1">{dp} deployed of {rq} required{rq > dp ? ` · short by ${rq - dp}` : ''}. Deployed is updated every Monday with “Update counts” on the list.</div></div>; })() : <div className="text-xs text-slate-400">No departments added.</div>}
+            </Section>
 
-            <H>Notes</H>
-            <textarea rows={3} className={inputCls} value={rec.notes || ''} onChange={e => patch({ notes: e.target.value })} />
+            <Section title="Notes" icon="note"><textarea rows={3} className={inputCls} value={rec.notes || ''} onChange={e => patch({ notes: e.target.value })} placeholder="Anything the team should know about this client" /></Section>
 
-            {!isNew && (rec.statusLog || []).length > 0 && <>
-              <H>Status history</H>
-              <div className="space-y-1.5">{[...rec.statusLog].reverse().map((l: any, i: number) => <div key={i} className="text-xs text-slate-600"><span className="text-slate-400">{fmtDate(l.date)}</span> · {l.from ? `${l.from} → ` : ''}<b>{l.to}</b>{l.by ? ` · ${l.by}` : ''}<div className="text-slate-500">{l.reason}</div></div>)}</div>
-            </>}
-            {!isNew && (rec.headLog || []).length > 0 && <>
-              <H>Recent weekly counts</H>
-              <div className="space-y-1">{[...rec.headLog].reverse().slice(0, 6).map((l: any, i: number) => <div key={i} className="text-xs text-slate-600"><span className="text-slate-400">{fmtDate(l.date)}</span> · {l.total} deployed · {l.by}</div>)}</div>
-            </>}
+            {!isNew && ((rec.statusLog || []).length > 0 || (rec.headLog || []).length > 0) && <Section title="History" icon="clock">
+              {(rec.statusLog || []).length > 0 && <><div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Status changes</div><div className="space-y-1.5 mb-3">{[...rec.statusLog].reverse().map((l: any, i: number) => <div key={i} className="text-xs text-slate-600"><span className="text-slate-400">{fmtDate(l.date)}</span> · {l.from ? `${l.from} → ` : ''}<b>{l.to}</b>{l.by ? ` · ${l.by}` : ''}<div className="text-slate-500">{l.reason}</div></div>)}</div></>}
+              {(rec.headLog || []).length > 0 && <><div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Recent weekly counts</div><div className="space-y-1">{[...rec.headLog].reverse().slice(0, 6).map((l: any, i: number) => <div key={i} className="text-xs text-slate-600"><span className="text-slate-400">{fmtDate(l.date)}</span> · {l.total} deployed · {l.by}</div>)}</div></>}
+            </Section>}
           </fieldset>
         </Drawer>
       )}
 
       {statusFor && (
-        <Modal title="Change status" sub={statusFor.name} onClose={() => setStatusFor(null)}
+        <Modal icon="swap" tone="amber" title="Change status" sub={statusFor.name} onClose={() => setStatusFor(null)}
           footer={<>{stErr && stTo && <span className="text-xs text-red-600 mr-auto">{stErr}</span>}<Btn kind="ghost" onClick={() => setStatusFor(null)}>Cancel</Btn><Btn disabled={!!stErr} onClick={applyStatus}>Change status</Btn></>}>
           <div className="text-sm text-slate-600 mb-3">Now: <StatusPill v={statusFor.status} /></div>
           <L t="New status"><select className={inputCls} value={stTo} onChange={e => setStTo(e.target.value)}><option value="">Pick…</option>{T.STAFF_STATUSES.filter(s => s !== statusFor.status && s !== 'Onboarding').map(s => <option key={s}>{s}</option>)}</select></L>
@@ -244,7 +244,7 @@ export default function StaffClients() {
       )}
 
       {countsFor && (
-        <Modal title="Update deployed counts" sub={`${countsFor.name} · from your HRMS, as on ${fmtDate(today)}`} onClose={() => setCountsFor(null)}
+        <Modal icon="users" tone="emerald" title="Update deployed counts" sub={`${countsFor.name} · from your HRMS, as on ${fmtDate(today)}`} onClose={() => setCountsFor(null)}
           footer={<>{countsBad && <span className="text-xs text-red-600 mr-auto">{countsBad}</span>}<Btn kind="ghost" onClick={() => setCountsFor(null)}>Cancel</Btn><Btn disabled={!!countsBad} onClick={saveCounts}>Save counts</Btn></>}>
           <div className="space-y-2">
             {(countsFor.depts || []).map((d: any) => (

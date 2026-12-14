@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Modal, Btn, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
+import { Drawer, Modal, Btn, ErrChip, Section, Grid, Seg, Callout, Facts, Ico, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
 
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -134,46 +134,62 @@ export default function StaffVisits() {
       </div></S.Card>
 
       {rec && (
-        <Drawer title={isNew ? 'Add visit' : `Visit to ${cn(rec.clientId)}`} sub={isNew ? undefined : `${fmtDate(rec.date)} · ${rec.status}`} onClose={closeRec}
-          footer={<>{(isNew || canPlan) && rec.status === 'Planned' && <Btn onClick={saveVisit}>{isNew ? 'Add' : 'Save'}</Btn>}
+        <Drawer icon="calendar" tone={rec.status === 'Completed' ? 'emerald' : rec.status === 'Cancelled' ? 'rose' : 'brand'} title={isNew ? 'Add visit' : `Visit to ${cn(rec.clientId)}`} sub={isNew ? 'Plan a client visit for the month.' : `${fmtDate(rec.date)} · ${rec.status}`} onClose={closeRec}
+          footer={<>{(isNew || canPlan) && rec.status === 'Planned' && <Btn onClick={saveVisit}>{isNew ? 'Add visit' : 'Save'}</Btn>}
             {!isNew && canPlan && rec.status === 'Planned' && <><Btn kind="ghost" onClick={() => setMove({ visit: rec, date: rec.date })}>Reschedule</Btn><Btn kind="ghost" onClick={() => setAsk({ visit: rec, why: '' })}>Cancel visit</Btn></>}
             {!isNew && rcan(rec) && <Btn kind="ghost" onClick={() => { const v = rec; closeRec(); openReport(v); }}>Fill report</Btn>}
-            <Btn kind="ghost" onClick={closeRec}>Close</Btn>{err && <span className="text-xs text-red-600 ml-2">{err}</span>}
+            <Btn kind="ghost" onClick={closeRec}>Close</Btn><ErrChip>{err}</ErrChip>
             {!isNew && cap.del && canPlan && <Btn kind="danger" className="ml-auto" onClick={delVisit}>Delete</Btn>}</>}>
           <fieldset disabled={!(isNew || (canPlan && rec.status === 'Planned'))} className="min-w-0 border-0 p-0 m-0">
-            <div className="grid grid-cols-2 gap-3">
-              <L t="Client *" span><select className={inputCls} value={rec.clientId} onChange={e => setRec({ ...rec, clientId: e.target.value })}><option value="">—</option>{active.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>
-              <L t="Date *"><input type="date" className={inputCls} value={rec.date} onChange={e => setRec({ ...rec, date: e.target.value })} /></L>
-              <L t="Visitor"><select className={inputCls} value={rec.visitor} onChange={e => setRec({ ...rec, visitor: e.target.value })}>{users.map((u: any) => <option key={u.email} value={u.email}>{u.name}</option>)}</select></L>
-              <L t="Purpose / note" span><input className={inputCls} value={rec.note || ''} onChange={e => setRec({ ...rec, note: e.target.value })} placeholder="Optional" /></L>
-            </div>
+            <Section title="Visit" icon="pin">
+              <Grid>
+                <L t="Client *" span><select className={inputCls} value={rec.clientId} onChange={e => setRec({ ...rec, clientId: e.target.value })}><option value="">Select client</option>{active.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>
+                <L t="Date *"><input type="date" className={inputCls} value={rec.date} onChange={e => setRec({ ...rec, date: e.target.value })} /></L>
+                <L t="Visitor"><select className={inputCls} value={rec.visitor} onChange={e => setRec({ ...rec, visitor: e.target.value })}>{users.map((u: any) => <option key={u.email} value={u.email}>{u.name}</option>)}</select></L>
+                <L t="Purpose / note" span><input className={inputCls} value={rec.note || ''} onChange={e => setRec({ ...rec, note: e.target.value })} placeholder="Optional" /></L>
+              </Grid>
+              {rec.date && T.offDay(rec.date) && <div className="mt-3"><Callout tone="warn">This date is marked as a non-working day.</Callout></div>}
+            </Section>
           </fieldset>
-          {rec.cancelReason && <div className="mt-3 text-xs text-red-600">Cancelled: {rec.cancelReason}</div>}
-          {rec.movedTo && <div className="mt-3 text-xs text-amber-700">Moved to {fmtDate(rec.movedTo)}</div>}
-          {rec.report && <div className="mt-4 rounded-xl border border-slate-200 p-3 text-sm space-y-1.5">
-            <div className="flex items-center gap-2"><span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Visit report</span><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${T.SAT_TONE[rec.report.satisfaction]}`}>{rec.report.satisfaction}</span><span className="text-xs text-slate-400">{fmtDate(rec.report.reportedOn)} · {rec.report.by}</span></div>
-            <div><span className="text-slate-400">Latest count:</span> {rec.report.count} · <span className="text-slate-400">Openings listed:</span> {rec.report.openings}{rec.report.contactMet ? <> · <span className="text-slate-400">Met:</span> {rec.report.contactMet}</> : null}</div>
-            <div><span className="text-slate-400">Issues and concerns:</span> {rec.report.issues}</div><div><span className="text-slate-400">Actions taken:</span> {rec.report.actions}</div>{rec.report.nextAction && <div><span className="text-slate-400">Next action:</span> {rec.report.nextAction}</div>}
-          </div>}
+          {rec.cancelReason && <Callout tone="bad">Cancelled: {rec.cancelReason}</Callout>}
+          {rec.movedTo && <Callout tone="warn">Moved to {fmtDate(rec.movedTo)}</Callout>}
+          {rec.report && <Section title="Visit report" icon="note" tone="emerald" right={<span className={`px-2 py-0.5 rounded-full text-xs font-medium ${T.SAT_TONE[rec.report.satisfaction]}`}>{rec.report.satisfaction}</span>}>
+            <Facts items={[{ l: 'Latest count', v: rec.report.count }, { l: 'Openings listed', v: rec.report.openings }, { l: 'Reported on', v: fmtDate(rec.report.reportedOn) }, { l: 'By', v: rec.report.by }]} />
+            <div className="space-y-2 text-sm text-slate-700">
+              {rec.report.contactMet && <div><span className="text-xs text-slate-400 block">Client person met</span>{rec.report.contactMet}</div>}
+              <div><span className="text-xs text-slate-400 block">Major issues and concerns</span>{rec.report.issues}</div>
+              <div><span className="text-xs text-slate-400 block">Actions taken</span>{rec.report.actions}</div>
+              {rec.report.nextAction && <div><span className="text-xs text-slate-400 block">Next action</span>{rec.report.nextAction}</div>}
+            </div>
+          </Section>}
         </Drawer>
       )}
 
       {report && (
-        <Modal title="Visit report" sub={`${cn(report.visit.clientId)} · visit on ${fmtDate(report.visit.date)}`} onClose={() => { setReport(null); setErr(''); }}
-          footer={<>{err && <span className="text-xs text-red-600 mr-auto">{err}</span>}<Btn kind="ghost" onClick={() => { setReport(null); setErr(''); }}>Cancel</Btn><Btn onClick={saveReport}>Save report</Btn></>}>
-          <div className="grid grid-cols-2 gap-3">
-            <L t="Latest headcount deployed *"><input type="number" min={0} className={inputCls} value={report.r.count} onChange={e => setReport({ ...report, r: { ...report.r, count: e.target.value === '' ? '' : Number(e.target.value) } })} /></L>
-            <L t="Openings listed *"><input type="number" min={0} className={inputCls} value={report.r.openings} onChange={e => setReport({ ...report, r: { ...report.r, openings: e.target.value === '' ? '' : Number(e.target.value) } })} /></L>
-            <L t="Client satisfaction *" span><div className="flex gap-2">{T.SATISFACTION.map(s => <button type="button" key={s} onClick={() => setReport({ ...report, r: { ...report.r, satisfaction: s } })} className={`flex-1 text-sm py-2 rounded-lg border ${report.r.satisfaction === s ? T.SAT_TONE[s] + ' border-transparent font-medium' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}`}>{s}</button>)}</div></L>
-            <L t="Client person met"><input className={inputCls} value={report.r.contactMet} onChange={e => setReport({ ...report, r: { ...report.r, contactMet: e.target.value } })} /></L>
-            <L t="Next action"><input className={inputCls} value={report.r.nextAction} onChange={e => setReport({ ...report, r: { ...report.r, nextAction: e.target.value } })} /></L>
-            <L t="Major issues and concerns *" span><textarea rows={3} className={inputCls} value={report.r.issues} onChange={e => setReport({ ...report, r: { ...report.r, issues: e.target.value } })} /></L>
-            <L t="Actions taken *" span><textarea rows={3} className={inputCls} value={report.r.actions} onChange={e => setReport({ ...report, r: { ...report.r, actions: e.target.value } })} /></L>
-          </div>
+        <Modal wide icon="note" tone="emerald" title="Visit report" sub={`${cn(report.visit.clientId)} · visit on ${fmtDate(report.visit.date)}`} onClose={() => { setReport(null); setErr(''); }}
+          footer={<><span className="mr-auto"><ErrChip>{err}</ErrChip></span><Btn kind="ghost" onClick={() => { setReport(null); setErr(''); }}>Cancel</Btn><Btn onClick={saveReport}>Save report</Btn></>}>
+          <Section title="How is the client feeling?" icon="eye">
+            <div className="flex gap-2">{T.SATISFACTION.map(s => { const on = report.r.satisfaction === s; const c = s === 'Green' ? 'bg-emerald-500' : s === 'Amber' ? 'bg-amber-400' : 'bg-red-500'; return <button type="button" key={s} onClick={() => setReport({ ...report, r: { ...report.r, satisfaction: s } })} className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border-2 text-sm transition ${on ? 'border-slate-800 bg-white font-semibold shadow-sm' : 'border-slate-200 text-slate-500 hover:bg-white'}`}><span className={`w-3 h-3 rounded-full ${c}`} />{s}</button>; })}</div>
+            <div className="text-[11px] text-slate-400 mt-1.5">Green: happy · Amber: some concerns · Red: at risk</div>
+          </Section>
+          <Section title="Numbers" icon="users">
+            <Grid>
+              <L t="Latest headcount deployed *"><input type="number" min={0} className={inputCls} value={report.r.count} onChange={e => setReport({ ...report, r: { ...report.r, count: e.target.value === '' ? '' : Number(e.target.value) } })} /></L>
+              <L t="Openings listed *"><input type="number" min={0} className={inputCls} value={report.r.openings} onChange={e => setReport({ ...report, r: { ...report.r, openings: e.target.value === '' ? '' : Number(e.target.value) } })} /></L>
+            </Grid>
+          </Section>
+          <Section title="What came up" icon="note">
+            <Grid>
+              <L t="Major issues and concerns *" span><textarea rows={3} className={inputCls} value={report.r.issues} onChange={e => setReport({ ...report, r: { ...report.r, issues: e.target.value } })} /></L>
+              <L t="Actions taken *" span><textarea rows={3} className={inputCls} value={report.r.actions} onChange={e => setReport({ ...report, r: { ...report.r, actions: e.target.value } })} /></L>
+              <L t="Client person met"><input className={inputCls} value={report.r.contactMet} onChange={e => setReport({ ...report, r: { ...report.r, contactMet: e.target.value } })} /></L>
+              <L t="Next action"><input className={inputCls} value={report.r.nextAction} onChange={e => setReport({ ...report, r: { ...report.r, nextAction: e.target.value } })} /></L>
+            </Grid>
+          </Section>
         </Modal>
       )}
-      {move && <Modal title="Reschedule visit" sub={`${cn(move.visit.clientId)} · now ${fmtDate(move.visit.date)}`} onClose={() => setMove(null)} footer={<><Btn kind="ghost" onClick={() => setMove(null)}>Cancel</Btn><Btn disabled={!move.date || move.date === move.visit.date} onClick={doMove}>Move visit</Btn></>}><L t="New date"><input type="date" className={inputCls} value={move.date} onChange={e => setMove({ ...move, date: e.target.value })} /></L></Modal>}
-      {ask && <Modal title="Cancel visit" sub={cn(ask.visit.clientId)} onClose={() => setAsk(null)} footer={<><Btn kind="ghost" onClick={() => setAsk(null)}>Back</Btn><Btn kind="danger" disabled={!String(ask.why).trim()} onClick={doCancel}>Cancel visit</Btn></>}><L t="Reason (required)"><textarea rows={3} className={inputCls} value={ask.why} onChange={e => setAsk({ ...ask, why: e.target.value })} /></L></Modal>}
+      {move && <Modal icon="calendar" tone="amber" title="Reschedule visit" sub={`${cn(move.visit.clientId)} · now ${fmtDate(move.visit.date)}`} onClose={() => setMove(null)} footer={<><Btn kind="ghost" onClick={() => setMove(null)}>Cancel</Btn><Btn disabled={!move.date || move.date === move.visit.date} onClick={doMove}>Move visit</Btn></>}><L t="New date"><input type="date" className={inputCls} value={move.date} onChange={e => setMove({ ...move, date: e.target.value })} /></L></Modal>}
+      {ask && <Modal icon="flag" tone="rose" title="Cancel visit" sub={cn(ask.visit.clientId)} onClose={() => setAsk(null)} footer={<><Btn kind="ghost" onClick={() => setAsk(null)}>Back</Btn><Btn kind="danger" disabled={!String(ask.why).trim()} onClick={doCancel}>Cancel visit</Btn></>}><L t="Reason (required)"><textarea rows={3} className={inputCls} value={ask.why} onChange={e => setAsk({ ...ask, why: e.target.value })} /></L></Modal>}
     </div>
   );
 }

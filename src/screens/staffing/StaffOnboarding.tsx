@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Modal, Btn, MiniTiles, inputCls, fmtDate, L, FileBox, StatusPill, useStaffStore, useStaffCap, useActiveUsers, useDefaultSteps, userName } from './StaffKit';
+import { Drawer, Modal, Btn, Section, AddLink, XBtn, Ico, MiniTiles, inputCls, fmtDate, L, FileBox, StatusPill, useStaffStore, useStaffCap, useActiveUsers, useDefaultSteps, userName } from './StaffKit';
 
 const stepTone: Record<string, string> = { Pending: 'bg-slate-100 text-slate-600', 'In progress': 'bg-blue-100 text-blue-700', Done: 'bg-emerald-100 text-emerald-700' };
 
@@ -104,7 +104,7 @@ export default function StaffOnboarding() {
       </div>
 
       {draft && client && (
-        <Drawer wide title={`Onboarding: ${client.name}`} sub={locked ? (state === 'submitted' ? `Submitted ${fmtDate(draft.submittedOn)} by ${draft.submittedBy}, waiting for L1` : `Approved ${fmtDate(draft.approvedOn)} by ${draft.approvedBy}`) : 'Work through the steps, then submit for L1 approval.'} onClose={close}
+        <Drawer wide icon="clipboard" title={`Onboarding: ${client.name}`} sub={locked ? (state === 'submitted' ? `Submitted ${fmtDate(draft.submittedOn)} by ${draft.submittedBy}, waiting for L1` : `Approved ${fmtDate(draft.approvedOn)} by ${draft.approvedBy}`) : 'Work through the steps, then submit for L1 approval.'} onClose={close}
           footer={<>
             {state === 'draft' && capOnb.edit && <><Btn onClick={save}>Save</Btn><Btn kind="ghost" onClick={submit}>Submit for L1 approval</Btn></>}
             {state === 'submitted' && l1 && <><Btn onClick={approve}>Approve and make Active</Btn><Btn kind="ghost" onClick={() => setSendBack(true)}>Send back</Btn></>}
@@ -138,24 +138,28 @@ export default function StaffOnboarding() {
       )}
 
       {sendBack && (
-        <Modal title="Send back to the team" sub="Say what is missing. The checklist opens up for changes again." onClose={() => setSendBack(false)}
+        <Modal icon="swap" tone="amber" title="Send back to the team" sub="Say what is missing. The checklist opens up for changes again." onClose={() => setSendBack(false)}
           footer={<><Btn kind="ghost" onClick={() => setSendBack(false)}>Cancel</Btn><Btn disabled={!note.trim()} onClick={reject}>Send back</Btn></>}>
           <L t="What needs fixing? (required)"><textarea rows={3} className={inputCls} value={note} onChange={e => setNote(e.target.value)} /></L>
         </Modal>
       )}
 
       {editDefaults && (
-        <Modal title="Default onboarding checklist" sub="New clients start with these steps. Existing clients keep their own list." onClose={() => setEditDefaults(null)}
-          footer={<><Btn kind="ghost" onClick={() => setEditDefaults(null)}>Cancel</Btn><Btn onClick={saveDefaults}>Save</Btn></>}>
-          <div className="space-y-2">
-            {editDefaults.map((s, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <input className={inputCls} value={s.title} onChange={e => setEditDefaults(l => l!.map((x, j) => j === i ? { ...x, title: e.target.value } : x))} />
-                <label className="text-xs text-slate-500 flex items-center gap-1 whitespace-nowrap"><input type="checkbox" checked={s.required} onChange={e => setEditDefaults(l => l!.map((x, j) => j === i ? { ...x, required: e.target.checked } : x))} />Required</label>
-                <button type="button" onClick={() => setEditDefaults(l => l!.filter((_, j) => j !== i))} className="text-slate-300 hover:text-red-500">×</button>
-              </div>))}
-          </div>
-          <button type="button" onClick={() => setEditDefaults(l => [...l!, { title: '', required: true }])} className="text-xs text-brand-600 hover:underline mt-2">+ Add step</button>
+        <Modal icon="clipboard" title="Default onboarding checklist" sub="New clients start with these steps. Existing clients keep their own list." onClose={() => setEditDefaults(null)}
+          footer={<><span className="mr-auto text-xs text-slate-400">{editDefaults.length} steps · {editDefaults.filter(x => x.required).length} required</span><Btn kind="ghost" onClick={() => setEditDefaults(null)}>Cancel</Btn><Btn onClick={saveDefaults}>Save checklist</Btn></>}>
+          <Section title="Steps in order" icon="list" right={<AddLink onClick={() => setEditDefaults(l => [...l!, { title: '', required: true }])}>Add step</AddLink>}>
+            <div className="space-y-2">
+              {editDefaults.map((s, i) => (
+                <div key={i} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/50 px-2 py-1.5">
+                  <span className="w-6 h-6 rounded-full bg-brand-100 text-brand-700 text-[11px] font-semibold flex items-center justify-center shrink-0">{i + 1}</span>
+                  <input className={inputCls + ' !border-transparent !shadow-none bg-transparent'} placeholder="Step name" value={s.title} onChange={e => setEditDefaults(l => l!.map((x, j) => j === i ? { ...x, title: e.target.value } : x))} />
+                  <button type="button" onClick={() => setEditDefaults(l => l!.map((x, j) => j === i ? { ...x, required: !x.required } : x))} className={`text-[11px] px-2 py-1 rounded-full whitespace-nowrap border ${s.required ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-400 border-slate-200'}`}>{s.required ? 'Required' : 'Optional'}</button>
+                  <div className="flex flex-col"><button type="button" disabled={i === 0} onClick={() => setEditDefaults(l => { const n = [...l!]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; })} className="text-[10px] leading-3 text-slate-400 hover:text-slate-700 disabled:opacity-20">▲</button><button type="button" disabled={i === editDefaults.length - 1} onClick={() => setEditDefaults(l => { const n = [...l!]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; return n; })} className="text-[10px] leading-3 text-slate-400 hover:text-slate-700 disabled:opacity-20">▼</button></div>
+                  <XBtn onClick={() => setEditDefaults(l => l!.filter((_, j) => j !== i))} />
+                </div>))}
+            </div>
+            {!editDefaults.length && <div className="text-xs text-slate-400">No steps. Add the first one.</div>}
+          </Section>
         </Modal>
       )}
     </div>

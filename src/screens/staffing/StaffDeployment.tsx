@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Btn, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
+import { Drawer, Btn, ErrChip, Section, Grid, Seg, Callout, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
 
 export default function StaffDeployment() {
   const { admin } = React.useContext(S.AdminDataContext);
@@ -85,16 +85,22 @@ export default function StaffDeployment() {
         </div></S.Card></>}
 
       {rec && (
-        <Drawer title="Record movement" sub="Numbers only. The deployed count itself is updated every Monday on the Clients page." onClose={() => setRec(null)}
-          footer={<><Btn onClick={save}>Save</Btn><Btn kind="ghost" onClick={() => setRec(null)}>Cancel</Btn>{err && <span className="text-xs text-red-600 ml-2">{err}</span>}</>}>
-          <div className="grid grid-cols-2 gap-3">
-            <L t="Client *" span><select className={inputCls} value={rec.clientId} onChange={e => setRec({ ...rec, clientId: e.target.value, deptId: '' })}>{usable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>
-            <L t="Department *"><select className={inputCls} value={rec.deptId} onChange={e => setRec({ ...rec, deptId: e.target.value })}><option value="">—</option>{(rc?.depts || []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></L>
-            <L t="What happened *"><select className={inputCls} value={rec.type} onChange={e => setRec({ ...rec, type: e.target.value })}>{T.MOVE_TYPES.map(t => <option key={t}>{t}</option>)}</select></L>
-            <L t="How many people *"><input type="number" min={1} className={inputCls} value={rec.count} onChange={e => setRec({ ...rec, count: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
-            <L t="Date *"><input type="date" className={inputCls} value={rec.date} onChange={e => setRec({ ...rec, date: e.target.value })} /></L>
-            <L t="Note" span><input className={inputCls} value={rec.note} onChange={e => setRec({ ...rec, note: e.target.value })} placeholder="Optional" /></L>
-          </div>
+        <Drawer icon="swap" title="Record movement" sub="Joined, left or replaced. The deployed count itself is updated every Monday on the Clients page." onClose={() => setRec(null)}
+          footer={<><Btn onClick={save}>Save movement</Btn><Btn kind="ghost" onClick={() => setRec(null)}>Cancel</Btn><ErrChip>{err}</ErrChip></>}>
+          <Section title="What happened" icon="swap">
+            <Seg options={T.MOVE_TYPES as any} value={rec.type} onChange={v => setRec({ ...rec, type: v })} tones={{ Joined: 'bg-emerald-100 text-emerald-700 shadow-sm', Left: 'bg-red-100 text-red-700 shadow-sm', Replaced: 'bg-amber-100 text-amber-700 shadow-sm' }} />
+            <div className="mt-3"><Grid>
+              <L t="How many people *"><input type="number" min={1} className={inputCls} value={rec.count} onChange={e => setRec({ ...rec, count: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
+              <L t="Date *"><input type="date" className={inputCls} value={rec.date} onChange={e => setRec({ ...rec, date: e.target.value })} /></L>
+            </Grid></div>
+          </Section>
+          <Section title="Where" icon="building">
+            <Grid>
+              <L t="Client *" span><select className={inputCls} value={rec.clientId} onChange={e => setRec({ ...rec, clientId: e.target.value, deptId: '' })}>{usable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>
+              <L t="Department *" span><select className={inputCls} value={rec.deptId} onChange={e => setRec({ ...rec, deptId: e.target.value })}><option value="">Select department</option>{(rc?.depts || []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></L>
+              <L t="Note" span><input className={inputCls} value={rec.note} onChange={e => setRec({ ...rec, note: e.target.value })} placeholder="Optional" /></L>
+            </Grid>
+          </Section>
         </Drawer>
       )}
     </div>

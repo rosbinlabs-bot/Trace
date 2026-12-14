@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Modal, Btn, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
+import { Drawer, Modal, Btn, ErrChip, Section, Grid, Money, Seg, Callout, Facts, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
 
 const inr = (n: number) => '₹' + (Math.round(Number(n) || 0)).toLocaleString('en-IN');
 const num = (v: any) => v === '' ? '' : Number(v);
@@ -112,39 +112,56 @@ export default function StaffBilling() {
           {marg.length > 0 && <tr className="bg-slate-50 font-medium"><S.Td>All clients</S.Td><S.Td className="text-right">{marg.reduce((a, r) => a + r.n, 0)}</S.Td><S.Td className="text-right tabular-nums">{inr(marg.reduce((a, r) => a + r.pc, 0))}</S.Td><S.Td className="text-right tabular-nums">{inr(marg.reduce((a, r) => a + r.op, 0))}</S.Td><S.Td className="text-right tabular-nums">{inr(marg.reduce((a, r) => a + r.fee, 0))}</S.Td><S.Td className="text-right tabular-nums">{inr(marg.reduce((a, r) => a + r.total, 0))}</S.Td><S.Td /></tr>}</tbody></table>
         {!marg.length && <div className="px-4 py-10 text-center text-sm text-slate-400">No invoices in this year.</div>}</div></S.Card>}
 
-      {rec && (() => { const c = cl(rec.clientId); const sug = T.suggestFee(c, Number(rec.payrollCost) || 0, Number(rec.otherPayments) || 0, Number(rec.headcount) || 0); const tot = T.invoiceTotal(rec); const irc = rcp.list.filter(r => r.invoiceId === rec.id); return (
-        <Drawer title={isNew ? 'Record invoice' : `Invoice ${rec.no}`} sub={isNew ? 'Created in your accounting tool; type the details here.' : `${cn(rec.clientId)} · ${stateOf(rec)}`} onClose={close}
-          footer={cap.edit ? <><Btn onClick={save}>{isNew ? 'Add' : 'Save changes'}</Btn><Btn kind="ghost" onClick={close}>Cancel</Btn>{err && <span className="text-xs text-red-600 ml-2">{err}</span>}{!isNew && cap.del && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}</> : <Btn kind="ghost" onClick={close}>Close</Btn>}>
-          <fieldset disabled={!cap.edit} className="min-w-0 border-0 p-0 m-0"><div className="grid grid-cols-2 gap-3">
-            <L t="Client *" span><select className={inputCls} value={rec.clientId} onChange={e => patch({ clientId: e.target.value })}><option value="">—</option>{usable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>
-            <L t="Invoice number *"><input className={inputCls} value={rec.no} onChange={e => patch({ no: e.target.value })} /></L>
-            <L t="Invoice date *"><input type="date" className={inputCls} value={rec.date} onChange={e => patch({ date: e.target.value })} /></L>
-            <L t="Payroll month *"><input type="month" className={inputCls} value={rec.month} onChange={e => patch({ month: e.target.value })} /></L>
-            <L t="Payment terms (days)" hint={`Blank uses the client's terms (${c?.paymentTermsDays || 30} days)`}><input type="number" min={0} className={inputCls} value={rec.termsDays} onChange={e => patch({ termsDays: num(e.target.value) })} /></L>
-            <div className="col-span-2 flex items-center justify-between"><span className="text-xs text-slate-500">Amounts (₹), as on the invoice</span>{isNew && rec.clientId && <button type="button" onClick={fillFromPayroll} className="text-xs text-brand-600 hover:underline">Fill from this month's payroll figures</button>}</div>
-            <L t="Headcount billed"><input type="number" min={0} className={inputCls} value={rec.headcount} onChange={e => patch({ headcount: num(e.target.value) })} /></L>
-            <L t="Payroll cost"><input type="number" min={0} className={inputCls} value={rec.payrollCost} onChange={e => patch({ payrollCost: num(e.target.value) })} /></L>
-            <L t="Other payments"><input type="number" min={0} className={inputCls} value={rec.otherPayments} onChange={e => patch({ otherPayments: num(e.target.value) })} /></L>
-            <L t="Our fee" hint={sug ? `Works out to ${inr(sug)} by the client's fee terms` : undefined}><input type="number" min={0} className={inputCls} value={rec.fee} onChange={e => patch({ fee: num(e.target.value) })} /></L>
-            <L t="GST"><input type="number" min={0} className={inputCls} value={rec.gst} onChange={e => patch({ gst: num(e.target.value) })} /></L>
-            <div className="flex items-end pb-2 text-sm text-slate-700">Total: <span className="ml-2 font-semibold tabular-nums">{inr(tot)}</span></div>
-            <L t="Note" span><input className={inputCls} value={rec.note || ''} onChange={e => patch({ note: e.target.value })} /></L>
-          </div></fieldset>
-          {!isNew && <div className="mt-5"><div className="flex items-center justify-between mb-1.5"><span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Receipts</span>{cap.edit && T.invoiceOutstanding(rec, rcp.list) > 0 && <button onClick={() => { const id = rec.id; close(); openRc(id); }} className="text-xs text-brand-600 hover:underline">+ Add receipt</button>}</div>
-            {irc.map(r => <div key={r.id} className="text-xs text-slate-600">{fmtDate(r.date)} · {inr(r.amount)}{r.tds ? ` + TDS ${inr(r.tds)}` : ''} · {r.mode}{r.ref ? ` · ${r.ref}` : ''}</div>)}{!irc.length && <div className="text-xs text-slate-400">None yet.</div>}
-            <div className="text-xs text-slate-500 mt-1">Outstanding: <span className="font-medium">{inr(T.invoiceOutstanding(rec, rcp.list))}</span> · due {fmtDate(T.invoiceDue(rec, c))}</div></div>}
+      {rec && (() => { const c = cl(rec.clientId); const sug = T.suggestFee(c, Number(rec.payrollCost) || 0, Number(rec.otherPayments) || 0, Number(rec.headcount) || 0); const tot = T.invoiceTotal(rec); const irc = rcp.list.filter(r => r.invoiceId === rec.id); const outst = T.invoiceOutstanding(rec, rcp.list); return (
+        <Drawer icon="receipt" tone={!isNew && stateOf(rec) === 'Overdue' ? 'rose' : !isNew && stateOf(rec) === 'Paid' ? 'emerald' : 'brand'} title={isNew ? 'Record invoice' : `Invoice ${rec.no}`} sub={isNew ? 'Made in your accounting tool; type the details here.' : `${cn(rec.clientId)} · ${stateOf(rec)}`} onClose={close}
+          footer={cap.edit ? <><Btn onClick={save}>{isNew ? 'Add invoice' : 'Save changes'}</Btn><Btn kind="ghost" onClick={close}>Cancel</Btn><ErrChip>{err}</ErrChip>{!isNew && cap.del && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}</> : <Btn kind="ghost" onClick={close}>Close</Btn>}>
+          {!isNew && <Facts items={[{ l: 'Invoice total', v: inr(rec.total) }, { l: 'Received', v: inr(T.sumReceipts(rcp.list, rec.id).paid), tone: 'text-emerald-700' }, { l: 'TDS', v: inr(T.sumReceipts(rcp.list, rec.id).tds) }, { l: 'Outstanding', v: inr(outst), tone: outst ? 'text-amber-700' : 'text-emerald-700' }]} />}
+          <fieldset disabled={!cap.edit} className="min-w-0 border-0 p-0 m-0">
+            <Section title="Invoice details" icon="file">
+              <Grid>
+                <L t="Client *" span><select className={inputCls} value={rec.clientId} onChange={e => patch({ clientId: e.target.value })}><option value="">Select client</option>{usable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>
+                <L t="Invoice number *"><input className={inputCls} value={rec.no} onChange={e => patch({ no: e.target.value })} placeholder="As in your accounting tool" /></L>
+                <L t="Payroll month *"><input type="month" className={inputCls} value={rec.month} onChange={e => patch({ month: e.target.value })} /></L>
+                <L t="Invoice date *"><input type="date" className={inputCls} value={rec.date} onChange={e => patch({ date: e.target.value })} /></L>
+                <L t="Payment terms (days)" hint={`Blank uses the client's terms (${c?.paymentTermsDays || 30} days)`}><input type="number" min={0} className={inputCls} value={rec.termsDays} onChange={e => patch({ termsDays: num(e.target.value) })} /></L>
+              </Grid>
+            </Section>
+            <Section title="Amounts" icon="money" hint="As on the invoice" right={isNew && rec.clientId && <button type="button" onClick={fillFromPayroll} className="text-xs font-medium text-brand-600 hover:underline">Fill from payroll figures</button>}>
+              <Grid>
+                <L t="Headcount billed"><input type="number" min={0} className={inputCls} value={rec.headcount} onChange={e => patch({ headcount: num(e.target.value) })} /></L>
+                <span />
+                <L t="Payroll cost"><Money value={rec.payrollCost} onChange={(v: any) => patch({ payrollCost: v })} /></L>
+                <L t="Other payments"><Money value={rec.otherPayments} onChange={(v: any) => patch({ otherPayments: v })} /></L>
+                <L t="Our fee" hint={sug ? `Works out to ${inr(sug)} by the client's fee terms` : undefined}><Money value={rec.fee} onChange={(v: any) => patch({ fee: v })} /></L>
+                <L t="GST"><Money value={rec.gst} onChange={(v: any) => patch({ gst: v })} /></L>
+              </Grid>
+              <div className="mt-3 flex items-center justify-between rounded-xl bg-brand-50 border border-brand-100 px-4 py-2.5"><span className="text-sm text-slate-600">Invoice total</span><span className="text-lg font-semibold text-brand-700 tabular-nums">{inr(tot)}</span></div>
+              <div className="mt-3"><L t="Note"><input className={inputCls} value={rec.note || ''} onChange={e => patch({ note: e.target.value })} /></L></div>
+            </Section>
+          </fieldset>
+          {!isNew && <Section title="Receipts" icon="receipt" tone="emerald" right={cap.edit && outst > 0 ? <button onClick={() => { const id = rec.id; close(); openRc(id); }} className="text-xs font-medium text-brand-600 hover:underline">+ Add receipt</button> : null}>
+            {irc.map(r => <div key={r.id} className="flex items-center justify-between text-xs text-slate-600 py-1 border-b border-slate-100 last:border-0"><span>{fmtDate(r.date)} · {r.mode}{r.ref ? ` · ${r.ref}` : ''}</span><span className="tabular-nums">{inr(r.amount)}{r.tds ? ` + TDS ${inr(r.tds)}` : ''}</span></div>)}{!irc.length && <div className="text-xs text-slate-400">None yet.</div>}
+            <div className="text-xs text-slate-500 mt-2">Due on {fmtDate(T.invoiceDue(rec, c))}</div>
+          </Section>}
         </Drawer>); })()}
 
-      {rc && <Modal title="Record receipt" sub="Money received from the client. TDS deducted counts towards the invoice." onClose={() => { setRc(null); setErr(''); }}
-        footer={<>{err && <span className="text-xs text-red-600 mr-auto">{err}</span>}<Btn kind="ghost" onClick={() => { setRc(null); setErr(''); }}>Cancel</Btn><Btn onClick={saveRc}>Save receipt</Btn></>}>
-        <div className="grid grid-cols-2 gap-3">
-          <L t="Invoice *" span><select className={inputCls} value={rc.invoiceId} onChange={e => setRc({ ...rc, invoiceId: e.target.value })}><option value="">—</option>{inv.list.filter(i => T.invoiceOutstanding(i, rcp.list) > 0 || i.id === rc.invoiceId).map(i => <option key={i.id} value={i.id}>{i.no} · {cn(i.clientId)} · {inr(T.invoiceOutstanding(i, rcp.list))} due</option>)}</select></L>
-          <L t="Date *"><input type="date" className={inputCls} value={rc.date} onChange={e => setRc({ ...rc, date: e.target.value })} /></L>
-          <L t="Mode"><select className={inputCls} value={rc.mode} onChange={e => setRc({ ...rc, mode: e.target.value })}>{T.PAY_MODES.map(m => <option key={m}>{m}</option>)}</select></L>
-          <L t="Amount received (₹)"><input type="number" min={0} className={inputCls} value={rc.amount} onChange={e => setRc({ ...rc, amount: num(e.target.value) })} /></L>
-          <L t="TDS deducted (₹)"><input type="number" min={0} className={inputCls} value={rc.tds} onChange={e => setRc({ ...rc, tds: num(e.target.value) })} /></L>
-          <L t="Reference (UTR / cheque no.)" span><input className={inputCls} value={rc.ref} onChange={e => setRc({ ...rc, ref: e.target.value })} /></L>
-        </div></Modal>}
+      {rc && (() => { const i = inv.list.find(x => x.id === rc.invoiceId); const out = i ? T.invoiceOutstanding(i, rcp.list.filter(r => r.id !== rc.id)) : 0; const entered = (Number(rc.amount) || 0) + (Number(rc.tds) || 0); return (
+        <Modal icon="receipt" tone="emerald" title="Record receipt" sub="Money received from the client. TDS deducted counts towards the invoice." onClose={() => { setRc(null); setErr(''); }}
+          footer={<><span className="mr-auto"><ErrChip>{err}</ErrChip></span><Btn kind="ghost" onClick={() => { setRc(null); setErr(''); }}>Cancel</Btn><Btn onClick={saveRc}>Save receipt</Btn></>}>
+          <Section title="Which invoice" icon="file">
+            <L t="Invoice *"><select className={inputCls} value={rc.invoiceId} onChange={e => setRc({ ...rc, invoiceId: e.target.value })}><option value="">Select invoice</option>{inv.list.filter(i => T.invoiceOutstanding(i, rcp.list) > 0 || i.id === rc.invoiceId).map(i => <option key={i.id} value={i.id}>{i.no} · {cn(i.clientId)} · {inr(T.invoiceOutstanding(i, rcp.list))} due</option>)}</select></L>
+            {i && <div className="mt-3"><Facts items={[{ l: 'Invoice total', v: inr(i.total) }, { l: 'Still outstanding', v: inr(out), tone: 'text-amber-700' }, { l: 'This receipt', v: inr(entered) }, { l: 'Left after this', v: inr(Math.max(0, out - entered)), tone: out - entered <= 0 ? 'text-emerald-700' : 'text-slate-800' }]} /></div>}
+          </Section>
+          <Section title="Payment" icon="money" tone="emerald">
+            <Grid>
+              <L t="Amount received"><Money value={rc.amount} onChange={(v: any) => setRc({ ...rc, amount: v })} /></L>
+              <L t="TDS deducted"><Money value={rc.tds} onChange={(v: any) => setRc({ ...rc, tds: v })} /></L>
+              <L t="Date *"><input type="date" className={inputCls} value={rc.date} onChange={e => setRc({ ...rc, date: e.target.value })} /></L>
+              <L t="Mode"><select className={inputCls} value={rc.mode} onChange={e => setRc({ ...rc, mode: e.target.value })}>{T.PAY_MODES.map(m => <option key={m}>{m}</option>)}</select></L>
+              <L t="Reference (UTR / cheque no.)" span><input className={inputCls} value={rc.ref} onChange={e => setRc({ ...rc, ref: e.target.value })} /></L>
+            </Grid>
+          </Section>
+        </Modal>); })()}
     </div>
   );
 }

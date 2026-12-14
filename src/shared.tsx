@@ -1308,6 +1308,7 @@ export const ICON_PATHS = {
   crmproposals: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   crmmous: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 15l2 2 4-4"/>',
   crmcalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  staffdashboard: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
   staffclients: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M17 14.2c2.3.3 4 2.3 4 4.8"/>',
   staffhiring: '<circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.4 2.7-6 6-6s6 2.6 6 6"/><path d="M19 6v6M16 9h6"/>',
   staffdeployment: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16M13 13h5M13 16h3"/>',
@@ -1381,6 +1382,7 @@ export const NAV = [
     { id:'implementation', label:'Implementation Tracker' },
   ]},
   { group:'Staffing', items:[
+    { id:'staffdashboard', label:'Dashboard' },
     { id:'staffclients', label:'Clients' },
     { id:'staffonboarding', label:'Onboarding' },
     { id:'staffhiring', label:'Opening & Hiring' },
@@ -1485,6 +1487,7 @@ export const NAV_MODULE: any = {
   crmproposals: null,
   crmmous: null,
   crmcalendar: null,
+  staffdashboard: null,
   staffclients: null,
   staffonboarding: null,
   staffhiring: null,
