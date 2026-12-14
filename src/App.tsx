@@ -415,7 +415,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // targeted at this account), PendingApprovalsFlash takes over if this account has anything
   // genuinely pending on it -- the two are mutually exclusive so they never stack.
   const announcementQueue = S.pendingFlashMessages(admin, myProfile, role);
-  const eventItems = role === 'client' ? [] : S.crmEventReminders(admin, email);
+  const eventItems = role === 'client' || !S.notifSetting(admin, 'CRM Event Reminder', 'teammates', 'inApp') ? [] : S.crmEventReminders(admin, email);
   const [evtFlashDone, setEvtFlashDone] = useState(false);
   const evtFlashSeenToday = (() => { try { return localStorage.getItem(`trace-evtflash:${email.toLowerCase()}`) === S.TODAY_ISO; } catch { return false; } })();
   const myPendingItems = role === 'client' ? S.clientPendingApprovals(projects, tree) : S.myPendingApprovals(projects, tree, myProfile, admin);

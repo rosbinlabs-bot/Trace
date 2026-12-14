@@ -755,7 +755,7 @@ export const implementChainFor = (project: any, actorLevel: string): string[] =>
   const actorNum = levelNum(actorLevel);
   return projectLevelNumsPresent(project).filter(n => n < actorNum).sort((a, b) => b - a).map(n => `L${n}`);
 };
-export const PERMISSION_MODULES = ['Project Master','Phase Management','Monthly Plan','Deliverables','Financials & Billing','Risk / Issue / Change','Team Management','Communication','Reports','Documents','Client Portal','Administration','Budget','Incentives'];
+export const PERMISSION_MODULES = ['Project Master','Phase Management','Monthly Plan','Deliverables','Financials & Billing','Risk / Issue / Change','Team Management','Communication','Reports','Documents','Client Portal','Administration','Budget','Incentives','CRM'];
 export const CAPABILITY_LEVELS = ['None','View','Edit','Approve','Full'];
 export const CAPABILITY_COLOR: any = { 'None':'bg-slate-100 text-slate-400','View':'bg-blue-100 text-blue-700','Edit':'bg-amber-100 text-amber-700','Approve':'bg-violet-100 text-violet-700','Full':'bg-emerald-100 text-emerald-700' };
 // Client is NOT one of the four staff PERMISSION_LEVELS (it isn't reachable via any DESIGNATIONS ->
@@ -783,10 +783,12 @@ export const DEFAULT_PERMISSION_MATRIX: any = {
   // Incentives (Team Management -> Incentives): View = see the page (each person still only sees what the
   // incentive visibility rules allow), Edit = may confirm / approve / record closure certificates.
   'Incentives':              { Officer:'View', Manager:'Edit', Admin:'Edit', 'Super Admin':'Full', Client:'None' },
+  // CRM: Super Admin only. Shown in the matrix for completeness but locked (the database restricts CRM data to Super Admin).
+  'CRM':                     { Officer:'None', Manager:'None', Admin:'None', 'Super Admin':'Full', Client:'None' },
 };
 // Modules added after some accounts saved their matrix: if the saved matrix has no row for one, use the default row
 // instead of treating it as None for everyone.
-export const matrixRow = (admin: any, module: string) => admin?.matrix?.[module] || (module==='Incentives' ? DEFAULT_PERMISSION_MATRIX[module] : undefined) || {};
+export const matrixRow = (admin: any, module: string) => admin?.matrix?.[module] || (module==='Incentives' || module==='CRM' ? DEFAULT_PERMISSION_MATRIX[module] : undefined) || {};
 // Every module a per-account capability lookup needs, resolved from the SAME records Administration
 // -> Users / -> Roles & Permissions edit: a Client-type login (see deriveRole) is looked up by the
 // fixed 'Client' matrix column; everyone else by their designation's permission level. Missing/
@@ -970,6 +972,8 @@ export const NOTIFICATION_EVENTS: NotifEvent[] = [
   nev("Billing and subscription", "Billing Due Soon", "Billing due", "A project billing date is close or overdue (Admins)", [1, 1, 1]),
   nev("Billing and subscription", "Subscription Renewal Reminder", "Subscription renewal", "The subscription is due for renewal (Admins)", [1, 1, 1]),
   nev("Billing and subscription", "Subscription Payment Overdue", "Subscription payment overdue", "The subscription payment is overdue (Admins)", [1, 1, 1]),
+  nev("CRM", "CRM Event", "Tagged in a CRM calendar event", "A Super Admin adds you to a CRM calendar event (follow-up, meeting)", [1, 1, 0]),
+  nev("CRM", "CRM Event Reminder", "CRM event reminder", "A reminder the day before and on the day of a CRM calendar event you were tagged in. In-app and the first-open pop-up only", [1, 0, 0]),
 ];
 export const notifSetting = (admin: any, type: string, group: NotifGroup, channel: NotifChannel): boolean => {
   const saved = admin?.notifications?.events?.[type]?.[group]?.[channel];
@@ -1750,6 +1754,8 @@ export const NOTIF_TONE = {
   'Billing Due Soon':           { icon:'financials',    bg:'bg-amber-50',   text:'text-amber-500'   },
   'Subscription Renewal Reminder': { icon:'financials', bg:'bg-amber-50',   text:'text-amber-500'   },
   'Subscription Payment Overdue':  { icon:'ban',         bg:'bg-red-50',     text:'text-red-500'     },
+  'CRM Event':                     { icon:'crmcalendar', bg:'bg-violet-50',  text:'text-violet-500'  },
+  'CRM Event Reminder':            { icon:'crmcalendar', bg:'bg-violet-50',  text:'text-violet-500'  },
   default:                      { icon:'notifications', bg:'bg-slate-100',  text:'text-slate-400'   },
 };
 

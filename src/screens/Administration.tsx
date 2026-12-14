@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
+import ProductsPanel from './ProductsPanel';
 import * as S from '../shared';
 import * as db from '../db';
 
@@ -280,12 +281,12 @@ function RolesPermissionsPanel(){
           <tbody className="divide-y divide-slate-100">
             {S.PERMISSION_MODULES.map(mod=>(
               <tr key={mod}>
-                <S.Td className="font-medium whitespace-nowrap">{mod}</S.Td>
+                <S.Td className="font-medium whitespace-nowrap">{mod}{mod==='CRM' && <div className="text-[10px] font-normal text-slate-400">Super Admin only (enforced in the database)</div>}</S.Td>
                 {S.MATRIX_COLUMNS.map(level=>{
                   const cap = S.matrixRow(admin, mod)[level] || 'None';
                   return (
                     <S.Td key={level}>
-                      <select value={cap} disabled={!canEditRoles} onChange={e=>setCap(mod, level, e.target.value)}
+                      <select value={cap} disabled={!canEditRoles || mod==='CRM'} onChange={e=>setCap(mod, level, e.target.value)}
                         className={`text-xs font-medium rounded-full px-2 py-1 border-0 disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-brand-400 ${S.CAPABILITY_COLOR[cap]}`}>
                         {S.CAPABILITY_LEVELS.map(c=><option key={c} value={c}>{c}</option>)}
                       </select>
@@ -1821,6 +1822,7 @@ export default function Admin(){
     ['notifications','Notifications'],
     ['incentives','Incentive Settings'],
     ['projectSettings','Project Settings'],
+    ['products','Products'],
     ['security','Security'],
     ...(iAmSuperAdmin ? [['flashMessages','Flash Messages'],['loginLogBook','User Login Log Book'],['errorLog','Error Log']] : []),
   ];
@@ -1872,6 +1874,7 @@ export default function Admin(){
       {tab==='notifications' && <NotificationsPanel/>}
       {tab==='incentives' && <IncentiveSettingsPanel/>}
       {tab==='projectSettings' && <ProjectSettingsPanel/>}
+      {tab==='products' && <ProductsPanel/>}
       {tab==='flashMessages' && iAmSuperAdmin && <FlashMessagesPanel/>}
       {tab==='loginLogBook' && iAmSuperAdmin && <LoginLogBookPanel/>}
       {tab==='errorLog' && iAmSuperAdmin && <ErrorLogPanel/>}

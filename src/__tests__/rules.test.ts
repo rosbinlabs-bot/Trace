@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as S from '../shared';
 import * as O from '../onsites';
+import * as PR from '../products';
 import { canSeePerson } from '../incentives';
 
 describe('utilization bands', () => {
@@ -201,4 +202,23 @@ describe('crm event reminders', () => {
     expect(S.crmEventReminders(admin, 'z@x.com', '2026-12-14')).toEqual([]);
   });
   it('adds days across month ends', () => { expect(S.addDaysISO('2026-12-31', 1)).toBe('2027-01-01'); });
+});
+
+describe('products catalogue', () => {
+  const P = (o: any = {}) => ({ ...PR.blankProduct('P1'), name: 'GST filing', amount: 5000, ...o });
+  it('summarises price, validity and payment terms', () => {
+    expect(PR.priceSummary(P())).toBe('₹5,000');
+    expect(PR.priceSummary(P({ model: 'Retainer', billingCycle: 'Quarterly' }))).toBe('₹5,000 per quarter');
+    expect(PR.priceSummary(P({ pricingType: '% fee', percent: 2.5, percentBase: 'Funds raised' }))).toBe('2.5% of funds raised');
+    expect(PR.validitySummary(P({ validityMonths: 12 }))).toBe('12 months'); expect(PR.validitySummary(P())).toBe('No expiry');
+    expect(PR.paymentSummary(P({ paymentType: 'Part advance', advancePct: 40 }))).toBe('40% advance, balance after service');
+  });
+  it('validates required fields and duplicates', () => {
+    expect(PR.validateProduct(P(), [])).toBe('');
+    expect(PR.validateProduct(P({ name: ' ' }), [])).toMatch(/name/);
+    expect(PR.validateProduct(P({ amount: '' }), [])).toMatch(/price/);
+    expect(PR.validateProduct(P({ pricingType: '% fee', percent: 120 }), [])).toMatch(/percentage/);
+    expect(PR.validateProduct(P({ paymentType: 'Part advance', advancePct: 100 }), [])).toMatch(/advance/);
+    expect(PR.validateProduct(P(), [{ ...P(), id: 'P2', name: 'gst FILING' }])).toMatch(/already exists/);
+  });
 });
