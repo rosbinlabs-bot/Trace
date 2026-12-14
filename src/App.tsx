@@ -63,6 +63,8 @@ const importScreen = {
   crmproposals: () => import('./screens/crm/CrmProposals'),
   crmmous: () => import('./screens/crm/CrmMous'),
   crmcalendar: () => import('./screens/crm/CrmCalendar'),
+  staffclients: () => import('./screens/staffing/StaffClients'),
+  staffonboarding: () => import('./screens/staffing/StaffOnboarding'),
 };
 const SuperAdminPanel = lazy(() => import('./screens/SuperAdminPanel'));
 const Dashboard = lazy(importScreen.dashboard);
@@ -97,6 +99,8 @@ const CrmClients = lazy(importScreen.crmclients);
 const CrmProposals = lazy(importScreen.crmproposals);
 const CrmMous = lazy(importScreen.crmmous);
 const CrmCalendar = lazy(importScreen.crmcalendar);
+const StaffClients = lazy(importScreen.staffclients);
+const StaffOnboarding = lazy(importScreen.staffonboarding);
 
 const THEME_STORAGE_KEY = 'rosbinTrace.theme.v1';
 const loadTheme = (): 'light' | 'dark' => {
@@ -116,6 +120,12 @@ const loadTheme = (): 'light' | 'dark' => {
 // Anyone else who types a /crm... address is sent back to the dashboard. The database enforces the same table on the 'crm:' keys.
 function CrmGate({ section, admin, email, children }: { section: string; admin: any; email: string; children: React.ReactNode }) {
   if (!S.crmCan(email, admin, section, 'View')) return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+}
+
+// Staffing pages need at least View on that page (Administration -> Roles & Permissions -> Staffing roles & permissions).
+function StaffGate({ section, admin, email, children }: { section: string; admin: any; email: string; children: React.ReactNode }) {
+  if (!S.staffCan(email, admin, section, 'View')) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 
@@ -374,7 +384,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // On mobile (isMobileStaff), swap to S.MOBILE_NAV instead -- the redirect effect just below is what
   // actually stops a typed/bookmarked URL from reaching a desktop-only screen, same role the <Gate>
   // route guards play for capability restrictions.
-  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
+  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'Staffing') { const sec = S.STAFF_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.staffCan(email, admin, sec.id, 'View'); } if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
   // Super Admin gets a 5th mobile tab (Budget) the rest of staff don't -- S.mobileNavFor picks the
   // right base list before the usual capability filter runs on top of it.
   const isSuperAdminAcct = role !== 'client' && S.isSuperAdmin(email, admin);
@@ -620,6 +630,8 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/crmproposals" element={<CrmGate section="proposals" admin={admin} email={email}><CrmProposals /></CrmGate>} />
                   <Route path="/crmmous" element={<CrmGate section="mous" admin={admin} email={email}><CrmMous /></CrmGate>} />
                   <Route path="/crmcalendar" element={<CrmGate section="calendar" admin={admin} email={email}><CrmCalendar /></CrmGate>} />
+                  <Route path="/staffclients" element={<StaffGate section="clients" admin={admin} email={email}><StaffClients /></StaffGate>} />
+                  <Route path="/staffonboarding" element={<StaffGate section="onboarding" admin={admin} email={email}><StaffOnboarding /></StaffGate>} />
                   <Route path="/projects" element={<Gate module={S.NAV_MODULE.projects} admin={admin} email={email}><ProjectMaster /></Gate>} />
                   <Route path="/structure" element={<Gate module={S.NAV_MODULE.structure} admin={admin} email={email}><ProjectStructure /></Gate>} />
                   <Route path="/phases" element={<Gate module={S.NAV_MODULE.phases} admin={admin} email={email}><Phases /></Gate>} />

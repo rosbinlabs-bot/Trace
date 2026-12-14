@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'vitest';
+import * as S from '../shared';
+import * as T from '../staffing';
+
+describe('Staffing roles', () => {
+  const admin: any = {
+    designationLevel: { Boss: 'Super Admin', Lead: 'Manager', 'Key Accounts': 'Officer', 'Project Head': 'Manager' },
+    designationHierarchyLevel: { Boss: 'L1', Lead: 'L1', 'Project Head': 'L2', 'Key Accounts': 'L4' },
+    users: [
+      { email: 'boss@x.com', designation: 'Boss', status: 'Active', type: 'Staff' }, { email: 'lead@x.com', designation: 'Lead', status: 'Active', type: 'Staff' },
+      { email: 'ph@x.com', designation: 'Project Head', status: 'Active', type: 'Staff' }, { email: 'ka@x.com', designation: 'Key Accounts', status: 'Active', type: 'Staff' },
+      { email: 'cl@x.com', designation: 'Key Accounts', status: 'Active', type: 'Client' },
+    ],
+  };
+  it('defaults: Super Admin full, L1 and L2 view, everyone else none', () => {
+    expect(S.staffRight('boss@x.com', admin, 'clients')).toBe('Full'); expect(S.staffRight('lead@x.com', admin, 'clients')).toBe('View'); expect(S.staffRight('ph@x.com', admin, 'onboarding')).toBe('View');
+    expect(S.staffRight('ka@x.com', admin, 'clients')).toBe('None'); expect(S.staffRight('cl@x.com', admin, 'clients')).toBe('None'); expect(S.staffAnyAccess('ka@x.com', admin)).toBe(false);
+  });
+  it('saved rules give rights per page and the best of designation and level', () => {
+    const rules = [{ kind: 'designation', name: 'Key Accounts', rights: { clients: 'Edit', onboarding: 'View' }, push: false }, { kind: 'level', name: 'L1', rights: { clients: 'Full', onboarding: 'Full' }, push: false }];
+    const a2 = { ...admin, staffAccess: { rules } };
+    expect(S.staffRight('ka@x.com', a2, 'clients')).toBe('Edit'); expect(S.staffRight('ka@x.com', a2, 'onboarding')).toBe('View');
+    expect(S.staffCan('ka@x.com', a2, 'clients', 'Edit')).toBe(true); expect(S.staffCan('ka@x.com', a2, 'clients', 'Full')).toBe(false);
+    expect(S.staffRight('lead@x.com', a2, 'onboarding')).toBe('Full'); expect(S.staffRight('ph@x.com', a2, 'clients')).toBe('None');
+    expect(S.staffSectionOfKey('staff:clients')).toBe('clients'); expect(S.staffSectionOfKey('staff:config')).toBe('onboarding'); expect(S.staffSectionOfKey('crm:leads')).toBe('');
+  });
+  it('only L1 or Super Admin counts as the onboarding approver', () => {
+    expect(S.isL1('lead@x.com', admin)).toBe(true); expect(S.isL1('boss@x.com', admin)).toBe(true); expect(S.isL1('ph@x.com', admin)).toBe(false); expect(S.isL1('cl@x.com', admin)).toBe(false);
+  });
+});
+
+describe('Staffing clients', () => {
+  it('weekly counts are due until updated on or after this Monday', () => {
+    expect(T.lastMonday('2026-12-14')).toBe('2026-12-14'); expect(T.lastMonday('2026-12-20')).toBe('2026-12-14'); expect(T.lastMonday('2026-12-13')).toBe('2026-12-07');
+    const c = { status: 'Active', countsUpdatedOn: '2026-12-10' };
+    expect(T.countsDue(c, '2026-12-14')).toBe(true); expect(T.countsDue({ ...c, countsUpdatedOn: '2026-12-14' }, '2026-12-17')).toBe(false);
+    expect(T.countsDue({ status: 'Active' }, '2026-12-14')).toBe(true); expect(T.countsDue({ status: 'On hold' }, '2026-12-14')).toBe(false);
+  });
+  it('headcount totals and shortfall', () => {
+    const c = { depts: [{ required: 10, deployed: 8 }, { required: 5, deployed: '' }, { required: '', deployed: 3 }] };
+    expect(T.deptTotal(c, 'required')).toBe(15); expect(T.deptTotal(c, 'deployed')).toBe(11); expect(T.deptTotal({}, 'deployed')).toBe(0);
+  });
+  it('contract renewal warnings at 60 and 30 days, only for Active and On hold', () => {
+    const f = (end: string, status = 'Active') => T.renewalState({ status, contractEnd: end }, '2026-12-14');
+    expect(f('2027-03-01')).toBe(''); expect(f('2027-02-10')).toBe('d60'); expect(f('2027-01-10')).toBe('d30'); expect(f('2026-12-01')).toBe('ended');
+    expect(f('2026-12-01', 'Contract ended')).toBe(''); expect(T.renewalState({ status: 'Active' }, '2026-12-14')).toBe('');
+  });
+  it('every status change needs a reason, and Active comes only from the L1 approval', () => {
+    expect(T.statusChangeError('Active', 'On hold', '')).toMatch(/reason/); expect(T.statusChangeError('Active', 'On hold', 'Client paused work')).toBe('');
+    expect(T.statusChangeError('Onboarding', 'Active', 'x')).toMatch(/L1/); expect(T.statusChangeError('Active', 'Onboarding', 'x')).toMatch(/Onboarding/);
+    expect(T.statusChangeError('Active', 'Active', 'x')).toMatch(/already/); expect(T.statusChangeError('On hold', 'Active', 'Resumed')).toBe('');
+  });
+  it('fee and payroll cycle wording', () => {
+    expect(T.feeSummary({ feeModel: T.FEE_MODELS[0], payrollPct: 8, otherPct: 4 })).toBe('8% of payroll cost, 4% on other payments');
+    expect(T.feeSummary({ feeModel: T.FEE_MODELS[1], perWorkerFee: 1500 })).toBe('₹1,500 per worker per month'); expect(T.feeSummary({ feeModel: T.FEE_MODELS[0], payrollPct: '' })).toBe('Fee not set');
+    expect(T.cycleLabel({ cycleFrom: 26, cycleTo: 25 })).toBe('26th to 25th'); expect(T.cycleLabel({})).toBe('—');
+  });
+  it('a won deal becomes an Onboarding client with the CRM details', () => {
+    const c: any = T.staffClientFromDeal({ id: 'SCL-1', today: '2026-12-14', opp: { id: 'OPP-1', company: 'Acme Hospitals', startDate: '2027-01-01', endDate: '2027-12-31' }, lead: { location: 'Kochi, Kerala' }, contacts: [{ name: 'Ravi', phone: '99', email: 'r@a.com' }] });
+    expect(c.status).toBe('Onboarding'); expect(c.name).toBe('Acme Hospitals'); expect(c.contractEnd).toBe('2027-12-31'); expect(c.sites[0].state).toBe('Kerala'); expect(c.contacts[0].name).toBe('Ravi'); expect(c.statusLog.length).toBe(1);
+  });
+});
+
+describe('Staffing onboarding', () => {
+  it('needs every required step done, then fee and payroll cycle, before it can go to L1', () => {
+    const o: any = T.newOnboarding('SCL-1', T.DEFAULT_ONBOARDING_STEPS, '2026-12-14');
+    const client = { feeModel: T.FEE_MODELS[0], payrollPct: 8, cycleFrom: 1, cycleTo: 30 };
+    expect(T.onboardingState(o)).toBe('draft'); expect(T.stepsLeft(o)).toBe(T.DEFAULT_ONBOARDING_STEPS.filter(s => s.required).length); expect(T.submitError(o, client)).toMatch(/required step/);
+    o.steps.forEach((s: any) => { s.status = 'Done'; });
+    expect(T.submitError(o, client)).toBe(''); expect(T.submitError(o, { ...client, cycleFrom: '' })).toMatch(/payroll cycle/); expect(T.submitError(o, { ...client, payrollPct: '' })).toMatch(/fee/);
+    expect(T.stepsProgress(o).done).toBe(T.stepsProgress(o).total);
+    expect(T.onboardingState({ ...o, submittedOn: '2026-12-15' })).toBe('submitted'); expect(T.onboardingState({ ...o, submittedOn: '2026-12-15', approvedOn: '2026-12-16' })).toBe('approved');
+  });
+  it('optional steps do not block, overdue steps are counted', () => {
+    const o: any = T.newOnboarding('SCL-1', [{ title: 'A', required: true }, { title: 'B', required: false }], '2026-12-14');
+    o.steps[0].status = 'Done'; expect(T.stepsLeft(o)).toBe(0);
+    o.steps[1].due = '2026-12-10'; expect(T.overdueSteps(o, '2026-12-14')).toBe(1); o.steps[1].status = 'Done'; expect(T.overdueSteps(o, '2026-12-14')).toBe(0);
+  });
+});

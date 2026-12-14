@@ -610,6 +610,43 @@ export const crmCanPush = (email: string, admin: any): boolean => {
 export const crmAnyAccess = (email: string, admin: any) => CRM_SECTIONS.some(x => crmCan(email, admin, x.id, 'View'));
 export const crmSectionOfKey = (key: string) => key === 'crm:locations' ? 'leads' : (CRM_SECTIONS.find(x => x.key === key)?.id || '');
 
+// Staffing (contract labour) roles & permissions: the same idea as CRM. Super Admin always has full rights; everyone else gets
+// what Administration -> Roles & Permissions -> "Staffing roles & permissions" gives their designation or hierarchy level, per page.
+// The database enforces View/Edit (supabase/migrations/20261215_staffing.sql); deleting one record is enforced in the app.
+export const STAFF_ACCESS_KEY = 'staffAccess';
+export const STAFF_SECTIONS: { id: string; label: string; key: string; nav: string }[] = [
+  { id: 'clients', label: 'Clients', key: 'staff:clients', nav: 'staffclients' },
+  { id: 'onboarding', label: 'Onboarding', key: 'staff:onboarding', nav: 'staffonboarding' },
+];
+export const DEFAULT_STAFF_ACCESS = { designations: [] as string[], levels: ['L1', 'L2'] };
+export const staffRuleRights = (r: string) => Object.fromEntries(STAFF_SECTIONS.map(x => [x.id, r])) as Record<string, string>;
+export const staffRules = (admin: any): CrmRule[] => {
+  const v = admin?.[STAFF_ACCESS_KEY];
+  if (Array.isArray(v?.rules)) return v.rules as CrmRule[];
+  return DEFAULT_STAFF_ACCESS.levels.map(n => ({ kind: 'level' as const, name: n, rights: staffRuleRights('View'), push: false }));
+};
+const staffMatches = (u: any, admin: any): CrmRule[] => {
+  const des = String(u.designation || '').trim().toLowerCase();
+  const lvl = u.level || designationHierarchyLevel(u.designation, admin) || '';
+  return staffRules(admin).filter(r => r.kind === 'designation' ? String(r.name || '').trim().toLowerCase() === des : r.name === lvl);
+};
+// This login's right on one Staffing page ('clients', 'onboarding', ...): 'None' | 'View' | 'Edit' | 'Full'.
+export const staffRight = (email: string, admin: any, section: string): string => {
+  const u = crmUser(email, admin); if (!u) return 'None';
+  if (isSuperAdmin(email, admin)) return 'Full';
+  let best = 0;
+  staffMatches(u, admin).forEach(r => { best = Math.max(best, CRM_RIGHT_RANK[r.rights?.[section] || 'None'] || 0); });
+  return CRM_RIGHTS[best];
+};
+export const staffCan = (email: string, admin: any, section: string, min: 'View' | 'Edit' | 'Full') => (CRM_RIGHT_RANK[staffRight(email, admin, section)] || 0) >= CRM_RIGHT_RANK[min];
+export const staffAnyAccess = (email: string, admin: any) => STAFF_SECTIONS.some(x => staffCan(email, admin, x.id, 'View'));
+export const staffSectionOfKey = (key: string) => key === 'staff:config' ? 'onboarding' : (STAFF_SECTIONS.find(x => x.key === key)?.id || '');
+// Hierarchy level L1 (or Super Admin): the approver for onboarding completion.
+export const isL1 = (email: string, admin: any) => {
+  const u = crmUser(email, admin); if (!u) return false;
+  return isSuperAdmin(email, admin) || (u.level || designationHierarchyLevel(u.designation, admin) || '') === 'L1';
+};
+
 // Flash Messages (Administration -> Flash Messages, Super Admin only) -- announcements posted as a
 // blocking pop-up at the recipient's next login, targeted by `audience`: 'teammates' (everyone
 // except Client logins), 'clients' (Client logins only), or 'all' (everyone). A message posted
@@ -1254,6 +1291,8 @@ export const ICON_PATHS = {
   crmproposals: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   crmmous: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 15l2 2 4-4"/>',
   crmcalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  staffclients: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M17 14.2c2.3.3 4 2.3 4 4.8"/>',
+  staffonboarding: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6"/><path d="M9 16l1.5 1.5L14 14"/>',
   mywork: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/>',
   checkcircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
   note: '<path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M8 12h8M8 16h5M8 8h3"/>',
@@ -1318,6 +1357,10 @@ export const NAV = [
     { id:'monthlyplan', label:'Monthly Plan' },
     { id:'deliverables', label:'Deliverables' },
     { id:'implementation', label:'Implementation Tracker' },
+  ]},
+  { group:'Staffing', items:[
+    { id:'staffclients', label:'Clients' },
+    { id:'staffonboarding', label:'Onboarding' },
   ]},
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
@@ -1415,6 +1458,8 @@ export const NAV_MODULE: any = {
   crmproposals: null,
   crmmous: null,
   crmcalendar: null,
+  staffclients: null,
+  staffonboarding: null,
   projects: 'Project Master',
   structure: 'Phase Management',
   phases: 'Phase Management',

@@ -2,13 +2,14 @@ import React from 'react';
 import * as S from '../../shared';
 import * as C from '../../crm';
 import { CrmList, Pill, Btn, fmtMoney, fmtDate, openFile, useStore } from './CrmKit';
-import ConvertDeal from './ConvertDeal';
+import PushDeal, { useIsStaffingDeal } from './PushDeal';
 import { DocPrompt, DocHistory } from './DocVersions';
 
 export default function CrmMous() {
   const opps = useStore(C.CRM_KEYS.opps);
   const clients = useStore(C.CRM_KEYS.clients);
   const [conv, setConv] = React.useState<any>(null);
+  const isStaffing = useIsStaffingDeal();
   const [convMou, setConvMou] = React.useState<any>(null);
   const [up, setUp] = React.useState<any>(null);
   const nameOf = (id: string) => opps.list.find(o => o.id === id)?.name || '—';
@@ -45,14 +46,14 @@ export default function CrmMous() {
           const o = opps.list.find(x => x.id === rec.oppId);
           if (!o) return null;
           return <div className="mt-5 space-y-4"><DocHistory kind="mou" rec={rec} canUpload onUpload={() => setUp({ opp: o, api })} /><div className="rounded-xl border border-slate-200 p-4 bg-slate-50">
-            {o.projectId ? <div className="text-sm text-slate-600">Project <b>{o.projectId}</b> already created from this deal.</div>
-              : o.stage === 'Won' ? <><div className="text-sm text-slate-600 mb-2">Deal won. Push it to onboarding using this MoU.</div><Btn onClick={() => { setConv(o); setConvMou(rec); }}>Push to onboarding</Btn></>
+            {o.staffClientId ? <div className="text-sm text-slate-600">This deal was pushed to Staffing.</div> : o.projectId ? <div className="text-sm text-slate-600">Project <b>{o.projectId}</b> already created from this deal.</div>
+              : o.stage === 'Won' ? <><div className="text-sm text-slate-600 mb-2">Deal won. Push it to {isStaffing(o) ? 'Staffing' : 'onboarding'} using this MoU.</div><Btn onClick={() => { setConv(o); setConvMou(rec); }}>{isStaffing(o) ? 'Push to Staffing' : 'Push to onboarding'}</Btn></>
               : <div className="text-sm text-slate-600">Once the deal is marked Won, use Push to onboarding on the Opportunities page.</div>}
           </div></div>;
         }}
       />
       {up && <DocPrompt kind="mou" opp={up.opp} onClose={() => setUp(null)} onDone={r => up.api.setRec({ versions: r.versions, file: r.file, version: r.version })} />}
-      {conv && <ConvertDeal opp={conv} mou={convMou} onClose={() => { setConv(null); setConvMou(null); }} />}
+      {conv && <PushDeal opp={conv} mou={convMou} onClose={() => { setConv(null); setConvMou(null); }} />}
     </>
   );
 }

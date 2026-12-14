@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
 import { CrmList, Pill, Btn, fmtMoney, useStore } from './CrmKit';
-import ConvertDeal from './ConvertDeal';
+import PushDeal, { useIsStaffingDeal } from './PushDeal';
 
 export default function CrmClients() {
   const navigate = useNavigate();
   const contacts = useStore(C.CRM_KEYS.contacts);
   const opps = useStore(C.CRM_KEYS.opps);
   const [conv, setConv] = React.useState<any>(null);
+  const isStaffing = useIsStaffingDeal();
   return (
     <>
       <CrmList title="Clients" sub="Companies you have won. Created when an opportunity is converted, or added by hand." storeKey={C.CRM_KEYS.clients} monthFilter tilesAllMonths prefix="CLI" addLabel="+ New Client" noun="client"
@@ -47,13 +48,13 @@ export default function CrmClients() {
                 {mine.length ? mine.map(o => (
                   <div key={o.id} className="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">
                     <span className="flex-1 text-sm text-slate-700 truncate">{o.name}</span><Pill v={o.stage} />
-                    {o.projectId ? <Btn kind="ghost" onClick={() => navigate('/projects', { state: { projectId: o.projectId } })}>Open {o.projectId}</Btn> : <Btn kind="ghost" onClick={() => setConv(o)}>Create project</Btn>}
+                    {o.staffClientId ? <span className="text-xs text-emerald-600">In Staffing</span> : o.projectId ? <Btn kind="ghost" onClick={() => navigate('/projects', { state: { projectId: o.projectId } })}>Open {o.projectId}</Btn> : <Btn kind="ghost" onClick={() => setConv(o)}>{isStaffing(o) ? 'Push to Staffing' : 'Create project'}</Btn>}
                   </div>)) : <div className="text-xs text-slate-400">No deals yet.</div>}</div>
             </div>
           );
         }}
       />
-      {conv && <ConvertDeal opp={conv} onClose={() => setConv(null)} />}
+      {conv && <PushDeal opp={conv} onClose={() => setConv(null)} />}
     </>
   );
 }

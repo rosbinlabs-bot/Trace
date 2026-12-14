@@ -1,6 +1,6 @@
 // Products & services catalogue (Administration -> Products). Stored in admin_data key 'products'.
 export const PRODUCTS_KEY = 'products';
-export const PRODUCT_KINDS = ['Service', 'Product'];
+export const PRODUCT_KINDS = ['Service', 'Product', 'Staffing'];
 export const PRICING_TYPES = ['Fixed price', '% fee'];
 export const PERCENT_BASES = ['Project value', 'Revenue achieved', 'Cost saved', 'Funds raised', 'Other'];
 export const MODELS = ['One-time', 'Retainer'];
