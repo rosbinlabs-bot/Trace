@@ -55,6 +55,7 @@ const importScreen = {
   communication: () => import('./screens/Communication'),
   budget: () => import('./screens/Budget'),
   mywork: () => import('./screens/MyWork'),
+  crmdash: () => import('./screens/crm/CrmDashboard'),
   crmleads: () => import('./screens/crm/CrmLeads'),
   crmopps: () => import('./screens/crm/CrmOpps'),
   crmcontacts: () => import('./screens/crm/CrmContacts'),
@@ -88,6 +89,7 @@ const Administration = lazy(importScreen.admin);
 const Communication = lazy(importScreen.communication);
 const Budget = lazy(importScreen.budget);
 const MyWork = lazy(importScreen.mywork);
+const CrmDashboard = lazy(importScreen.crmdash);
 const CrmLeads = lazy(importScreen.crmleads);
 const CrmOpps = lazy(importScreen.crmopps);
 const CrmContacts = lazy(importScreen.crmcontacts);
@@ -577,6 +579,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/mywork" element={<MyWork />} />
+                  <Route path="/crmdash" element={<SuperGate admin={admin} email={email}><CrmDashboard /></SuperGate>} />
                   <Route path="/crmleads" element={<SuperGate admin={admin} email={email}><CrmLeads /></SuperGate>} />
                   <Route path="/crmopps" element={<SuperGate admin={admin} email={email}><CrmOpps /></SuperGate>} />
                   <Route path="/crmcontacts" element={<SuperGate admin={admin} email={email}><CrmContacts /></SuperGate>} />

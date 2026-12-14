@@ -1183,6 +1183,7 @@ export const ICON_PATHS = {
   refresh: '<path d="M20 11a8 8 0 0 0-14-4M4 6v4h4"/><path d="M4 13a8 8 0 0 0 14 4M20 18v-4h-4"/>',
   download: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/>',
   rocket: '<path d="M12 2c3 1.5 5 4.8 5 9 0 2-.5 3.7-1.3 5L12 20l-3.7-4c-.8-1.3-1.3-3-1.3-5 0-4.2 2-7.5 5-9Z"/><circle cx="12" cy="10" r="1.8"/><path d="M8 17l-2.5 2.5M16 17l2.5 2.5"/>',
+  crmdash: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   crmleads: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M18 8v6M15 11h6"/>',
   crmopps: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
   crmcontacts: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M7.5 17c.8-2 2.5-3 4.5-3s3.7 1 4.5 3"/>',
@@ -1238,6 +1239,7 @@ export const NAV = [
   ]},
   // CRM: Super Admin only (hidden for everyone else in App.tsx, routes guarded there too).
   { group:'CRM', items:[
+    { id:'crmdash', label:'CRM Dashboard' },
     { id:'crmleads', label:'Leads' },
     { id:'crmopps', label:'Opportunities' },
     { id:'crmcontacts', label:'Contacts' },
@@ -1342,6 +1344,7 @@ export const mobileAllowedRouteIdsFor = (isSuper: boolean) => isSuper ? MOBILE_A
 export const NAV_MODULE: any = {
   dashboard: null,
   mywork: null,
+  crmdash: null,
   crmleads: null,
   crmopps: null,
   crmcontacts: null,
