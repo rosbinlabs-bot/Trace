@@ -38,7 +38,6 @@ export default function CrmOpps() {
             onDrop={() => {
               setOverStage(''); const o = api.store.list.find((x: any) => x.id === dragId); setDragId('');
               if (!o || o.stage === st) return;
-              if (st === 'Won' && !o.projectId) { setConv(o); return; }
               const moved = { ...o, stage: st, probability: C.STAGE_PROB[st] ?? o.probability, updatedAt: S.TODAY_ISO };
               api.store.upsert(moved); askDoc(moved, o.stage);
             }}
@@ -55,6 +54,7 @@ export default function CrmOpps() {
                   <div className="flex items-center justify-between mt-2 text-xs"><span className="text-slate-700 font-medium">{fmtMoney(o.monthlyFee)}<span className="text-slate-400 font-normal">/mo</span></span><span className="text-slate-400">{o.probability ?? 0}%</span></div>
                   {o.expectedClose && <div className="text-[11px] text-slate-400 mt-0.5">Close {fmtDate(o.expectedClose)}</div>}
                   {o.projectId && <div className="text-[11px] text-emerald-600 mt-1">Project {o.projectId}</div>}
+                  {o.stage === 'Won' && !o.projectId && <button onClick={e => { e.stopPropagation(); setConv(o); }} className="mt-2 w-full text-xs font-medium bg-brand-500 text-white rounded-lg py-1 hover:bg-brand-600">Push to onboarding</button>}
                 </div>
               ))}
               {!col.length && <div className="text-xs text-slate-300 text-center py-6">Drop here</div>}
@@ -67,7 +67,7 @@ export default function CrmOpps() {
 
   return (
     <>
-      <CrmList title="Opportunities" sub="Qualified leads arrive here automatically in Discovery. Type to find a deal; drag a card to change its stage. Moving to Proposal or MoU asks for the document; drop on Won to create the client and project."
+      <CrmList title="Opportunities" sub="Qualified leads arrive here automatically in Discovery. Type to find a deal; drag a card to change its stage. Moving to Proposal or MoU asks for the document; a Won deal gets a Push to onboarding button."
         storeKey={C.CRM_KEYS.opps} prefix="OPP" addLabel="+ New Opportunity" noAdd noun="opportunity" statusKey="stage" statuses={C.OPP_STAGES}
         label={r => r.name} searchText={r => `${r.name} ${r.company} ${r.category} ${r.owner} ${r.industry}`} viewToggle={toggle}
         renderBody={view === 'board' ? board : undefined}
@@ -79,9 +79,8 @@ export default function CrmOpps() {
           const open = list.filter(C.openOpp);
           return [
             { l: 'Open deals', v: String(open.length), bar: 'bg-blue-400' },
-            { l: 'Pipeline value', v: fmtMoney(open.reduce((a, o) => a + C.dealValue(o), 0)), bar: 'bg-slate-300', sub: 'Monthly fee × months, all open deals' },
-            { l: 'Weighted value', v: fmtMoney(open.reduce((a, o) => a + C.weightedValue(o), 0)), bar: 'bg-amber-400', sub: 'Adjusted by win probability' },
-            { l: 'Won', v: String(list.filter(o => o.stage === 'Won').length), bar: 'bg-emerald-400', sub: `${list.filter(o => o.stage === 'Lost').length} lost` },
+            { l: 'MoU value', v: fmtMoney(list.filter(o => o.stage === 'MoU').reduce((a, o) => a + C.dealValue(o), 0)), bar: 'bg-violet-400', sub: `${list.filter(o => o.stage === 'MoU').length} deal(s) at MoU stage` },
+            { l: 'Won value', v: fmtMoney(list.filter(o => o.stage === 'Won').reduce((a, o) => a + C.dealValue(o), 0)), bar: 'bg-emerald-400', sub: `${list.filter(o => o.stage === 'Won').length} won · ${list.filter(o => o.stage === 'Lost').length} lost` },
           ];
         }}
         fields={[
@@ -104,7 +103,7 @@ export default function CrmOpps() {
           { h: 'Prob.', render: r => `${r.probability ?? 0}%` },
           { h: 'Stage', render: r => <Pill v={r.stage} /> },
           { h: 'Expected close', render: r => fmtDate(r.expectedClose), cls: 'whitespace-nowrap' },
-          { h: 'Project', render: r => r.projectId || <span className="text-slate-300">—</span> },
+          { h: 'Onboarding', render: r => r.projectId ? <span className="text-emerald-600 text-xs">Project {r.projectId}</span> : r.stage === 'Won' ? <button onClick={e => { e.stopPropagation(); setConv(r); }} className="text-xs font-medium bg-brand-500 text-white rounded-lg px-2.5 py-1 hover:bg-brand-600 whitespace-nowrap">Push to onboarding</button> : <span className="text-slate-300">—</span> },
         ]}
         extra={(rec, api) => {
           const linked = (rec.contactIds || []).map((id: string) => contacts.list.find(c => c.id === id)).filter(Boolean);
@@ -122,8 +121,8 @@ export default function CrmOpps() {
               <DocHistory kind="mou" rec={mous.list.find(m => m.oppId === rec.id)} canUpload onUpload={() => setPrompt({ kind: 'mou', opp: rec, manual: true })} />
               <div className="rounded-xl border border-slate-200 p-4 bg-slate-50">
                 {rec.projectId ? <div className="flex items-center gap-3"><span className="text-sm text-slate-600 flex-1">Project <b>{rec.projectId}</b> was created in Project Master.</span><Btn kind="ghost" onClick={() => navigate('/projects', { state: { projectId: rec.projectId } })}>Open project</Btn></div>
-                  : rec.stage === 'Lost' ? <div className="text-sm text-slate-500">A lost deal cannot be converted.</div>
-                  : <><div className="text-sm text-slate-600 mb-2">Won this deal? This creates the client and pushes the project, with all details captured here, into Project Master.</div><Btn onClick={() => setConv(rec)}>Convert to client & create project</Btn></>}
+                  : rec.stage !== 'Won' ? <div className="text-sm text-slate-500">{rec.stage === 'Lost' ? 'A lost deal cannot be pushed to onboarding.' : 'Once this deal is Won, a Push to onboarding button appears here and in the table.'}</div>
+                  : <><div className="text-sm text-slate-600 mb-2">Deal won. Push it to onboarding to create the client and the project, with all details captured here, in Project Master.</div><Btn onClick={() => setConv(rec)}>Push to onboarding</Btn></>}
               </div>
             </div>
           );

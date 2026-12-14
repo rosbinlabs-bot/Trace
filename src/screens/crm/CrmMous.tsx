@@ -46,7 +46,8 @@ export default function CrmMous() {
           if (!o) return null;
           return <div className="mt-5 space-y-4"><DocHistory kind="mou" rec={rec} canUpload onUpload={() => setUp({ opp: o, api })} /><div className="rounded-xl border border-slate-200 p-4 bg-slate-50">
             {o.projectId ? <div className="text-sm text-slate-600">Project <b>{o.projectId}</b> already created from this deal.</div>
-              : <><div className="text-sm text-slate-600 mb-2">Signed? Create the client and push the project to Project Master using this MoU.</div><Btn onClick={() => { setConv(o); setConvMou(rec); }}>Convert to client & create project</Btn></>}
+              : o.stage === 'Won' ? <><div className="text-sm text-slate-600 mb-2">Deal won. Push it to onboarding using this MoU.</div><Btn onClick={() => { setConv(o); setConvMou(rec); }}>Push to onboarding</Btn></>
+              : <div className="text-sm text-slate-600">Once the deal is marked Won, use Push to onboarding on the Opportunities page.</div>}
           </div></div>;
         }}
       />
