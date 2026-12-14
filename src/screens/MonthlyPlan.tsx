@@ -123,6 +123,42 @@ export default function MonthlyPlan(){
     });
   };
 
+  // Carry Forward in Phase Management moves an item's deadline to a new date. Keep the Monthly Plan in step,
+  // without ever deleting a row: (1) in the month it was carried FROM, a still-Pending row for that item
+  // becomes C/F; (2) in the month it was carried TO, the item is added if it is not on that plan yet.
+  // Only items that were actually carried forward are touched here; ordinary new items still need Sync.
+  React.useEffect(() => {
+    if (!draftEdit || !activeProj) return;
+    const src = new Map<string, any>();
+    const carried: any[] = [];
+    const isCarried = (it: any) => it.status === 'Carry Forwarded' || (it.carryForwards || []).length > 0;
+    phases.forEach((ph: any) => (ph.milestones || []).forEach((ms: any) => {
+      src.set(ms.id, ms);
+      if (ms.deadline && S.monthKeyOf(ms.deadline) === monthKey && isCarried(ms)) carried.push({ it: ms, type: 'Milestone', phase: ph.name });
+      (ms.subtasks || []).forEach((st: any) => {
+        src.set(st.id, st);
+        if (st.deadline && S.monthKeyOf(st.deadline) === monthKey && isCarried(st)) carried.push({ it: st, type: 'Sub Task', phase: ph.name });
+      });
+    }));
+    const needsCF = (r: any) => {
+      const it = r.sourceId && src.get(r.sourceId);
+      return !!(it && r.status === 'Pending' && isCarried(it) && !S.isApproved(it) && it.deadline && S.monthKeyOf(it.deadline) !== monthKey);
+    };
+    const have = new Set(activities.map((r: any) => r.sourceId).filter(Boolean));
+    const toAdd = carried.filter((c) => !have.has(c.it.id));
+    if (!toAdd.length && !activities.some(needsCF)) return;
+    setPlanData((pd: any) => {
+      const acts = (pd.activities || []).map((r: any) => needsCF(r) ? { ...r, status: 'C/F' } : r);
+      const haveIds = new Set(acts.map((r: any) => r.sourceId).filter(Boolean));
+      const fresh = toAdd.filter((c) => !haveIds.has(c.it.id)).map((c) => ({
+        id: S.uid('MP'), date: c.it.deadline, activity: c.it.name, phase: c.phase,
+        sourceId: c.it.id, sourceType: c.type, onsite: 'Offsite', status: S.isApproved(c.it) ? 'Done' : 'Pending',
+      }));
+      return { ...pd, activities: [...acts, ...fresh] };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phases, activeProj, monthKey, draftEdit, activities.length, hasPlan]);
+
   // Auto-fill: the first time this project/month combination is opened (no plan record for it
   // yet), seed its activities straight from Phase Management -- matches "automatically filled from
   // the phases" in the original request. Major Objectives are never auto-filled -- there's nothing
