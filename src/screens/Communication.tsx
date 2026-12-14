@@ -395,7 +395,7 @@ export default function Communication() {
     if (activeProj !== TEAM && !myGroups.some(g => g.id === activeProj) && !projects.some((p: any) => p.id === activeProj)) setActiveProj(TEAM);
   }, [projects, myGroups.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const projMeta: any = isTeam ? { id: TEAM, name: 'Team' } : groupMeta ? { id: groupMeta.id, name: groupMeta.name } : (projects.find((p: any) => p.id === activeProj) || {});
+  const projMeta: any = isTeam ? { id: TEAM, name: 'Team PMS' } : groupMeta ? { id: groupMeta.id, name: groupMeta.name } : (projects.find((p: any) => p.id === activeProj) || {});
   // The Team channel has no project team behind it: its roster is every active staff account.
   const teamRoster = useMemo(() => {
     const seen = new Set<string>();
@@ -534,7 +534,7 @@ export default function Communication() {
 
   return (
     <div>
-      <S.SectionTitle sub="A common Team channel for everyone, plus one channel per project with that project's team — updates, direction, files, and voice notes in one running feed">Ping</S.SectionTitle>
+      <S.SectionTitle sub="A common Team PMS channel for everyone, Team Staffing and Team BD for those groups, plus one channel per project with that project's team — updates, direction, files, and voice notes in one running feed">Ping</S.SectionTitle>
       {/* Below md (768px, same cutoff the mobile tab bar itself uses): one full-width pane at a
           time -- channel list, then feed, then thread -- driven by mobileView. md: and up shows all
           panes side by side as before, and ignores mobileView entirely. A 240px channel rail plus a
@@ -550,7 +550,7 @@ export default function Communication() {
                 className={`ping-row w-full text-left px-3 py-2.5 rounded-xl border ${isTeam ? 'border-brand-300 bg-brand-50' : 'border-transparent hover:bg-slate-50'}`}>
                 <div className={`flex items-center gap-1.5 text-sm truncate ${isTeam ? 'font-medium text-brand-700' : 'text-slate-700'}`}>
                   <S.Icon name="team" className="w-3.5 h-3.5 shrink-0 text-brand-500" />
-                  <span className="truncate flex-1">Team</span>
+                  <span className="truncate flex-1">Team PMS</span>
                   {unread > 0 && <span key={unread} className="badge-pop shrink-0 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center">{unread > 99 ? '99+' : unread}</span>}
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5 pl-5">Everyone · common channel</div>

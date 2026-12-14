@@ -83,7 +83,7 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
   const me = (email || '').toLowerCase();
 
   const unread = S.pingUnreadCount(messages, email, readMap);
-  const channels = React.useMemo(() => [{ id: TEAM, name: 'Team', sub: 'Everyone · common channel', team: true },
+  const channels = React.useMemo(() => [{ id: TEAM, name: 'Team PMS', sub: 'Everyone · common channel', team: true },
     ...S.PING_GROUPS.filter(g => S.pingGroupVisible(g.id, email, admin)).map(g => ({ id: g.id, name: g.name, sub: g.sub, team: true })),
     ...(projects || []).map((p: any) => ({ id: p.id, name: p.name, sub: p.client || 'Project channel', team: false }))], [projects, admin, email]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastBy = React.useMemo(() => {
