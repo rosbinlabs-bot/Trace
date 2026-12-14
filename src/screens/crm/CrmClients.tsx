@@ -12,7 +12,7 @@ export default function CrmClients() {
   const [conv, setConv] = React.useState<any>(null);
   return (
     <>
-      <CrmList title="Clients" sub="Companies you have won. Created when an opportunity is converted, or added by hand." storeKey={C.CRM_KEYS.clients} prefix="CLI" addLabel="+ New Client" noun="client"
+      <CrmList title="Clients" sub="Companies you have won. Created when an opportunity is converted, or added by hand." storeKey={C.CRM_KEYS.clients} monthFilter tilesAllMonths prefix="CLI" addLabel="+ New Client" noun="client"
         statusKey="status" statuses={['Active', 'Inactive']} label={r => r.name} searchText={r => `${r.name} ${r.industry} ${r.location} ${r.website}`}
         blank={() => ({ id: S.uid('CLI'), createdAt: S.TODAY_ISO, status: 'Active', software: [] })}
         sort={(a, b) => String(a.name || '').localeCompare(String(b.name || ''))}

@@ -200,7 +200,7 @@ export function CrmList(p: {
   extra?: (rec: any, api: { setRec: (p: any) => void; close: () => void; ctx: any; save: (r?: any) => void }) => React.ReactNode;
   beforeSave?: (rec: any, isNew: boolean, ctx: any) => string | void; afterSave?: (rec: any, isNew: boolean, ctx: any) => void;
   sort?: (a: any, b: any) => number; headerRight?: React.ReactNode; renderBody?: (list: any[], api: any) => React.ReactNode | null; wide?: boolean;
-  openId?: string | null; viewToggle?: React.ReactNode; noAdd?: boolean; canDelete?: (rec: any) => boolean; deleteGuard?: (rec: any) => { block?: string; extra?: string; after?: () => void }; renderForm?: (rec: any, setRec: (p: any) => void, ctx: any, isNew: boolean) => React.ReactNode;
+  openId?: string | null; viewToggle?: React.ReactNode; monthFilter?: boolean; tilesAllMonths?: boolean; noAdd?: boolean; canDelete?: (rec: any) => boolean; deleteGuard?: (rec: any) => { block?: string; extra?: string; after?: () => void }; renderForm?: (rec: any, setRec: (p: any) => void, ctx: any, isNew: boolean) => React.ReactNode;
 }) {
   const store = useStore(p.storeKey);
   const cap = useCrmCap(S.crmSectionOfKey(p.storeKey));
@@ -212,6 +212,7 @@ export function CrmList(p: {
   const ctx = { admin, patchAdmin, settings, team };
   const [search, setSearch] = React.useState('');
   const [chip, setChip] = React.useState('All');
+  const [month, setMonth] = React.useState<string>(S.TODAY_ISO.slice(0, 7)); // 'YYYY-MM' or 'all'
   const [rec, setRecState] = React.useState<any>(null);
   const [isNew, setIsNew] = React.useState(false);
   const [err, setErr] = React.useState('');
@@ -241,7 +242,23 @@ export function CrmList(p: {
   };
 
   const q = search.trim().toLowerCase();
-  const all = [...store.list].sort(p.sort || ((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))));
+  const everything = [...store.list].sort(p.sort || ((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))));
+  // Month filter (Proposals, MoU, Clients): by the month the record was added. Starts on the current month.
+  const recMonth = (r: any) => String(r.createdAt || '').slice(0, 7);
+  const months = React.useMemo(() => Array.from(new Set([S.TODAY_ISO.slice(0, 7), ...everything.map(recMonth).filter(Boolean)])).sort().reverse(), [everything.length]); // eslint-disable-line
+  const all = p.monthFilter && month !== 'all' ? everything.filter(r => recMonth(r) === month) : everything;
+  const monthLabel = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const stepMonth = (d: number) => { const base = month === 'all' ? S.TODAY_ISO.slice(0, 7) : month; const n = new Date(Number(base.slice(0, 4)), Number(base.slice(5, 7)) - 1 + d, 1); setMonth(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`); };
+  const monthBox = p.monthFilter ? (
+    <div className="flex items-center gap-1 mr-1">
+      <button type="button" onClick={() => stepMonth(-1)} className="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-500 hover:border-brand-300" title="Previous month">‹</button>
+      <select value={month} onChange={e => setMonth(e.target.value)} className="text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700 outline-none focus:border-brand-400">
+        <option value="all">All months ({everything.length})</option>
+        {(months.includes(month) || month === 'all' ? months : [month, ...months]).map(m => <option key={m} value={m}>{monthLabel(m)}{m === S.TODAY_ISO.slice(0, 7) ? ' (this month)' : ''} ({everything.filter(r => recMonth(r) === m).length})</option>)}
+      </select>
+      <button type="button" onClick={() => stepMonth(1)} className="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-500 hover:border-brand-300" title="Next month">›</button>
+      {month !== S.TODAY_ISO.slice(0, 7) && <button type="button" onClick={() => setMonth(S.TODAY_ISO.slice(0, 7))} className="text-xs text-brand-600 hover:underline ml-1">This month</button>}
+    </div>) : null;
   const shown = all.filter(r => (chip === 'All' || !p.statusKey || r[p.statusKey] === chip) && (!q || p.searchText(r).toLowerCase().includes(q)));
   const counts: any = { All: all.length };
   (p.statuses || []).forEach(s => { counts[s] = all.filter(r => r[p.statusKey!] === s).length; });
@@ -253,8 +270,8 @@ export function CrmList(p: {
         <S.SectionTitle sub={p.sub}>{p.title}</S.SectionTitle>
         <div className="flex items-center gap-2">{!canEdit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{canEdit && p.headerRight}{canEdit && !p.noAdd && <Btn onClick={openNew}>{p.addLabel}</Btn>}</div>
       </div>
-      <MiniTiles tiles={p.tiles(all, ctx)} />
-      <Toolbar search={search} setSearch={setSearch} chips={p.statuses} chip={chip} setChip={setChip} counts={counts} right={p.viewToggle} />
+      <MiniTiles tiles={p.tiles(p.tilesAllMonths ? everything : all, ctx)} />
+      <Toolbar search={search} setSearch={setSearch} chips={p.statuses} chip={chip} setChip={setChip} counts={counts} right={<>{monthBox}{p.viewToggle}</>} />
       {p.renderBody?.(shown, api) ?? (
         <S.Card className="overflow-hidden">
           <div className="overflow-x-auto">
@@ -268,7 +285,7 @@ export function CrmList(p: {
                 ))}
               </tbody>
             </table>
-            {!shown.length && <div className="px-4 py-10 text-center text-sm text-slate-400">{all.length ? 'Nothing matches these filters.' : `No ${p.noun}s yet. Use “${p.addLabel}” to add the first one.`}</div>}
+            {!shown.length && <div className="px-4 py-10 text-center text-sm text-slate-400">{all.length ? 'Nothing matches these filters.' : p.monthFilter && everything.length && month !== 'all' ? `No ${p.noun}s in ${monthLabel(month)}. Pick another month or “All months”.` : `No ${p.noun}s yet. Use “${p.addLabel}” to add the first one.`}</div>}
           </div>
         </S.Card>
       )}

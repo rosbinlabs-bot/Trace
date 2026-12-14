@@ -10,7 +10,7 @@ export default function CrmProposals() {
   const nameOf = (id: string) => opps.list.find(o => o.id === id)?.name || '—';
   return (
     <>
-    <CrmList title="Proposals" sub="Every proposal version is kept with its date and time. The newest version is the final one shown here." storeKey={C.CRM_KEYS.proposals} prefix="PRO" addLabel="+ New Proposal" noun="proposal"
+    <CrmList title="Proposals" sub="Every proposal version is kept with its date and time. The newest version is the final one shown here." storeKey={C.CRM_KEYS.proposals} monthFilter prefix="PRO" addLabel="+ New Proposal" noun="proposal"
       statusKey="status" statuses={C.PROPOSAL_STATUS} label={r => r.title} searchText={r => `${r.title} ${nameOf(r.oppId)} ${r.version}`}
       blank={() => ({ id: S.uid('PRO'), createdAt: S.TODAY_ISO, status: 'Draft', version: 'v1' })}
       tiles={list => [

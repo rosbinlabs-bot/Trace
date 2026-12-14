@@ -14,7 +14,7 @@ export default function CrmMous() {
   const nameOf = (id: string) => opps.list.find(o => o.id === id)?.name || '—';
   return (
     <>
-      <CrmList title="MoU" sub="Every MoU version is kept with its date and time. The newest version is the final one. The MoU number becomes the project ID." storeKey={C.CRM_KEYS.mous} prefix="MOU" addLabel="+ New MoU" noun="MoU"
+      <CrmList title="MoU" sub="Every MoU version is kept with its date and time. The newest version is the final one. The MoU number becomes the project ID." storeKey={C.CRM_KEYS.mous} monthFilter prefix="MOU" addLabel="+ New MoU" noun="MoU"
         statusKey="status" statuses={C.MOU_STATUS} label={r => r.mouNo} searchText={r => `${r.mouNo} ${nameOf(r.oppId)}`}
         blank={() => ({ id: S.uid('MOU'), createdAt: S.TODAY_ISO, status: 'Draft', billing: 'Monthly' })}
         beforeSave={(r, isNew, ctx) => { const dup = ((ctx.admin?.[C.CRM_KEYS.mous] || []) as any[]).some(m => m.id !== r.id && (m.mouNo || '').trim().toLowerCase() === (r.mouNo || '').trim().toLowerCase()); return dup ? 'This MoU No. already exists.' : ''; }}
