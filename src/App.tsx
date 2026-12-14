@@ -65,6 +65,11 @@ const importScreen = {
   crmcalendar: () => import('./screens/crm/CrmCalendar'),
   staffclients: () => import('./screens/staffing/StaffClients'),
   staffonboarding: () => import('./screens/staffing/StaffOnboarding'),
+  staffhiring: () => import('./screens/staffing/StaffHiring'),
+  staffdeployment: () => import('./screens/staffing/StaffDeployment'),
+  staffvisits: () => import('./screens/staffing/StaffVisits'),
+  staffpayrolls: () => import('./screens/staffing/StaffPayrolls'),
+  staffbilling: () => import('./screens/staffing/StaffBilling'),
 };
 const SuperAdminPanel = lazy(() => import('./screens/SuperAdminPanel'));
 const Dashboard = lazy(importScreen.dashboard);
@@ -101,6 +106,11 @@ const CrmMous = lazy(importScreen.crmmous);
 const CrmCalendar = lazy(importScreen.crmcalendar);
 const StaffClients = lazy(importScreen.staffclients);
 const StaffOnboarding = lazy(importScreen.staffonboarding);
+const StaffHiring = lazy(importScreen.staffhiring);
+const StaffDeployment = lazy(importScreen.staffdeployment);
+const StaffVisits = lazy(importScreen.staffvisits);
+const StaffPayrolls = lazy(importScreen.staffpayrolls);
+const StaffBilling = lazy(importScreen.staffbilling);
 
 const THEME_STORAGE_KEY = 'rosbinTrace.theme.v1';
 const loadTheme = (): 'light' | 'dark' => {
@@ -632,6 +642,11 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/crmcalendar" element={<CrmGate section="calendar" admin={admin} email={email}><CrmCalendar /></CrmGate>} />
                   <Route path="/staffclients" element={<StaffGate section="clients" admin={admin} email={email}><StaffClients /></StaffGate>} />
                   <Route path="/staffonboarding" element={<StaffGate section="onboarding" admin={admin} email={email}><StaffOnboarding /></StaffGate>} />
+                  <Route path="/staffhiring" element={<StaffGate section="hiring" admin={admin} email={email}><StaffHiring /></StaffGate>} />
+                  <Route path="/staffdeployment" element={<StaffGate section="deployment" admin={admin} email={email}><StaffDeployment /></StaffGate>} />
+                  <Route path="/staffvisits" element={<StaffGate section="visits" admin={admin} email={email}><StaffVisits /></StaffGate>} />
+                  <Route path="/staffpayrolls" element={<StaffGate section="payrolls" admin={admin} email={email}><StaffPayrolls /></StaffGate>} />
+                  <Route path="/staffbilling" element={<StaffGate section="billing" admin={admin} email={email}><StaffBilling /></StaffGate>} />
                   <Route path="/projects" element={<Gate module={S.NAV_MODULE.projects} admin={admin} email={email}><ProjectMaster /></Gate>} />
                   <Route path="/structure" element={<Gate module={S.NAV_MODULE.structure} admin={admin} email={email}><ProjectStructure /></Gate>} />
                   <Route path="/phases" element={<Gate module={S.NAV_MODULE.phases} admin={admin} email={email}><Phases /></Gate>} />
@@ -1509,7 +1524,7 @@ export default function App() {
   // regardless since their branch never reaches this list at all).
   const isAdminAudience = (n: any) => n.audience === 'admins';
   const notifGroup: S.NotifGroup = role === 'client' ? 'clients' : 'teammates';
-  const visibleNotifications = (role === 'client' ? [] : S.crmEventReminders(admin, myEmail).concat(S.crmEventConfirmItems(admin, myEmail))).concat((role === 'client'
+  const visibleNotifications = (role === 'client' ? [] : S.crmEventReminders(admin, myEmail).concat(S.crmEventConfirmItems(admin, myEmail), S.staffAlertItems(admin, myEmail))).concat((role === 'client'
     ? notifications.filter((n: any) => n.projectId === myProfile?.project && !String(n.type || '').startsWith('Project Termina'))
     : isProjectScoped
       // isProjectScoped is only ever true for non-admin staff roles (see its own definition below),

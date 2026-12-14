@@ -92,3 +92,169 @@ export const submitError = (o: any, c: any): string => {
   return '';
 };
 export const overdueSteps = (o: any, today: string) => (Array.isArray(o?.steps) ? o.steps : []).filter((s: any) => s.status !== 'Done' && s.due && s.due < today).length;
+
+/* ===================== Phases 2 to 4 ===================== */
+export const STAFF_KEYS2 = { openings: 'staff:openings', moves: 'staff:moves', visits: 'staff:visits', visitplans: 'staff:visitplans', payrolls: 'staff:payrolls', invoices: 'staff:invoices', receipts: 'staff:receipts' };
+export const addDays = (iso: string, n: number) => { const d = toUtc(iso); d.setUTCDate(d.getUTCDate() + n); return isoOf(d); };
+export const monthOf = (iso: string) => String(iso || '').slice(0, 7);
+export const addMonth = (m: string, n: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+export const monthLabel = (m: string) => m ? new Date(m + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+// Financial year runs April to March. fyStart(2026) = Apr 2026 to Mar 2027.
+export const fyStartOf = (iso: string) => { const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)); return m >= 4 ? y : y - 1; };
+export const fyMonths = (fyStart: number) => Array.from({ length: 12 }, (_, i) => addMonth(`${fyStart}-04`, i));
+export const fyLabel = (fyStart: number) => `FY ${fyStart}-${String(fyStart + 1).slice(2)}`;
+// Non-working days: Sundays and the 2nd and 4th Saturdays.
+export const offDay = (iso: string) => { const d = toUtc(iso); const w = d.getUTCDay(); if (w === 0) return true; if (w === 6) { const n = Math.ceil(d.getUTCDate() / 7); return n === 2 || n === 4; } return false; };
+
+// ---- Opening & Hiring ----
+export const HIRING_STATUSES = ['Open', 'In progress', 'Partly filled', 'Filled', 'Cancelled'];
+export const HIRING_TONE: Record<string, string> = { Open: 'bg-blue-100 text-blue-700', 'In progress': 'bg-indigo-100 text-indigo-700', 'Partly filled': 'bg-amber-100 text-amber-700', Filled: 'bg-emerald-100 text-emerald-700', Cancelled: 'bg-slate-200 text-slate-600' };
+export const openingLive = (o: any) => o?.status !== 'Filled' && o?.status !== 'Cancelled';
+export const openingLeft = (o: any) => Math.max(0, (Number(o?.needed) || 0) - (Number(o?.filled) || 0));
+// Status follows the numbers unless the opening is Cancelled (or someone marks it In progress while nothing is filled yet).
+export const autoOpeningStatus = (o: any): string => {
+  if (o.status === 'Cancelled') return 'Cancelled';
+  const n = Number(o.needed) || 0, f = Number(o.filled) || 0;
+  if (n > 0 && f >= n) return 'Filled'; if (f > 0) return 'Partly filled';
+  return o.status === 'In progress' ? 'In progress' : 'Open';
+};
+export const openingDaysOpen = (o: any, today: string) => Math.max(0, daysBetween(o.createdAt || today, o.closedOn && !openingLive(o) ? o.closedOn : today));
+export const openingOverdue = (o: any, today: string) => openingLive(o) && !!o.dateNeeded && o.dateNeeded < today;
+export const openingUpdateDue = (o: any, today: string) => openingLive(o) && (o.updatedOn || o.createdAt || '') < lastMonday(today);
+export const openingError = (o: any): string => {
+  if (!o.clientId) return 'Pick the client.'; if (!String(o.dept || '').trim()) return 'Pick or type the department.'; if (!String(o.position || '').trim()) return 'Enter the position.';
+  if (!(Number(o.needed) > 0)) return 'Enter how many people are needed.'; if (Number(o.filled) < 0 || Number(o.filled) > Number(o.needed)) return 'Filled cannot be more than needed.';
+  return '';
+};
+
+// ---- Deployment ----
+export const MOVE_TYPES = ['Joined', 'Left', 'Replaced'];
+// Deployed count at the end of a month for one department: the last weekly update in that month, else carried from earlier months.
+export const closingAt = (client: any, deptId: string, month: string): number | null => {
+  const log = (Array.isArray(client?.headLog) ? client.headLog : []).filter((l: any) => monthOf(l.date) <= month && l.counts && l.counts[deptId] !== undefined);
+  if (!log.length) return null;
+  return Number(log[log.length - 1].counts[deptId]) || 0;
+};
+export const movesIn = (moves: any[], clientId: string, month: string, type?: string, deptId?: string) =>
+  moves.filter(m => m.clientId === clientId && monthOf(m.date) === month && (!type || m.type === type) && (!deptId || m.deptId === deptId)).reduce((a, m) => a + (Number(m.count) || 0), 0);
+
+// ---- Visits ----
+export const VISIT_STATUSES = ['Planned', 'Completed', 'Rescheduled', 'Cancelled'];
+export const SATISFACTION = ['Green', 'Amber', 'Red'];
+export const SAT_TONE: Record<string, string> = { Green: 'bg-emerald-100 text-emerald-700', Amber: 'bg-amber-100 text-amber-700', Red: 'bg-red-100 text-red-700' };
+export const VISIT_TONE: Record<string, string> = { Planned: 'bg-blue-100 text-blue-700', Completed: 'bg-emerald-100 text-emerald-700 line-through', Rescheduled: 'bg-amber-100 text-amber-700 line-through', Cancelled: 'bg-red-100 text-red-700 line-through' };
+export const planStage = (p: any): 'draft' | 'confirmed' | 'frozen' => p?.frozenOn ? 'frozen' : p?.confirmedOn ? 'confirmed' : 'draft';
+// Active clients with no planned or completed visit in the month.
+export const clientsWithoutVisit = (clients: any[], visits: any[], month: string) =>
+  clients.filter(c => c.status === 'Active' && !visits.some(v => v.clientId === c.id && v.month === month && (v.status === 'Planned' || v.status === 'Completed')));
+export const planDueDate = (month: string) => month + '-05';
+export const planLate = (p: any, month: string, today: string) => planStage(p) === 'draft' && today > planDueDate(month);
+// Spread one visit per client over the working days of the month (skips Sundays and 2nd/4th Saturdays).
+export const suggestVisitDates = (clientIds: string[], month: string, from: string): Record<string, string> => {
+  const days: string[] = []; for (let d = 1; d <= 31; d++) { const iso = `${month}-${String(d).padStart(2, '0')}`; if (iso.slice(0, 7) !== month || isNaN(toUtc(iso).getTime())) break; if (iso >= from && !offDay(iso)) days.push(iso); }
+  const out: Record<string, string> = {}; if (!days.length) return {};
+  clientIds.forEach((id, i) => { out[id] = days[Math.min(days.length - 1, Math.floor(i * days.length / Math.max(1, clientIds.length)))]; });
+  return out;
+};
+export const reportError = (r: any): string => {
+  if (!SATISFACTION.includes(r?.satisfaction)) return 'Pick the client satisfaction colour.';
+  if (r.count === '' || r.count === undefined || !(Number(r.count) >= 0)) return 'Enter the latest headcount.';
+  if (r.openings === '' || r.openings === undefined || !(Number(r.openings) >= 0)) return 'Enter the number of openings listed.';
+  if (!String(r.issues || '').trim()) return 'Write the major issues and concerns (or "None").';
+  if (!String(r.actions || '').trim()) return 'Write the actions taken (or "None").';
+  return '';
+};
+export const reportsPending = (visits: any[], email: string, today: string) => visits.filter(v => v.status === 'Planned' && v.visitor && v.visitor.toLowerCase() === (email || '').toLowerCase() && v.date < today);
+export const latestHealth = (visits: any[], clientId: string): any => visits.filter(v => v.clientId === clientId && v.status === 'Completed' && v.report?.satisfaction).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+
+// ---- Payrolls ----
+export const PAY_STEPS = [
+  { id: 'att', title: 'Attendance checked' }, { id: 'leave', title: 'Leave tracked' }, { id: 'prep', title: 'Payroll prepared' }, { id: 'invchk', title: 'Invoicing checklist done' },
+  { id: 'bill', title: 'Billing details done' }, { id: 'shared', title: 'Bill shared with the client' }, { id: 'paid', title: 'Client payment received' }, { id: 'salary', title: 'Salary released to employees' },
+];
+export const STAT_ITEMS = ['PF challan and return', 'ESI challan and return', 'Professional tax', 'Other reports and statements'];
+export const STAT_STAGES = ['draft', 'incharge', 'l1', 'approved'] as const;
+// The payroll cycle of a client for a payroll month. 1 to 30 stays inside the month; 26 to 25 starts in the month before.
+export const cyclePeriod = (c: any, month: string): { from: string; to: string } | null => {
+  const f = Number(c?.cycleFrom), t = Number(c?.cycleTo); if (!(f >= 1 && t >= 1) || !month) return null;
+  const clamp = (m: string, d: number) => { const last = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate(); return `${m}-${String(Math.min(d, last)).padStart(2, '0')}`; };
+  return f <= t ? { from: clamp(month, f), to: clamp(month, t) } : { from: clamp(addMonth(month, -1), f), to: clamp(month, t) };
+};
+// Statutory filing for a payroll month is due on the 15th of the next month, starts on the 11th, and the client is mailed by the 16th.
+export const statutoryDates = (month: string) => { const n = addMonth(month, 1); return { start: n + '-11', due: n + '-15', mail: n + '-16' }; };
+export const newPayroll = (clientId: string, month: string) => ({
+  id: `${clientId}:${month}`, clientId, month, headcountPaid: '', payrollCost: '', otherPayments: '',
+  steps: Object.fromEntries(PAY_STEPS.map(s => [s.id, { done: false, on: '', by: '', note: '' }])) as Record<string, any>,
+  stat: { items: STAT_ITEMS.map((t, i) => ({ id: 'i' + (i + 1), title: t, done: false, file: null as any, note: '' })), stage: 'draft', submittedOn: '', submittedBy: '', reviewedOn: '', reviewedBy: '', approvedOn: '', approvedBy: '', mailedOn: '', mailedBy: '', returnNote: '' },
+});
+export const payDone = (p: any) => PAY_STEPS.filter(s => p?.steps?.[s.id]?.done).length;
+// Salary release stays locked until the client's payment is marked received.
+export const salaryLocked = (p: any) => !p?.steps?.paid?.done;
+export const statLabel = (p: any): string => { const s = p?.stat; if (!s) return 'Not started'; if (s.mailedOn) return 'Mailed to client'; if (s.stage === 'approved') return 'Approved'; if (s.stage === 'l1') return 'With L1'; if (s.stage === 'incharge') return 'With in-charge'; return (s.items || []).some((i: any) => i.done) ? 'In progress' : 'Not started'; };
+export const STAT_TONE: Record<string, string> = { 'Not started': 'bg-slate-100 text-slate-600', 'In progress': 'bg-blue-100 text-blue-700', 'With in-charge': 'bg-amber-100 text-amber-700', 'With L1': 'bg-violet-100 text-violet-700', Approved: 'bg-emerald-100 text-emerald-700', 'Mailed to client': 'bg-emerald-100 text-emerald-700' };
+export const statOverdue = (month: string, p: any, today: string) => !p?.stat?.mailedOn && today > statutoryDates(month).mail;
+export const statSubmitError = (p: any): string => { const left = (p?.stat?.items || []).filter((i: any) => !i.done || !i.file?.path).length; return left ? `${left} filing item(s) still need to be ticked and uploaded.` : ''; };
+
+// ---- Billing & Receipts ----
+export const PAY_MODES = ['Bank transfer', 'UPI', 'Cheque', 'Other'];
+export const sumReceipts = (receipts: any[], invoiceId: string) => receipts.filter(r => r.invoiceId === invoiceId).reduce((a, r) => ({ paid: a.paid + (Number(r.amount) || 0), tds: a.tds + (Number(r.tds) || 0) }), { paid: 0, tds: 0 });
+export const invoiceOutstanding = (inv: any, receipts: any[]) => { const s = sumReceipts(receipts, inv.id); return Math.max(0, Math.round(((Number(inv.total) || 0) - s.paid - s.tds) * 100) / 100); };
+export const invoiceDue = (inv: any, client: any) => addDays(inv.date, Number(inv.termsDays ?? client?.paymentTermsDays ?? 30) || 0);
+export const invoiceState = (inv: any, receipts: any[], client: any, today: string): 'Paid' | 'Part paid' | 'Overdue' | 'Unpaid' => {
+  const out = invoiceOutstanding(inv, receipts); if (out <= 0) return 'Paid';
+  if (invoiceDue(inv, client) < today) return 'Overdue'; return sumReceipts(receipts, inv.id).paid > 0 ? 'Part paid' : 'Unpaid';
+};
+// Days past the due date: 0 (not due) or the bucket name.
+export const ageingBucket = (inv: any, client: any, today: string): '' | '0-30' | '31-60' | '61-90' | '90+' => {
+  const d = daysBetween(invoiceDue(inv, client), today); if (d <= 0) return ''; return d <= 30 ? '0-30' : d <= 60 ? '31-60' : d <= 90 ? '61-90' : '90+';
+};
+// What the management fee works out to, as a suggestion (the real invoice is made in the accounting tool).
+export const suggestFee = (c: any, payrollCost: number, otherPayments: number, headcount: number) =>
+  c?.feeModel === FEE_MODELS[1] ? Math.round((Number(c.perWorkerFee) || 0) * (Number(headcount) || 0) * 100) / 100
+    : Math.round(((Number(payrollCost) || 0) * (Number(c?.payrollPct) || 0) / 100 + (Number(otherPayments) || 0) * (Number(c?.otherPct) || 0) / 100) * 100) / 100;
+export const invoiceTotal = (i: any) => Math.round(((Number(i.payrollCost) || 0) + (Number(i.otherPayments) || 0) + (Number(i.fee) || 0) + (Number(i.gst) || 0)) * 100) / 100;
+export const invoiceError = (i: any, others: any[]): string => {
+  if (!i.clientId) return 'Pick the client.'; if (!String(i.no || '').trim()) return 'Enter the invoice number.';
+  if (others.some(o => o.id !== i.id && String(o.no).trim().toLowerCase() === String(i.no).trim().toLowerCase())) return 'This invoice number is already used.';
+  if (!i.date) return 'Enter the invoice date.'; if (!i.month) return 'Pick the payroll month.'; if (!(invoiceTotal(i) > 0)) return 'The invoice total is zero. Enter the amounts.';
+  return '';
+};
+export const receiptError = (r: any, inv: any, outstanding: number): string => {
+  if (!inv) return 'Pick the invoice.'; if (!r.date) return 'Enter the receipt date.'; if (!(Number(r.amount) > 0) && !(Number(r.tds) > 0)) return 'Enter the amount received (or the TDS).';
+  if ((Number(r.amount) || 0) + (Number(r.tds) || 0) > outstanding + 0.005) return `This is more than the ₹${outstanding.toLocaleString('en-IN')} still outstanding.`; return '';
+};
+
+// ---- Bell reminders for the signed-in person ----
+// `can(section)` says whether this login may view a page; `isL1`/`inCharge` are the approver roles.
+export const staffAlerts = (a: { admin: any; email: string; today: string; can: (s: string) => boolean; edit: (s: string) => boolean; isL1: boolean; inCharge: boolean }): { id: string; message: string; to: string; priority: string }[] => {
+  const { admin, email, today } = a; const me = (email || '').toLowerCase(); const out: any[] = [];
+  const L = (k: string): any[] => Array.isArray(admin?.[k]) ? admin[k] : [];
+  const clients = L(STAFF_KEYS.clients); const mine = (c: any) => (c.ownerEmail || '').toLowerCase() === me;
+  const push = (kind: string, message: string, to: string, priority = 'normal') => out.push({ id: `STAFF-${kind}-${today}`, message, to, priority });
+  if (a.can('clients')) {
+    const due = clients.filter(c => countsDue(c, today) && (mine(c) || a.inCharge));
+    if (due.length && a.edit('clients')) push('counts', `Update this week's deployed counts for ${due.length} client${due.length === 1 ? '' : 's'}: ${due.slice(0, 3).map(c => c.name).join(', ')}${due.length > 3 ? '…' : ''}.`, '/staffclients', 'high');
+  }
+  if (a.can('onboarding') && a.isL1) { const w = L(STAFF_KEYS.onboarding).filter(o => o.submittedOn && !o.approvedOn); if (w.length) push('onb', `${w.length} client onboarding${w.length === 1 ? ' is' : 's are'} waiting for your approval.`, '/staffonboarding', 'high'); }
+  if (a.can('hiring')) {
+    const ops = L(STAFF_KEYS2.openings).filter(o => openingUpdateDue(o, today) && ((o.owner || '').toLowerCase() === me || mine(clients.find(c => c.id === o.clientId) || {})));
+    if (ops.length && a.edit('hiring')) push('open', `${ops.length} opening${ops.length === 1 ? '' : 's'} need this week's status update.`, '/staffhiring');
+  }
+  if (a.can('visits')) {
+    const plans = L(STAFF_KEYS2.visitplans); const m = monthOf(today); const plan = plans.find(p => p.id === m);
+    const pend = reportsPending(L(STAFF_KEYS2.visits), email, today);
+    if (pend.length) push('vrep', `Fill the visit report for ${pend.length} past visit${pend.length === 1 ? '' : 's'}: ${pend.slice(0, 2).map(v => (clients.find(c => c.id === v.clientId) || {}).name || 'client').join(', ')}${pend.length > 2 ? '…' : ''}.`, '/staffvisits', 'high');
+    if (a.inCharge && planStage(plan) === 'draft' && (today.slice(8) <= '05' || planLate(plan, m, today))) push('vplan', planLate(plan, m, today) ? `The visit schedule for ${monthLabel(m)} is late. It was due on the 5th.` : `Prepare the visit schedule for ${monthLabel(m)} by the 5th.`, '/staffvisits', 'high');
+    if (a.isL1 && plans.some(p => planStage(p) === 'confirmed')) push('vl1', 'A visit schedule is waiting for your confirmation.', '/staffvisits', 'high');
+  }
+  if (a.can('payrolls')) {
+    const prev = addMonth(monthOf(today), -1); const sd = statutoryDates(prev); const pr = L(STAFF_KEYS2.payrolls);
+    const recs = clients.filter(c => c.status === 'Active').map(c => ({ c, p: pr.find(x => x.id === `${c.id}:${prev}`) }));
+    const open = recs.filter(r => !r.p?.stat?.approvedOn && r.p?.stat?.stage !== 'approved' && (mine(r.c) || a.inCharge || a.isL1));
+    if (today >= sd.start && today <= addDays(sd.mail, 5) && open.length) push('stat', `${today > sd.due ? 'Overdue: ' : ''}Statutory filings for ${monthLabel(prev)} are pending for ${open.length} client${open.length === 1 ? '' : 's'} (due ${sd.due.split('-').reverse().join('/')}).`, '/staffpayrolls', today >= addDays(sd.due, -1) ? 'high' : 'normal');
+    const withIn = pr.filter(p => p.stat?.stage === 'incharge'), withL1 = pr.filter(p => p.stat?.stage === 'l1');
+    if (a.inCharge && withIn.length) push('statin', `${withIn.length} statutory filing${withIn.length === 1 ? ' is' : 's are'} waiting for your review.`, '/staffpayrolls', 'high');
+    if (a.isL1 && withL1.length) push('statl1', `${withL1.length} statutory filing${withL1.length === 1 ? ' is' : 's are'} waiting for your approval.`, '/staffpayrolls', 'high');
+  }
+  return out;
+};

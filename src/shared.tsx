@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
+import { staffAlerts as staffAlertsFn } from './staffing';
 import { useNavigate } from 'react-router-dom';
 
 
@@ -617,7 +618,13 @@ export const STAFF_ACCESS_KEY = 'staffAccess';
 export const STAFF_SECTIONS: { id: string; label: string; key: string; nav: string }[] = [
   { id: 'clients', label: 'Clients', key: 'staff:clients', nav: 'staffclients' },
   { id: 'onboarding', label: 'Onboarding', key: 'staff:onboarding', nav: 'staffonboarding' },
+  { id: 'hiring', label: 'Opening & Hiring', key: 'staff:openings', nav: 'staffhiring' },
+  { id: 'deployment', label: 'Deployment', key: 'staff:moves', nav: 'staffdeployment' },
+  { id: 'visits', label: 'Visit Schedules', key: 'staff:visits', nav: 'staffvisits' },
+  { id: 'payrolls', label: 'Payrolls', key: 'staff:payrolls', nav: 'staffpayrolls' },
+  { id: 'billing', label: 'Billing & Receipts', key: 'staff:invoices', nav: 'staffbilling' },
 ];
+const STAFF_KEY_SECTION: Record<string, string> = { 'staff:config': 'onboarding', 'staff:visitplans': 'visits', 'staff:receipts': 'billing' };
 export const DEFAULT_STAFF_ACCESS = { designations: [] as string[], levels: ['L1', 'L2'] };
 export const staffRuleRights = (r: string) => Object.fromEntries(STAFF_SECTIONS.map(x => [x.id, r])) as Record<string, string>;
 export const staffRules = (admin: any): CrmRule[] => {
@@ -640,7 +647,17 @@ export const staffRight = (email: string, admin: any, section: string): string =
 };
 export const staffCan = (email: string, admin: any, section: string, min: 'View' | 'Edit' | 'Full') => (CRM_RIGHT_RANK[staffRight(email, admin, section)] || 0) >= CRM_RIGHT_RANK[min];
 export const staffAnyAccess = (email: string, admin: any) => STAFF_SECTIONS.some(x => staffCan(email, admin, x.id, 'View'));
-export const staffSectionOfKey = (key: string) => key === 'staff:config' ? 'onboarding' : (STAFF_SECTIONS.find(x => x.key === key)?.id || '');
+export const staffSectionOfKey = (key: string) => STAFF_KEY_SECTION[key] || (STAFF_SECTIONS.find(x => x.key === key)?.id || '');
+// "Staffing in-charge": the roles-table rows ticked as in-charge (the person who confirms visit schedules and reviews statutory filings).
+export const staffIsInCharge = (email: string, admin: any): boolean => {
+  const u = crmUser(email, admin); if (!u) return false;
+  return isSuperAdmin(email, admin) || staffMatches(u, admin).some(r => !!r.push);
+};
+// Margin (management fee earned) is visible only to L1 and the Accounts designation.
+export const canSeeStaffMargin = (email: string, admin: any): boolean => {
+  const u = crmUser(email, admin); if (!u) return false;
+  return isSuperAdmin(email, admin) || (u.level || designationHierarchyLevel(u.designation, admin) || '') === 'L1' || String(u.designation || '').trim().toLowerCase() === 'accounts';
+};
 // Hierarchy level L1 (or Super Admin): the approver for onboarding completion.
 export const isL1 = (email: string, admin: any) => {
   const u = crmUser(email, admin); if (!u) return false;
@@ -1292,6 +1309,11 @@ export const ICON_PATHS = {
   crmmous: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 15l2 2 4-4"/>',
   crmcalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   staffclients: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M17 14.2c2.3.3 4 2.3 4 4.8"/>',
+  staffhiring: '<circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.4 2.7-6 6-6s6 2.6 6 6"/><path d="M19 6v6M16 9h6"/>',
+  staffdeployment: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16M13 13h5M13 16h3"/>',
+  staffvisits: '<path d="M12 21s6-5.7 6-11a6 6 0 0 0-12 0c0 5.3 6 11 6 11Z"/><path d="M9.5 10l1.8 1.8L15 8.2"/>',
+  staffpayrolls: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+  staffbilling: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   staffonboarding: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6"/><path d="M9 16l1.5 1.5L14 14"/>',
   mywork: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/>',
   checkcircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
@@ -1361,6 +1383,11 @@ export const NAV = [
   { group:'Staffing', items:[
     { id:'staffclients', label:'Clients' },
     { id:'staffonboarding', label:'Onboarding' },
+    { id:'staffhiring', label:'Opening & Hiring' },
+    { id:'staffdeployment', label:'Deployment' },
+    { id:'staffvisits', label:'Visit Schedules' },
+    { id:'staffpayrolls', label:'Payrolls' },
+    { id:'staffbilling', label:'Billing & Receipts' },
   ]},
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
@@ -1460,6 +1487,11 @@ export const NAV_MODULE: any = {
   crmcalendar: null,
   staffclients: null,
   staffonboarding: null,
+  staffhiring: null,
+  staffdeployment: null,
+  staffvisits: null,
+  staffpayrolls: null,
+  staffbilling: null,
   projects: 'Project Master',
   structure: 'Phase Management',
   phases: 'Phase Management',
@@ -1836,6 +1868,7 @@ export const computeProjectInsights = (project: any, phases: any[], risks: any[]
 
 // Pastel icon badge per notification type, shown in the Dashboard's Project Activity feed.
 export const NOTIF_TONE = {
+  'Staff Alert':                { icon:'staffclients', bg:'bg-blue-50',    text:'text-blue-500'    },
   'Milestone Completed':        { icon:'phases',       bg:'bg-emerald-50', text:'text-emerald-500' },
   'Sub Task Completed':         { icon:'checkcircle',  bg:'bg-emerald-50', text:'text-emerald-500' },
   'Pending Review':             { icon:'clock',         bg:'bg-amber-50',   text:'text-amber-500'   },
@@ -1886,6 +1919,7 @@ export const notificationTarget = (n: any, role: string) => {
   if ((n.type==='Calendar Reminder' || n.type==='Calendar Cancelled') && (n.eventId || n.date)) {
     return { to:'/calendar', state:{ openId:n.eventId, date:n.date } };
   }
+  if (role!=='client' && n.type==='Staff Alert' && n.to) return { to:n.to, state:{} };
   if (role!=='client' && String(n.type||'').startsWith('CRM Event')) return { to:'/crmcalendar', state:{ date:n.eventDate || n.date, openId:n.eventId } };
   if (n.type==='Billing Due Soon' && n.projectId) return { to:'/projects', state:{ projectId:n.projectId } };
   // Ping @mentions (Communication.tsx's notifyProject) -- lands on that project's channel, opens the
@@ -2722,6 +2756,14 @@ export const crmEventConfirmItems = (admin: any, email: string, now: Date = new 
     id: `CRMCONF-${e.id}`, type: 'CRM Event Confirm', when: e.date, priority: 'high', local: true, eventId: e.id, eventDate: e.date, forEmails: [me],
     message: `Did "${e.title}" happen? It was due to end at ${fmtClock(e.endTime)}. Confirm it as completed, cancelled or rescheduled.`,
   }));
+};
+
+// Bell reminders for Staffing (weekly counts, onboarding approval, visit reports and schedule, statutory filings).
+export const staffAlertItems = (admin: any, email: string, today: string = TODAY_ISO): any[] => {
+  if (!email || !crmUser(email, admin)) return [];
+  const can = (sec: string) => staffCan(email, admin, sec, 'View'), edit = (sec: string) => staffCan(email, admin, sec, 'Edit');
+  return staffAlertsFn({ admin, email, today, can, edit, isL1: isL1(email, admin), inCharge: staffIsInCharge(email, admin) })
+    .map(x => ({ id: x.id, type: 'Staff Alert', when: today, priority: x.priority, local: true, forEmails: [email.toLowerCase()], message: x.message, to: x.to }));
 };
 
 // ---- CRM calendar event reminders --------------------------------------------------------------

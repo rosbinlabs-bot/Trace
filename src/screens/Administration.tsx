@@ -386,6 +386,7 @@ function StaffAccessCard({ canEdit }: { canEdit: boolean }){
     ? save(rules.filter(r => !(r.kind === kind && r.name.toLowerCase() === name.toLowerCase())), `removed ${kind} ${name}`)
     : save([...rules, { kind, name, rights: S.staffRuleRights('View'), push: false }], `added ${kind} ${name} (view only)`);
   const setRight = (r: S.CrmRule, section: string, right: string) => save(rules.map(x => x === r ? { ...x, rights: { ...x.rights, [section]: right } } : x), `${r.name}: ${section} = ${right}`);
+  const setPush = (r: S.CrmRule, v: boolean) => save(rules.map(x => x === r ? { ...x, push: v } : x), `${r.name}: staffing in-charge = ${v ? 'yes' : 'no'}`);
   const setAll = (r: S.CrmRule, right: string) => { if (!right) return; save(rules.map(x => x === r ? { ...x, rights: S.staffRuleRights(right) } : x), `${r.name}: all sections = ${right}`); };
   const chip = (on: boolean) => `text-xs px-3 py-1.5 rounded-full border transition-colors disabled:opacity-60 ${on ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
   const sel = 'text-xs font-medium rounded-full px-2 py-1 border-0 disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-brand-400';
@@ -409,14 +410,15 @@ function StaffAccessCard({ canEdit }: { canEdit: boolean }){
         {S.HIERARCHY_LEVELS.map((l: string) => <button key={l} disabled={!canEdit} onClick={() => toggle('level', l)} className={chip(has('level', l))}>{has('level', l) ? '✓ ' : ''}{l}</button>)}
       </div>
       <div className="text-xs font-medium text-slate-600 mb-1.5">3. What each can do</div>
-      <table className="w-full text-sm min-w-[560px]">
+      <table className="w-full text-sm min-w-[1100px]">
         <thead className="bg-slate-50 border-b border-slate-200">
-          <tr><S.Th>Who</S.Th><S.Th>Set all</S.Th>{S.STAFF_SECTIONS.map(x => <S.Th key={x.id}>{x.label}</S.Th>)}</tr>
+          <tr><S.Th>Who</S.Th><S.Th>Set all</S.Th>{S.STAFF_SECTIONS.map(x => <S.Th key={x.id}>{x.label}</S.Th>)}<S.Th>Staffing in-charge</S.Th></tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           <tr className="bg-slate-50/60">
             <S.Td className="font-medium whitespace-nowrap">Super Admin<div className="text-[10px] font-normal text-slate-400">always</div></S.Td><S.Td>—</S.Td>
             {S.STAFF_SECTIONS.map(x => <S.Td key={x.id}><span className={`text-xs font-medium rounded-full px-2 py-1 ${tone('Full')}`}>Full</span></S.Td>)}
+            <S.Td><span className="text-xs text-emerald-700">Yes</span></S.Td>
           </tr>
           {rules.map(r => (
             <tr key={r.kind + r.name}>
@@ -425,12 +427,13 @@ function StaffAccessCard({ canEdit }: { canEdit: boolean }){
               {S.STAFF_SECTIONS.map(x => { const v = r.rights?.[x.id] || 'None'; return (
                 <S.Td key={x.id}><select disabled={!canEdit} value={v} onChange={e => setRight(r, x.id, e.target.value)} className={`${sel} ${tone(v)}`}>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></S.Td>
               ); })}
+              <S.Td><label className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" disabled={!canEdit} checked={!!r.push} onChange={e => setPush(r, e.target.checked)} /> In-charge</label></S.Td>
             </tr>
           ))}
-          {!rules.length && <tr><S.Td colSpan={4} className="text-center text-xs text-slate-400 py-6">Nobody but Super Admin can use Staffing. Tick a designation or level above.</S.Td></tr>}
+          {!rules.length && <tr><S.Td colSpan={10} className="text-center text-xs text-slate-400 py-6">Nobody but Super Admin can use Staffing. Tick a designation or level above.</S.Td></tr>}
         </tbody>
       </table>
-      <div className="text-[11px] text-slate-400 mt-3">If someone matches a designation and a level, they get the higher right in each part. The database also checks View and Edit; deleting a single record is checked in the app.</div>
+      <div className="text-[11px] text-slate-400 mt-3">If someone matches a designation and a level, they get the higher right in each page. Tick In-charge for the staffing in-charge: they confirm the monthly visit schedule and review statutory filings; L1 gives the final approvals. Margin is shown only to L1 and the Accounts designation. The database also checks View and Edit; deleting a single record is checked in the app.</div>
     </S.Card>
   );
 }

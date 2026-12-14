@@ -77,3 +77,27 @@ describe('Staffing onboarding', () => {
     o.steps[1].due = '2026-12-10'; expect(T.overdueSteps(o, '2026-12-14')).toBe(1); o.steps[1].status = 'Done'; expect(T.overdueSteps(o, '2026-12-14')).toBe(0);
   });
 });
+
+import * as T2 from '../staffing';
+describe('staffing phases 2-4 helpers', () => {
+  it('financial year runs April to March', () => {
+    const m = T2.fyMonths(2026); expect(m[0]).toBe('2026-04'); expect(m[11]).toBe('2027-03'); expect(T2.fyStartOf('2027-02-10')).toBe(2026);
+  });
+  it('statutory dates fall in the next month', () => {
+    const d = T2.statutoryDates('2026-11'); expect(d.start).toBe('2026-12-11'); expect(d.due).toBe('2026-12-15'); expect(d.mail).toBe('2026-12-16');
+  });
+  it('salary stays locked until client payment is received', () => {
+    const p = T2.newPayroll('c1', '2026-11'); expect(T2.salaryLocked(p)).toBe(true);
+    p.steps.paid.done = true; expect(T2.salaryLocked(p)).toBe(false);
+  });
+  it('invoice outstanding counts receipts and TDS', () => {
+    const inv = { id: 'i1', total: 1000, date: '2026-11-01', clientId: 'c1', termsDays: 10 };
+    const r = [{ invoiceId: 'i1', amount: 800, tds: 100 }];
+    expect(T2.invoiceOutstanding(inv, r)).toBe(100);
+    expect(T2.invoiceState(inv, r, {}, '2026-12-01')).toBe('Overdue');
+    expect(T2.invoiceState(inv, [{ invoiceId: 'i1', amount: 900, tds: 100 }], {}, '2026-12-01')).toBe('Paid');
+  });
+  it('fixed per-worker fee ignores payroll percentage', () => {
+    expect(T2.suggestFee({ feeModel: T2.FEE_MODELS[1], perWorkerFee: 500, otherPct: 5 }, 100000, 20000, 10)).toBe(5000);
+  });
+});

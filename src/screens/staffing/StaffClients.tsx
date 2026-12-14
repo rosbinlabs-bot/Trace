@@ -11,6 +11,7 @@ export default function StaffClients() {
   const { email, profile } = React.useContext(S.CurrentUserContext) as any;
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const store = useStaffStore(T.STAFF_KEYS.clients);
+  const visitsAll: any[] = (admin as any)?.[T.STAFF_KEYS2.visits] || [];
   const cap = useStaffCap('clients');
   const users = useActiveUsers();
   const loc = useLocation() as any;
@@ -116,7 +117,7 @@ export default function StaffClients() {
       <S.Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200"><tr>{['Client', 'Status', 'Deployed / required', 'Account owner', 'Fee', 'Contract ends', 'Weekly count'].map(h => <S.Th key={h}>{h}</S.Th>)}</tr></thead>
+            <thead className="bg-slate-50 border-b border-slate-200"><tr>{['Client', 'Status', 'Deployed / required', 'Account owner', 'Fee', 'Contract ends', 'Client health', 'Weekly count'].map(h => <S.Th key={h}>{h}</S.Th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
               {shown.map((c, i) => {
                 const d = T.deptTotal(c, 'deployed'), r = T.deptTotal(c, 'required'), rs = T.renewalState(c, today);
@@ -128,6 +129,7 @@ export default function StaffClients() {
                     <S.Td>{c.ownerEmail ? userName(admin, c.ownerEmail) : <span className="text-slate-300">—</span>}</S.Td>
                     <S.Td className="text-xs text-slate-600">{T.feeSummary(c)}</S.Td>
                     <S.Td>{c.contractEnd ? <div>{fmtDate(c.contractEnd)}{rn(c) && rs && <div className={`text-[11px] ${rs === 'ended' ? 'text-red-600' : rs === 'd30' ? 'text-red-500' : 'text-amber-600'}`}>{rs === 'ended' ? 'Contract date passed' : rs === 'd30' ? 'Ends within 30 days' : 'Ends within 60 days'}</div>}</div> : <span className="text-slate-300">—</span>}</S.Td>
+                    <S.Td>{(() => { const h = T.latestHealth(visitsAll, c.id); return h ? <div><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${T.SAT_TONE[h.report.satisfaction]}`}>{h.report.satisfaction}</span><div className="text-[11px] text-slate-400">{fmtDate(h.date)}</div></div> : <span className="text-slate-300">—</span>; })()}</S.Td>
                     <S.Td>
                       {c.status === 'Active' || c.status === 'On hold'
                         ? <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>{T.countsDue(c, today) ? <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">Update due</span> : <span className="text-xs text-slate-500">{fmtDate(c.countsUpdatedOn)}</span>}{cap.edit && (c.depts || []).length > 0 && <button onClick={() => openCounts(c)} className="text-xs text-brand-600 hover:underline whitespace-nowrap">Update counts</button>}</div>
