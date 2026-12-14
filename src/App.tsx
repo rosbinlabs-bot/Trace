@@ -55,6 +55,13 @@ const importScreen = {
   communication: () => import('./screens/Communication'),
   budget: () => import('./screens/Budget'),
   mywork: () => import('./screens/MyWork'),
+  crmleads: () => import('./screens/crm/CrmLeads'),
+  crmopps: () => import('./screens/crm/CrmOpps'),
+  crmcontacts: () => import('./screens/crm/CrmContacts'),
+  crmclients: () => import('./screens/crm/CrmClients'),
+  crmproposals: () => import('./screens/crm/CrmProposals'),
+  crmmous: () => import('./screens/crm/CrmMous'),
+  crmcalendar: () => import('./screens/crm/CrmCalendar'),
 };
 const SuperAdminPanel = lazy(() => import('./screens/SuperAdminPanel'));
 const Dashboard = lazy(importScreen.dashboard);
@@ -81,6 +88,13 @@ const Administration = lazy(importScreen.admin);
 const Communication = lazy(importScreen.communication);
 const Budget = lazy(importScreen.budget);
 const MyWork = lazy(importScreen.mywork);
+const CrmLeads = lazy(importScreen.crmleads);
+const CrmOpps = lazy(importScreen.crmopps);
+const CrmContacts = lazy(importScreen.crmcontacts);
+const CrmClients = lazy(importScreen.crmclients);
+const CrmProposals = lazy(importScreen.crmproposals);
+const CrmMous = lazy(importScreen.crmmous);
+const CrmCalendar = lazy(importScreen.crmcalendar);
 
 const THEME_STORAGE_KEY = 'rosbinTrace.theme.v1';
 const loadTheme = (): 'light' | 'dark' => {
@@ -96,6 +110,13 @@ const loadTheme = (): 'light' | 'dark' => {
 // approach the pre-existing client route table already used, just generalized to every module via
 // S.NAV_MODULE + S.capabilityFor instead of a role==='client' special case. Redirects to /dashboard,
 // which is always reachable (NAV_MODULE.dashboard is null), so there's always somewhere safe to land.
+// CRM is Super Admin only. Anyone else who types a /crm... address is sent back to the dashboard.
+// (The database enforces the same rule on the 'crm:' keys: see supabase/migrations/20261214_crm_access.sql.)
+function SuperGate({ admin, email, children }: { admin: any; email: string; children: React.ReactNode }) {
+  if (!S.isSuperAdmin(email, admin)) return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+}
+
 function Gate({ module, admin, email, children }: { module: string | null; admin: any; email: string; children: React.ReactNode }) {
   if (!module) return <>{children}</>;
   if (!S.capAtLeast(S.capabilityFor(module, email, admin), 'View')) return <Navigate to="/dashboard" replace />;
@@ -323,7 +344,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // On mobile (isMobileStaff), swap to S.MOBILE_NAV instead -- the redirect effect just below is what
   // actually stops a typed/bookmarked URL from reaching a desktop-only screen, same role the <Gate>
   // route guards play for capability restrictions.
-  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
+  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'CRM') return role !== 'client' && S.isSuperAdmin(email, admin); if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
   // Super Admin gets a 5th mobile tab (Budget) the rest of staff don't -- S.mobileNavFor picks the
   // right base list before the usual capability filter runs on top of it.
   const isSuperAdminAcct = role !== 'client' && S.isSuperAdmin(email, admin);
@@ -556,6 +577,13 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/mywork" element={<MyWork />} />
+                  <Route path="/crmleads" element={<SuperGate admin={admin} email={email}><CrmLeads /></SuperGate>} />
+                  <Route path="/crmopps" element={<SuperGate admin={admin} email={email}><CrmOpps /></SuperGate>} />
+                  <Route path="/crmcontacts" element={<SuperGate admin={admin} email={email}><CrmContacts /></SuperGate>} />
+                  <Route path="/crmclients" element={<SuperGate admin={admin} email={email}><CrmClients /></SuperGate>} />
+                  <Route path="/crmproposals" element={<SuperGate admin={admin} email={email}><CrmProposals /></SuperGate>} />
+                  <Route path="/crmmous" element={<SuperGate admin={admin} email={email}><CrmMous /></SuperGate>} />
+                  <Route path="/crmcalendar" element={<SuperGate admin={admin} email={email}><CrmCalendar /></SuperGate>} />
                   <Route path="/projects" element={<Gate module={S.NAV_MODULE.projects} admin={admin} email={email}><ProjectMaster /></Gate>} />
                   <Route path="/structure" element={<Gate module={S.NAV_MODULE.structure} admin={admin} email={email}><ProjectStructure /></Gate>} />
                   <Route path="/phases" element={<Gate module={S.NAV_MODULE.phases} admin={admin} email={email}><Phases /></Gate>} />

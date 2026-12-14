@@ -112,3 +112,33 @@ describe('approval escalation', () => {
     expect(S.escalationAfterDays({})).toBe(3);
   });
 });
+
+import * as C from '../crm';
+describe('crm', () => {
+  it('works out months and end dates', () => {
+    expect(C.monthsBetween('2026-01-01', '2026-07-01')).toBe(6);
+    expect(C.addMonths('2026-01-31', 1).startsWith('2026-0')).toBe(true);
+    expect(C.monthsBetween('', '2026-07-01')).toBe(0);
+  });
+  it('weights deal value by probability', () => {
+    expect(C.dealValue({ monthlyFee: 100000, months: 6 })).toBe(600000);
+    expect(C.weightedValue({ monthlyFee: 100000, months: 6, probability: 50 })).toBe(300000);
+  });
+  it('blocks a push without a unique MoU number', () => {
+    expect(C.pushBlockers({}, '', [])).toMatch(/required/);
+    expect(C.pushBlockers({}, 'mou-1', ['MOU-1'])).toMatch(/already used/);
+    expect(C.pushBlockers({}, 'MOU-2', ['MOU-1'])).toBe('');
+  });
+  it('builds a project from the deal', () => {
+    const p = C.buildProjectFromDeal({
+      opp: { name: 'HR roll-out', category: 'HR Consulting', monthlyFee: 200000, months: 6 },
+      client: { name: 'Acme', industry: 'Retail', location: 'Kochi', website: 'acme.com', software: ['Tally'], ownerContactId: 'c2' },
+      contacts: [{ id: 'c1', name: 'A', email: 'a@x.com' }, { id: 'c2', name: 'B', email: 'b@x.com' }],
+      mouNo: ' MOU-9 ', defaults: { today: '2026-12-14', engagement: 'Fixed Scope' }, key: 'KEY-1',
+    });
+    expect(p.id).toBe('MOU-9'); expect(p.client).toBe('Acme'); expect(p.consultingCategory).toBe('HR Consulting');
+    expect(p.monthlyFee).toBe(200000); expect(p.end).toBe('2027-06-14');
+    expect(p.clients.map((c: any) => c.owner)).toEqual([false, true]);
+    expect(p.status).toBe('Yet to Start');
+  });
+});

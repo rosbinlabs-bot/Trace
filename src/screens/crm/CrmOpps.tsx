@@ -1,0 +1,124 @@
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import * as S from '../../shared';
+import * as C from '../../crm';
+import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore } from './CrmKit';
+import ConvertDeal from './ConvertDeal';
+
+export default function CrmOpps() {
+  const navigate = useNavigate();
+  const contacts = useStore(C.CRM_KEYS.contacts);
+  const proposals = useStore(C.CRM_KEYS.proposals);
+  const mous = useStore(C.CRM_KEYS.mous);
+  const [view, setView] = React.useState<'table' | 'board'>('board');
+  const [conv, setConv] = React.useState<any>(null);
+  const [dragId, setDragId] = React.useState('');
+  const [overStage, setOverStage] = React.useState('');
+
+  const toggle = (
+    <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs bg-white">
+      {(['board', 'table'] as const).map(v => <button key={v} onClick={() => setView(v)} className={`px-3 py-1.5 capitalize ${view === v ? 'bg-brand-500 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{v}</button>)}
+    </div>
+  );
+
+  const board = (list: any[], api: any) => (
+    <div className="grid gap-3 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${C.OPP_STAGES.length}, minmax(210px, 1fr))` }}>
+      {C.OPP_STAGES.map((st, ci) => {
+        const col = list.filter(o => o.stage === st);
+        return (
+          <div key={st} style={{ animation: `dash-rise .5s ${ci * 60}ms both cubic-bezier(.2,.8,.2,1)` }}
+            onDragOver={e => { e.preventDefault(); setOverStage(st); }} onDragLeave={() => setOverStage('')}
+            onDrop={() => {
+              setOverStage(''); const o = api.store.list.find((x: any) => x.id === dragId); setDragId('');
+              if (!o || o.stage === st) return;
+              if (st === 'Won' && !o.projectId) { setConv(o); return; }
+              api.store.upsert({ ...o, stage: st, probability: C.STAGE_PROB[st] ?? o.probability, updatedAt: S.TODAY_ISO });
+            }}
+            className={`rounded-xl border p-2 min-h-[160px] transition-colors ${overStage === st ? 'border-brand-400 bg-brand-50/40' : 'border-slate-200 bg-slate-50/60'}`}>
+            <div className="flex items-center justify-between px-1.5 py-1 mb-1.5">
+              <Pill v={st} /><span className="text-xs text-slate-400 tabular-nums">{col.length} · {fmtMoney(col.reduce((a, o) => a + C.dealValue(o), 0))}</span>
+            </div>
+            <div className="space-y-2">
+              {col.map((o, i) => (
+                <div key={o.id} draggable onDragStart={() => setDragId(o.id)} onClick={() => api.openRow(o)} style={{ animation: `cell-in .35s ${Math.min(i, 8) * 40}ms both` }}
+                  className="bento bg-white rounded-lg border border-slate-200 p-2.5 cursor-grab active:cursor-grabbing hover:shadow-md transition-shadow">
+                  <div className="text-sm font-medium text-slate-800 leading-snug">{o.name}</div>
+                  <div className="text-xs text-slate-400 truncate">{o.company}</div>
+                  <div className="flex items-center justify-between mt-2 text-xs"><span className="text-slate-700 font-medium">{fmtMoney(o.monthlyFee)}<span className="text-slate-400 font-normal">/mo</span></span><span className="text-slate-400">{o.probability ?? 0}%</span></div>
+                  {o.expectedClose && <div className="text-[11px] text-slate-400 mt-0.5">Close {fmtDate(o.expectedClose)}</div>}
+                  {o.projectId && <div className="text-[11px] text-emerald-600 mt-1">Project {o.projectId}</div>}
+                </div>
+              ))}
+              {!col.length && <div className="text-xs text-slate-300 text-center py-6">Drop here</div>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <>
+      <CrmList title="Opportunities" sub="Deals you are pursuing. Drag a card to move it between stages; drop on Won to create the client and project."
+        storeKey={C.CRM_KEYS.opps} prefix="OPP" addLabel="+ New Opportunity" noun="opportunity" statusKey="stage" statuses={C.OPP_STAGES}
+        label={r => r.name} searchText={r => `${r.name} ${r.company} ${r.category} ${r.owner} ${r.industry}`} viewToggle={toggle}
+        renderBody={view === 'board' ? board : undefined}
+        blank={() => ({ id: S.uid('OPP'), createdAt: S.TODAY_ISO, stage: 'Discovery', probability: C.STAGE_PROB.Discovery, months: 12, billing: 'Monthly', contactIds: [] })}
+        beforeSave={(r) => { if (r.stage === 'Won') r.probability = 100; if (r.stage === 'Lost') r.probability = 0; }}
+        tiles={list => {
+          const open = list.filter(C.openOpp);
+          return [
+            { l: 'Open deals', v: String(open.length), bar: 'bg-blue-400' },
+            { l: 'Pipeline value', v: fmtMoney(open.reduce((a, o) => a + C.dealValue(o), 0)), bar: 'bg-slate-300', sub: 'Monthly fee × months, all open deals' },
+            { l: 'Weighted value', v: fmtMoney(open.reduce((a, o) => a + C.weightedValue(o), 0)), bar: 'bg-amber-400', sub: 'Adjusted by win probability' },
+            { l: 'Won', v: String(list.filter(o => o.stage === 'Won').length), bar: 'bg-emerald-400', sub: `${list.filter(o => o.stage === 'Lost').length} lost` },
+          ];
+        }}
+        fields={[
+          { k: 'name', label: 'Opportunity name', required: true, span: 2 }, { k: 'company', label: 'Company', required: true }, { k: 'industry', label: 'Industry' },
+          { k: 'category', label: 'Consulting category', type: 'select', options: ctx => ((ctx.settings?.consultingCategories?.length ? ctx.settings.consultingCategories : []) as string[]).map(c => ({ v: c, l: c })) },
+          { k: 'engagement', label: 'Engagement type', type: 'select', options: ctx => ((ctx.settings?.engagementTypes || ['Fixed Scope', 'Retainer']) as string[]).map(c => ({ v: c, l: c })) },
+          { k: 'stage', label: 'Stage', type: 'select', options: C.OPP_STAGES }, { k: 'probability', label: 'Win probability (%)', type: 'number' },
+          { k: 'monthlyFee', label: 'Monthly fee (₹)', type: 'number' }, { k: 'months', label: 'Duration (months)', type: 'number' },
+          { k: 'billing', label: 'Billing', type: 'select', options: C.BILLING_TYPES }, { k: 'expectedClose', label: 'Expected close', type: 'date' },
+          { k: 'startDate', label: 'Planned start', type: 'date' }, { k: 'endDate', label: 'Planned end', type: 'date' },
+          { k: 'owner', label: 'Deal owner (Rosbin)', span: 2 },
+          { k: 'lostReason', label: 'Why was it lost?', type: 'textarea', show: r => r.stage === 'Lost' },
+          { k: 'notes', label: 'Notes', type: 'textarea' },
+        ]}
+        cols={[
+          { h: 'Opportunity', render: r => <div><div className="font-medium text-slate-800">{r.name}</div><div className="text-xs text-slate-400">{r.company}</div></div> },
+          { h: 'Category', render: r => r.category || '—' },
+          { h: 'Fee / mo', render: r => fmtMoney(r.monthlyFee), cls: 'whitespace-nowrap' },
+          { h: 'Deal value', render: r => fmtMoney(C.dealValue(r)), cls: 'whitespace-nowrap' },
+          { h: 'Prob.', render: r => `${r.probability ?? 0}%` },
+          { h: 'Stage', render: r => <Pill v={r.stage} /> },
+          { h: 'Expected close', render: r => fmtDate(r.expectedClose), cls: 'whitespace-nowrap' },
+          { h: 'Project', render: r => r.projectId || <span className="text-slate-300">—</span> },
+        ]}
+        extra={(rec, api) => {
+          const linked = (rec.contactIds || []).map((id: string) => contacts.list.find(c => c.id === id)).filter(Boolean);
+          const free = contacts.list.filter(c => !(rec.contactIds || []).includes(c.id));
+          return (
+            <div className="mt-5 space-y-4">
+              <div><div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Contacts on this deal</div>
+                {linked.map((c: any) => <div key={c.id} className="flex items-center text-sm text-slate-700 py-0.5"><span className="flex-1 truncate">{c.name}{c.designation ? ` · ${c.designation}` : ''}</span><button className="text-xs text-slate-400 hover:text-red-600" onClick={() => api.setRec({ contactIds: rec.contactIds.filter((x: string) => x !== c.id) })}>Remove</button></div>)}
+                {!linked.length && <div className="text-xs text-slate-400 mb-1">None yet.</div>}
+                <select className="mt-1 text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white" value="" onChange={e => e.target.value && api.setRec({ contactIds: [...(rec.contactIds || []), e.target.value] })}>
+                  <option value="">+ Add a contact…</option>{free.map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` · ${c.company}` : ''}</option>)}
+                </select>
+                <div className="text-[11px] text-slate-400 mt-1">Press Save changes to keep contact changes.</div></div>
+              <div className="text-xs text-slate-500">{proposals.list.filter(p => p.oppId === rec.id).length} proposal(s) · {mous.list.filter(m => m.oppId === rec.id).length} MoU(s) on this deal</div>
+              <div className="rounded-xl border border-slate-200 p-4 bg-slate-50">
+                {rec.projectId ? <div className="flex items-center gap-3"><span className="text-sm text-slate-600 flex-1">Project <b>{rec.projectId}</b> was created in Project Master.</span><Btn kind="ghost" onClick={() => navigate('/projects', { state: { projectId: rec.projectId } })}>Open project</Btn></div>
+                  : rec.stage === 'Lost' ? <div className="text-sm text-slate-500">A lost deal cannot be converted.</div>
+                  : <><div className="text-sm text-slate-600 mb-2">Won this deal? This creates the client and pushes the project, with all details captured here, into Project Master.</div><Btn onClick={() => setConv(rec)}>Convert to client & create project</Btn></>}
+              </div>
+            </div>
+          );
+        }}
+      />
+      {conv && <ConvertDeal opp={conv} onClose={() => setConv(null)} />}
+    </>
+  );
+}
