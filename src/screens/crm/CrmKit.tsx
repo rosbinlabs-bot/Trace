@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import * as S from '../../shared';
 import * as db from '../../db';
 import * as C from '../../crm';
@@ -49,29 +50,31 @@ export function Toolbar({ search, setSearch, chips, chip, setChip, counts, right
 }
 
 export function Drawer({ title, sub, onClose, children, footer, wide }: any) {
-  return (
-    <div className="fixed inset-0 bg-black/30 z-50 flex justify-end" onClick={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 bg-black/30 z-[110] flex justify-end" onClick={onClose}>
       <div className={`panel-in bg-white h-full w-full ${wide ? 'max-w-3xl' : 'max-w-xl'} shadow-2xl flex flex-col`} onClick={e => e.stopPropagation()}>
         <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
           <div className="min-w-0"><h3 className="text-base font-semibold text-slate-800 truncate">{title}</h3>{sub && <div className="text-xs text-slate-400 mt-0.5">{sub}</div>}</div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl leading-none px-1">×</button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
         {footer && <div className="px-5 py-3 border-t border-slate-100 flex items-center gap-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
 export function Modal({ title, sub, onClose, children, footer }: any) {
-  return (
-    <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-4" onClick={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 bg-black/40 z-[110] flex items-center justify-center p-4" onClick={onClose}>
       <div className="pop-scale bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-4 border-b border-slate-100"><h3 className="text-base font-semibold text-slate-800">{title}</h3>{sub && <div className="text-xs text-slate-400 mt-0.5">{sub}</div>}</div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
         {footer && <div className="px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
