@@ -256,7 +256,8 @@ function EventReminderFlash({ items, email, onDone }: { items: any[]; email: str
   const group = (label: string, list: any[], tone: string) => list.length > 0 && (
     <div className="mb-3"><div className={`text-xs font-semibold uppercase tracking-wide mb-1.5 ${tone}`}>{label}</div>
       <div className="space-y-1.5">{list.map(i => (
-        <div key={i.id} className="rounded-lg border border-slate-200 px-3 py-2"><div className="text-sm text-slate-800">{i.eventTitle}</div><div className="text-[11px] text-slate-400">{i.eventTime || 'All day'}</div></div>))}</div></div>);
+        <div key={i.id} className="rounded-lg border border-slate-200 px-3 py-2"><div className="text-sm text-slate-800">{i.eventTitle}</div><div className="text-[11px] text-slate-400 mb-1.5">{i.eventTime || 'All day'}</div>
+          <S.RsvpButtons ev={{ id: i.eventId, title: i.eventTitle, date: i.eventDate, time: i.eventTime, owner: i.owner, attendees: i.attendees }} /></div>))}</div></div>);
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[100] p-4">
       <S.Card className="max-w-md w-full p-5 shadow-2xl">
@@ -1496,7 +1497,7 @@ export default function App() {
   // regardless since their branch never reaches this list at all).
   const isAdminAudience = (n: any) => n.audience === 'admins';
   const notifGroup: S.NotifGroup = role === 'client' ? 'clients' : 'teammates';
-  const visibleNotifications = (role === 'client' ? [] : S.crmEventReminders(admin, myEmail)).concat((role === 'client'
+  const visibleNotifications = (role === 'client' ? [] : S.crmEventReminders(admin, myEmail).concat(S.crmEventConfirmItems(admin, myEmail))).concat((role === 'client'
     ? notifications.filter((n: any) => n.projectId === myProfile?.project && !String(n.type || '').startsWith('Project Termina'))
     : isProjectScoped
       // isProjectScoped is only ever true for non-admin staff roles (see its own definition below),

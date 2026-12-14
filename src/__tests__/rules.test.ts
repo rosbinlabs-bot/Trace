@@ -278,3 +278,35 @@ describe('CRM roles', () => {
     expect(S.crmSectionOfKey('crm:events')).toBe('calendar'); expect(S.crmSectionOfKey('crm:locations')).toBe('leads');
   });
 });
+
+
+describe('CRM calendar status and replies', () => {
+  it('maps status and old done flag', () => {
+    expect(S.crmEventStatus({})).toBe('Upcoming');
+    expect(S.crmEventStatus({ done: true })).toBe('Completed');
+    expect(S.crmEventStatus({ status: 'Cancelled' })).toBe('Cancelled');
+    expect(S.CRM_EVENT_STATUS.Completed.strike && S.CRM_EVENT_STATUS.Cancelled.strike && S.CRM_EVENT_STATUS.Rescheduled.strike).toBe(true);
+    expect(S.CRM_EVENT_STATUS.Upcoming.strike).toBe(false);
+  });
+  it('asks for confirmation only after the end time, only for upcoming events with an end time', () => {
+    const e = { date: '2026-12-14', endTime: '11:00', status: 'Upcoming' };
+    expect(S.crmEventNeedsConfirm(e, new Date('2026-12-14T10:59:00'))).toBe(false);
+    expect(S.crmEventNeedsConfirm(e, new Date('2026-12-14T11:00:00'))).toBe(true);
+    expect(S.crmEventNeedsConfirm({ ...e, status: 'Completed' }, new Date('2026-12-15T09:00:00'))).toBe(false);
+    expect(S.crmEventNeedsConfirm({ date: '2026-12-01', time: '10 AM' }, new Date('2026-12-15T09:00:00'))).toBe(false);
+  });
+  it('formats times, builds reply keys and finds replies', () => {
+    expect(S.fmtClock('13:05')).toBe('1:05 PM'); expect(S.fmtClock('00:30')).toBe('12:30 AM');
+    expect(S.crmEventTimeText({ startTime: '10:00', endTime: '11:30' })).toBe('10:00 AM – 11:30 AM');
+    expect(S.crmRsvpKey('EVT-1', 'A@x.com')).toBe('crmrsvp:EVT-1:a@x.com');
+    const admin = { 'crmrsvp:EVT-1:a@x.com': { answer: 'Yes' }, 'crmrsvp:EVT-2:a@x.com': { answer: 'No' } };
+    expect(Object.keys(S.crmRsvpMap(admin, 'EVT-1'))).toEqual(['a@x.com']);
+  });
+  it('notifies everyone else when someone replies', () => {
+    const patched: any[] = [], notes: any[] = [];
+    S.respondToCrmEvent({ patchAdmin: (k: string, v: any) => patched.push([k, v]), addNotification: (n: any) => notes.push(n) },
+      { id: 'EVT-1', title: 'Call', date: '2026-12-20', startTime: '10:00', owner: 'boss@x.com', attendees: ['a@x.com', 'b@x.com'] }, 'Maybe', { email: 'A@x.com', name: 'Asha' });
+    expect(patched[0][0]).toBe('crmrsvp:EVT-1:a@x.com'); expect(patched[0][1].answer).toBe('Maybe');
+    expect(notes[0].forEmails.sort()).toEqual(['b@x.com', 'boss@x.com']); expect(notes[0].message).toContain('Asha replied Maybe');
+  });
+});

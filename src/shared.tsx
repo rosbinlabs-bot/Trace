@@ -1030,6 +1030,8 @@ export const NOTIFICATION_EVENTS: NotifEvent[] = [
   nev("Billing and subscription", "Subscription Renewal Reminder", "Subscription renewal", "The subscription is due for renewal (Admins)", [1, 1, 1]),
   nev("Billing and subscription", "Subscription Payment Overdue", "Subscription payment overdue", "The subscription payment is overdue (Admins)", [1, 1, 1]),
   nev("CRM", "CRM Event", "Tagged in a CRM calendar event", "A Super Admin adds you to a CRM calendar event (follow-up, meeting)", [1, 1, 0]),
+  nev("CRM", "CRM Event RSVP", "CRM event reply", "Someone you share a CRM calendar event with answers Yes, No or Maybe", [1, 0, 0]),
+  nev("CRM", "CRM Event Confirm", "Confirm a CRM meeting", "A meeting you created has reached its end time: confirm it was completed, cancelled or rescheduled", [1, 0, 0]),
   nev("CRM", "CRM Event Reminder", "CRM event reminder", "A reminder the day before and on the day of a CRM calendar event you were tagged in. In-app and the first-open pop-up only", [1, 0, 0]),
 ];
 export const notifSetting = (admin: any, type: string, group: NotifGroup, channel: NotifChannel): boolean => {
@@ -1813,6 +1815,8 @@ export const NOTIF_TONE = {
   'Subscription Payment Overdue':  { icon:'ban',         bg:'bg-red-50',     text:'text-red-500'     },
   'CRM Event':                     { icon:'crmcalendar', bg:'bg-violet-50',  text:'text-violet-500'  },
   'CRM Event Reminder':            { icon:'crmcalendar', bg:'bg-violet-50',  text:'text-violet-500'  },
+  'CRM Event RSVP':                { icon:'crmcalendar', bg:'bg-violet-50',  text:'text-violet-500'  },
+  'CRM Event Confirm':             { icon:'crmcalendar', bg:'bg-amber-50',   text:'text-amber-500'   },
   default:                      { icon:'notifications', bg:'bg-slate-100',  text:'text-slate-400'   },
 };
 
@@ -1837,6 +1841,7 @@ export const notificationTarget = (n: any, role: string) => {
   if ((n.type==='Calendar Reminder' || n.type==='Calendar Cancelled') && (n.eventId || n.date)) {
     return { to:'/calendar', state:{ openId:n.eventId, date:n.date } };
   }
+  if (role!=='client' && String(n.type||'').startsWith('CRM Event')) return { to:'/crmcalendar', state:{ date:n.eventDate || n.date, openId:n.eventId } };
   if (n.type==='Billing Due Soon' && n.projectId) return { to:'/projects', state:{ projectId:n.projectId } };
   // Ping @mentions (Communication.tsx's notifyProject) -- lands on that project's channel, opens the
   // thread if the mention was a reply (n.parentId), and highlights the specific message (n.itemId)
@@ -2616,6 +2621,64 @@ export const REPORT_CATALOG: any = {
 
 
 
+// ---- CRM calendar: status, replies (Yes / No / Maybe) and "did it happen?" checks -----------------
+export const CRM_EVENT_STATUS: Record<string, { label: string; chip: string; pill: string; bar: string; strike: boolean }> = {
+  Upcoming:    { label: 'Upcoming',    chip: 'bg-blue-100 text-blue-700',       pill: 'bg-blue-100 text-blue-700',       bar: 'bg-blue-500',    strike: false },
+  Completed:   { label: 'Completed',   chip: 'bg-emerald-100 text-emerald-700', pill: 'bg-emerald-100 text-emerald-700', bar: 'bg-emerald-500', strike: true },
+  Cancelled:   { label: 'Cancelled',   chip: 'bg-red-100 text-red-700',         pill: 'bg-red-100 text-red-700',         bar: 'bg-red-500',     strike: true },
+  Rescheduled: { label: 'Rescheduled', chip: 'bg-yellow-100 text-yellow-800',   pill: 'bg-yellow-100 text-yellow-800',   bar: 'bg-yellow-400',  strike: true },
+};
+export const crmEventStatus = (e: any): string => (e?.status && CRM_EVENT_STATUS[e.status]) ? e.status : (e?.done ? 'Completed' : 'Upcoming');
+export const fmtClock = (hhmm?: string): string => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || ''); if (!m) return hhmm || '';
+  const h = Number(m[1]); return `${h % 12 || 12}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+};
+export const crmEventTimeText = (e: any): string => e?.startTime ? `${fmtClock(e.startTime)}${e.endTime ? ' – ' + fmtClock(e.endTime) : ''}` : (e?.time || '');
+// The moment the meeting was expected to finish. Older events (only a free-text time) have none, so they are never auto-asked.
+export const crmEventEnd = (e: any): Date | null => (e?.date && e?.endTime) ? new Date(`${e.date}T${e.endTime}:00`) : null;
+export const crmEventNeedsConfirm = (e: any, now: Date = new Date()): boolean => { const end = crmEventEnd(e); return !!end && crmEventStatus(e) === 'Upcoming' && end.getTime() <= now.getTime(); };
+export const crmRsvpKey = (eventId: string, email: string) => `crmrsvp:${eventId}:${(email || '').toLowerCase()}`;
+export const crmRsvpMap = (admin: any, eventId: string): Record<string, any> => {
+  const pre = `crmrsvp:${eventId}:`; const out: Record<string, any> = {};
+  Object.keys(admin || {}).forEach(k => { if (k.startsWith(pre) && admin[k]?.answer) out[k.slice(pre.length)] = admin[k]; });
+  return out;
+};
+export const RSVP_ANSWERS = ['Yes', 'No', 'Maybe'];
+export const RSVP_STYLE: Record<string, string> = { Yes: 'bg-emerald-100 text-emerald-700', No: 'bg-red-100 text-red-700', Maybe: 'bg-amber-100 text-amber-700' };
+// Save a reply and tell everyone else on the event (the person who created it and everyone tagged).
+export function respondToCrmEvent(ctx: { patchAdmin: any; addNotification: any }, ev: { id: string; title: string; date: string; startTime?: string; time?: string; owner?: string; attendees?: string[] },
+  answer: string, me: { email: string; name: string }) {
+  const email = (me.email || '').toLowerCase(); if (!email || !ev?.id) return;
+  ctx.patchAdmin(crmRsvpKey(ev.id, email), { eventId: ev.id, email, name: me.name || email, answer, at: new Date().toISOString() });
+  const others = Array.from(new Set([ev.owner || '', ...(ev.attendees || [])].map(x => (x || '').toLowerCase()).filter(x => x && x !== email)));
+  if (others.length) ctx.addNotification({ type: 'CRM Event RSVP', priority: 'normal', forEmails: others, eventId: ev.id, eventDate: ev.date,
+    message: `${me.name || email} replied ${answer} to "${ev.title}" on ${ev.date.split('-').reverse().join('-')}${crmEventTimeText(ev as any) ? ' (' + crmEventTimeText(ev as any) + ')' : ''}.` });
+}
+export function RsvpButtons({ ev, compact }: { ev: any; compact?: boolean }) {
+  const { admin, patchAdmin } = React.useContext(AdminDataContext) as any;
+  const { addNotification } = React.useContext(PhaseDataContext) as any;
+  const { email, profile } = React.useContext(CurrentUserContext) as any;
+  const mine = admin?.[crmRsvpKey(ev.id, email)]?.answer || '';
+  return (
+    <div className="flex items-center gap-1.5">
+      {!compact && <span className="text-[11px] text-slate-400 mr-0.5">Will you attend?</span>}
+      {RSVP_ANSWERS.map(a => (
+        <button key={a} type="button" onClick={() => respondToCrmEvent({ patchAdmin, addNotification }, ev, a, { email, name: profile?.name || email })}
+          className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${mine === a ? RSVP_STYLE[a] + ' border-transparent' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-400'}`}>{a}</button>
+      ))}
+    </div>
+  );
+}
+// Bell items asking the person who created a meeting to confirm what happened once its end time has passed.
+export const crmEventConfirmItems = (admin: any, email: string, now: Date = new Date()): any[] => {
+  const me = (email || '').toLowerCase(); if (!me) return [];
+  const list: any[] = Array.isArray(admin?.[CRM_REMINDERS_KEY]) ? admin[CRM_REMINDERS_KEY] : [];
+  return list.filter(e => (e.owner || '').toLowerCase() === me && crmEventNeedsConfirm(e, now)).map(e => ({
+    id: `CRMCONF-${e.id}`, type: 'CRM Event Confirm', when: e.date, priority: 'high', local: true, eventId: e.id, eventDate: e.date, forEmails: [me],
+    message: `Did "${e.title}" happen? It was due to end at ${fmtClock(e.endTime)}. Confirm it as completed, cancelled or rescheduled.`,
+  }));
+};
+
 // ---- CRM calendar event reminders --------------------------------------------------------------
 // The CRM calendar itself (admin_data 'crm:events') is Super Admin only. Events that tag teammates are
 // mirrored as a small public list ('crmreminders': title, date, time, who is tagged) so each tagged
@@ -2627,12 +2690,12 @@ export const crmEventReminders = (admin: any, email: string, today: string = TOD
   const list: any[] = Array.isArray(admin?.[CRM_REMINDERS_KEY]) ? admin[CRM_REMINDERS_KEY] : [];
   const tomorrow = addDaysISO(today, 1); const out: any[] = [];
   list.forEach(e => {
-    if (e.done || !(e.attendees || []).some((a: string) => (a || '').toLowerCase() === me)) return;
+    if (e.done || (e.status && e.status !== 'Upcoming') || !(e.attendees || []).some((a: string) => (a || '').toLowerCase() === me)) return;
     const kind = e.date === today ? 'today' : e.date === tomorrow ? 'tomorrow' : '';
     if (!kind) return;
     out.push({
       id: `CRMREM-${e.id}-${kind}`, type: 'CRM Event Reminder', when: today, priority: kind === 'today' ? 'high' : 'normal', local: true, kind, eventId: e.id,
-      eventTitle: e.title, eventDate: e.date, eventTime: e.time || '', forEmails: [me],
+      eventTitle: e.title, eventDate: e.date, eventTime: e.time || '', owner: e.owner || '', attendees: e.attendees || [], forEmails: [me],
       message: `${kind === 'today' ? 'Today' : 'Tomorrow'}${e.time ? ' at ' + e.time : ''}: ${e.title}${e.eventType ? ' (' + e.eventType + ')' : ''}`,
     });
   });
