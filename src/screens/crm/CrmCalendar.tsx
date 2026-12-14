@@ -25,7 +25,10 @@ export default function CrmCalendar() {
   React.useEffect(() => {
     const want = events.list.filter(e => (e.attendees || []).length && e.date).map(e => ({ id: e.id, title: e.title, date: e.date, time: e.time || '', eventType: e.type || '', attendees: e.attendees, done: !!e.done }));
     const have = Array.isArray(admin?.[S.CRM_REMINDERS_KEY]) ? admin[S.CRM_REMINDERS_KEY] : [];
-    if (JSON.stringify(want) !== JSON.stringify(have)) patchAdmin(S.CRM_REMINDERS_KEY, want);
+    // Compare ignoring key order: the database stores JSON with its own key order, so a plain string compare would
+    // see a difference after every save and keep writing forever.
+    const canon = (v: any): string => Array.isArray(v) ? `[${v.map(canon).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => `${k}:${canon(v[k])}`).join(',')}}` : JSON.stringify(v);
+    if (canon(want) !== canon(have)) patchAdmin(S.CRM_REMINDERS_KEY, want);
   }, [events.list]); // eslint-disable-line
   const today = S.TODAY_ISO;
   const [year, setYear] = React.useState(Number(today.slice(0, 4)));
