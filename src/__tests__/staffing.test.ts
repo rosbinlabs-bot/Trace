@@ -123,3 +123,20 @@ describe('staffing roles, flow and client report', () => {
     expect(r.headcount.closing).toBe(8); expect(r.headcount.shortfall).toBe(2); expect(r.headcount.joined).toBe(2); expect(r.flags.some(f => f.text.includes('Short of 2'))).toBe(true);
   });
 });
+
+describe('Ping group channels', () => {
+  const u = (name: string, designation: string, extra: any = {}) => ({ name, email: name.toLowerCase() + '@x.com', designation, status: 'Active', type: 'Staff', ...extra });
+  const admin: any = { users: [u('Sup', 'Site Supervisor'), u('Bd', 'BD Executive'), u('Hr', 'HRM'), u('Acc', 'Accounts'), u('Dev', 'Developer'), u('Cli', 'Staffing Lead', { type: 'Client' }), u('Gone', 'Staffing In-charge', { status: 'Inactive' })], staffAccess: { rules: SH.STAFF_RECOMMENDED() } };
+  it('puts staffing designations in Team Staffing and BD designations in Team BD, with HRM and Accounts in both', () => {
+    const vis = (id: string, n: string) => SH.pingGroupVisible(id, n.toLowerCase() + '@x.com', admin);
+    expect(vis('__staffing__', 'Sup')).toBe(true); expect(vis('__bd__', 'Sup')).toBe(false);
+    expect(vis('__bd__', 'Bd')).toBe(true); expect(vis('__staffing__', 'Bd')).toBe(false);
+    ['Hr', 'Acc'].forEach(n => { expect(vis('__staffing__', n)).toBe(true); expect(vis('__bd__', n)).toBe(true); });
+    expect(vis('__staffing__', 'Dev')).toBe(false); expect(vis('__bd__', 'Dev')).toBe(false);
+  });
+  it('leaves out clients and inactive users, and lists members once', () => {
+    const names = SH.pingGroupMembers('__staffing__', admin).map((x: any) => x.name).sort();
+    expect(names).toEqual(['Acc', 'Hr', 'Sup']);
+  });
+  it('treats the group ids as common channels', () => { expect(SH.isCommonChannel('__bd__')).toBe(true); expect(SH.isCommonChannel('__team__')).toBe(true); expect(SH.isCommonChannel('p1')).toBe(false); });
+});

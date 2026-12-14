@@ -378,6 +378,35 @@ export const PhaseDataContext = React.createContext<any>({ tree:{}, setTree:()=>
 // Built-in common Ping channel: every staff teammate can read, reply and attach. It has no project
 // behind it, so messages carry this id as their projectId (channel_messages is jsonb, no schema change).
 export const TEAM_CHANNEL_ID = '__team__';
+// Two more common channels besides Team (2026-12-15): Team Staffing and Team BD. Membership comes from
+// the designation (or the Staffing roles table): Staffing = Operations Manager / Staffing In-charge / Key Accounts
+// Officer / Site Supervisor, BD = BD designations, and HRM and Accounts are in both. L1 and Super Admin see both.
+export const PING_GROUPS: { id: string; name: string; sub: string; kind: 'staffing' | 'bd' }[] = [
+  { id: '__staffing__', name: 'Team Staffing', sub: 'Staffing team, HRM, Accounts', kind: 'staffing' },
+  { id: '__bd__', name: 'Team BD', sub: 'BD team, HRM, Accounts', kind: 'bd' },
+];
+export const isCommonChannel = (id: string) => id === TEAM_CHANNEL_ID || PING_GROUPS.some(g => g.id === id);
+export const pingGroupHas = (kind: 'staffing' | 'bd', u: any, admin: any): boolean => {
+  if (!u || !u.email || u.type === 'Client' || (u.status && u.status !== 'Active')) return false;
+  const d = String(u.designation || '').trim();
+  if (/^hrm\b|^hr\b|human resource/i.test(d) || /^accounts?\b/i.test(d)) return true;
+  if (kind === 'staffing' ? /staffing|key accounts|site supervisor|operations manager/i.test(d) : /^bd\b|\bbd$|business development/i.test(d)) return true;
+  const ids = staffRoleIds(u.email, admin);
+  if (ids.includes('L1') || ids.includes('HRM') || ids.includes('ACC')) return true;
+  return kind === 'staffing' ? ids.some(x => ['L2', 'L3', 'L4', 'L5'].includes(x)) : ids.includes('BD');
+};
+export const pingGroupMembers = (id: string, admin: any): any[] => {
+  const g = PING_GROUPS.find(x => x.id === id); if (!g) return [];
+  const seen = new Set<string>();
+  return (admin?.users || []).filter((u: any) => u.name && pingGroupHas(g.kind, u, admin)).filter((u: any) => (seen.has(u.name) ? false : (seen.add(u.name), true)));
+};
+// Can this person see/post in this channel? Team and projects are handled elsewhere; this is for the two group channels.
+export const pingGroupVisible = (id: string, email: string, admin: any): boolean => {
+  const g = PING_GROUPS.find(x => x.id === id); if (!g) return true;
+  if (isSuperAdmin(email, admin)) return true;
+  const u = (admin?.users || []).find((x: any) => (x.email || '').toLowerCase() === (email || '').toLowerCase());
+  return pingGroupHas(g.kind, u, admin);
+};
 export const CommDataContext = React.createContext<any>({ messages: [], postMessage: ()=>{}, readMap: {}, markRead: ()=>{}, seenMap: {} });
 // "Seen by" read receipts for the latest message in a Ping channel (WhatsApp/Slack-style: seeing
 // the newest message implies every earlier one was seen too, so this is only ever computed for the

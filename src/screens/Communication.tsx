@@ -383,16 +383,19 @@ export default function Communication() {
   // Lands on the common Team channel by default; project channels sit below it in the rail.
   const [activeProj, setActiveProj] = useState<string>(TEAM);
   const isTeam = activeProj === TEAM;
+  const isCommon = S.isCommonChannel(activeProj);
+  const myGroups = S.PING_GROUPS.filter(g => S.pingGroupVisible(g.id, myEmail, admin));
+  const groupMeta = S.PING_GROUPS.find(g => g.id === activeProj);
   // Mobile-only (below md): which single pane is showing. Starts on the channel list unless
   // there's only one channel, in which case skip straight to it. md: and up never reads this.
   const [mobileView, setMobileView] = useState<'channels' | 'feed' | 'thread'>('channels');
   // If the account's visible-project list changes (e.g. removed from a project's team) and the
   // currently selected channel disappears from it, fall back to the first one still available.
   React.useEffect(() => {
-    if (activeProj !== TEAM && !projects.some((p: any) => p.id === activeProj)) setActiveProj(TEAM);
-  }, [projects]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (activeProj !== TEAM && !myGroups.some(g => g.id === activeProj) && !projects.some((p: any) => p.id === activeProj)) setActiveProj(TEAM);
+  }, [projects, myGroups.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const projMeta: any = isTeam ? { id: TEAM, name: 'Team' } : (projects.find((p: any) => p.id === activeProj) || {});
+  const projMeta: any = isTeam ? { id: TEAM, name: 'Team' } : groupMeta ? { id: groupMeta.id, name: groupMeta.name } : (projects.find((p: any) => p.id === activeProj) || {});
   // The Team channel has no project team behind it: its roster is every active staff account.
   const teamRoster = useMemo(() => {
     const seen = new Set<string>();
@@ -401,12 +404,12 @@ export default function Communication() {
       .filter((u: any) => (seen.has(u.name) ? false : (seen.add(u.name), true)))
       .map((u: any) => ({ name: u.name, label: u.designation || u.type || 'Team' }));
   }, [admin.users]);
-  const roster: any[] = isTeam ? teamRoster : S.buildRoster(projMeta, admin);
+  const roster: any[] = isTeam ? teamRoster : groupMeta ? S.pingGroupMembers(groupMeta.id, admin).map((u: any) => ({ name: u.name, label: u.designation || u.type || 'Team' })) : S.buildRoster(projMeta, admin);
   // Same per-project team-membership gate Phase Management uses: a full team member can post, a
   // Guest Teammate (or anyone viewing a project they're not tagged to at all) gets read-only.
   // Admin/Super Admin are exempt everywhere else in this app and stay exempt here too.
-  const frozenChannel = !isTeam && S.isProjectTerminated(projMeta);
-  const readOnly = !isTeam && (frozenChannel || (role !== 'admin' && !S.isOnProjectTeam(projMeta, myProfile?.name)));
+  const frozenChannel = !isCommon && S.isProjectTerminated(projMeta);
+  const readOnly = !isCommon && (frozenChannel || (role !== 'admin' && !S.isOnProjectTeam(projMeta, myProfile?.name)));
   const canPost = !readOnly && S.capAtLeast(S.capabilityFor('Communication', myEmail, admin), 'Edit');
 
   const notifyProject = (payload: any) => addNotification({ projectId: activeProj, project: projMeta.name, tags: roster.map((r: any) => r.name), priority: 'high', ...payload });
@@ -523,7 +526,7 @@ export default function Communication() {
       notifyProject({
         level: 'message', itemName: projMeta.name, type: 'Mentioned', priority: 'high', itemId: msgId, parentId: parentId || null,
         // Team channel: only the people actually @tagged are notified, not the whole company.
-        ...(isTeam ? { tags: payload.mentions } : {}),
+        ...(isCommon ? { tags: payload.mentions } : {}),
         message: `${myProfile?.name || myEmail} tagged ${payload.mentions.join(', ')} in "${projMeta.name}" Communication${parentId ? ' (thread reply)' : ''}${payload.text ? `: "${payload.text.slice(0, 140)}"` : ''}`,
       });
     }
@@ -554,6 +557,19 @@ export default function Communication() {
               </button>
             );
           })()}
+          {myGroups.map(g => {
+            const unread = S.pingUnreadCount(messages, myEmail, readMap, g.id); const on = activeProj === g.id;
+            return (
+              <button key={g.id} onClick={() => { setActiveProj(g.id); setMobileView('feed'); }}
+                className={`ping-row w-full text-left px-3 py-2.5 rounded-xl border ${on ? 'border-brand-300 bg-brand-50' : 'border-transparent hover:bg-slate-50'}`}>
+                <div className={`flex items-center gap-1.5 text-sm truncate ${on ? 'font-medium text-brand-700' : 'text-slate-700'}`}>
+                  <S.Icon name="team" className="w-3.5 h-3.5 shrink-0 text-violet-500" />
+                  <span className="truncate flex-1">{g.name}</span>
+                  {unread > 0 && <span key={unread} className="badge-pop shrink-0 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center">{unread > 99 ? '99+' : unread}</span>}
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5 pl-5">{g.sub}</div>
+              </button>);
+          })}
           <div className="border-t border-slate-100 my-1" />
           {projects.map((p: any) => {
             const unread = S.pingUnreadCount(messages, myEmail, readMap, p.id);
@@ -577,8 +593,8 @@ export default function Communication() {
               <span className="text-sm leading-none">‹</span> Channels
             </button>
             <div className="text-sm font-semibold text-slate-800">{projMeta.name}</div>
-            <div className="text-[11px] text-slate-400 mb-2">{isTeam
-              ? `${roster.length} teammate${roster.length === 1 ? '' : 's'} · common channel — everyone can read, reply and attach files`
+            <div className="text-[11px] text-slate-400 mb-2">{isCommon
+              ? (groupMeta ? `${roster.length} member${roster.length === 1 ? '' : 's'} · ${groupMeta.sub} — members can read, reply and attach files` : `${roster.length} teammate${roster.length === 1 ? '' : 's'} · common channel — everyone can read, reply and attach files`)
               : `${roster.length} team member${roster.length === 1 ? '' : 's'} · visible to everyone tagged to this project`}</div>
             <div key={`chips-${activeProj}`} className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto overflow-x-hidden">
               {roster.map((r: any, ci: number) => (
@@ -592,7 +608,7 @@ export default function Communication() {
           </div>
 
           <div key={activeProj} className="feed-swap space-y-4 mb-4 max-h-[55vh] overflow-y-auto overflow-x-hidden pr-1">
-            {topLevel.length === 0 && <div className="text-sm text-slate-300 text-center py-10">{isTeam ? 'No messages in Team yet — say hello to everyone.' : 'No updates yet — be the first to post.'}</div>}
+            {topLevel.length === 0 && <div className="text-sm text-slate-300 text-center py-10">{isCommon ? `No messages in ${projMeta.name} yet — say hello.` : 'No updates yet — be the first to post.'}</div>}
             {topLevel.map((m: any, mi: number) => {
               const replies = repliesOf(m.id);
               return (
@@ -623,7 +639,7 @@ export default function Communication() {
               <S.Icon name="lock" className="w-3.5 h-3.5"/> This project was terminated — its Ping channel is frozen. History stays readable; no new messages or replies.
             </div>
           )}
-          <Composer key={`composer-${activeProj}`} roster={roster} subtasks={subtasks} disabled={!canPost} onSend={(p) => send(p, null)} placeholder={isTeam ? 'Message the whole team… (@ to tag someone)' : `Post an update in ${projMeta.name}…`} />
+          <Composer key={`composer-${activeProj}`} roster={roster} subtasks={subtasks} disabled={!canPost} onSend={(p) => send(p, null)} placeholder={isCommon ? `Message ${isTeam ? 'the whole team' : projMeta.name}… (@ to tag someone)` : `Post an update in ${projMeta.name}…`} />
         </S.Card>
 
         {/* Thread panel — opens alongside the feed when a message's Reply is clicked */}

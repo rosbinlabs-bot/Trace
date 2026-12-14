@@ -1538,7 +1538,7 @@ export default function App() {
     : isProjectScoped
       // isProjectScoped is only ever true for non-admin staff roles (see its own definition below),
       // so an admin-audience notice never belongs here regardless of the exact role value.
-      ? notifications.filter((n: any) => !isAdminAudience(n) && (hasNoProject(n) || (n.projectId ? (visibleProjectIds.has(n.projectId) || n.projectId===S.TEAM_CHANNEL_ID) : visibleProjectNames.has(n.project))))
+      ? notifications.filter((n: any) => !isAdminAudience(n) && (hasNoProject(n) || (n.projectId ? (visibleProjectIds.has(n.projectId) || S.isCommonChannel(n.projectId)) : visibleProjectNames.has(n.project))))
       : notifications.filter((n: any) => !isAdminAudience(n) || role === 'admin'))
     // Notices addressed to specific people (CRM calendar tags) are visible to those people only.
     .filter((n: any) => !n.forEmails || n.forEmails.some((e: string) => (e || '').toLowerCase() === myEmail.toLowerCase())))
@@ -1571,9 +1571,9 @@ export default function App() {
   // Communication is staff-only (never reaches Client Portal or its route table), so this only ever
   // needs the same non-admin project-scoping every other project-tagged list above already uses --
   // no separate role==='client' branch like visibleNotifications has.
-  const visibleChannelMessages = isProjectScoped
-    ? channelMessages.filter((m: any) => (m.projectId ? (visibleProjectIds.has(m.projectId) || m.projectId===S.TEAM_CHANNEL_ID) : visibleProjectNames.has(m.project)))
-    : channelMessages;
+  const visibleChannelMessages = (isProjectScoped
+    ? channelMessages.filter((m: any) => (m.projectId ? (visibleProjectIds.has(m.projectId) || S.isCommonChannel(m.projectId)) : visibleProjectNames.has(m.project)))
+    : channelMessages).filter((m: any) => S.pingGroupVisible(m.projectId, myEmail, admin));
   const visibleCalendarEvents = isProjectScoped ? calendarEvents.filter((e: any) => !e.project || visibleProjectNames.has(e.project)) : calendarEvents;
 
   if (session === undefined) return <LoadingScreen />;
