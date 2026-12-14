@@ -209,7 +209,13 @@ describe('Departments & levels mapping', () => {
     const a = on(); expect(SH.inDept('dev@x.com', a, 'pms')).toBe(true); expect(SH.inDept('dev@x.com', a, 'staffing')).toBe(false); expect(SH.inDept('dev@x.com', a, 'bd')).toBe(false);
     expect(SH.staffAnyAccess('dev@x.com', a)).toBe(false); expect(SH.crmAnyAccess('dev@x.com', a)).toBe(false);
   });
-  it('Super Admin, L1 and L2 are mapped everywhere automatically', () => { const a = on(); ['boss@x.com', 'mgr@x.com'].forEach(e => { expect(SH.inDept(e, a, 'staffing')).toBe(true); expect(SH.inDept(e, a, 'bd')).toBe(true); }); });
+  it('Super Admin and L1 are mapped everywhere automatically; L2 is not', () => { const a = on(); expect(SH.inDept('boss@x.com', a, 'staffing')).toBe(true); expect(SH.inDept('boss@x.com', a, 'bd')).toBe(true);
+    expect(SH.inDept('mgr@x.com', a, 'staffing')).toBe(false); expect(SH.inDept('mgr@x.com', a, 'bd')).toBe(false); });
+  it('L1 is mandatory in the Staffing and CRM tables, always Full', () => {
+    const a: any = { ...base, staffAccess: { rules: [] }, crmAccess: { rules: [{ kind: 'level', name: 'L1', rights: SH.crmRuleRights('View'), push: false }] } };
+    expect(SH.staffRules(a).some(r => r.kind === 'level' && r.name === 'L1' && Object.values(r.rights).every(v => v === 'Full'))).toBe(true);
+    const c = SH.crmRules(a).filter(r => r.kind === 'level' && r.name === 'L1'); expect(c.length).toBe(1); expect(Object.values(c[0].rights).every(v => v === 'Full')).toBe(true);
+  });
   it('a designation mapping or a person mapping brings the department in, with its own level', () => {
     const a = on({ designations: { staffing: { 'Site Supervisor': 'L5' } }, members: [{ email: 'jijin@x.com', deptId: 'staffing', level: 'L3' }] });
     expect(SH.inDept('sup@x.com', a, 'staffing')).toBe(true); expect(SH.inDept('jijin@x.com', a, 'staffing')).toBe(true); expect(SH.inDept('jijin@x.com', a, 'bd')).toBe(false);
@@ -221,6 +227,6 @@ describe('Departments & levels mapping', () => {
     expect(SH.staffRight('jijin@x.com', a, 'clients')).toBe('Edit');
   });
   it('PMS can be switched to explicit mapping', () => {
-    const a = on({ departments: [{ id: 'pms', everyone: false }] }); expect(SH.inDept('dev@x.com', a, 'pms')).toBe(false); expect(SH.inDept('mgr@x.com', a, 'pms')).toBe(true);
+    const a = on({ departments: [{ id: 'pms', everyone: false }] }); expect(SH.inDept('dev@x.com', a, 'pms')).toBe(false); expect(SH.inDept('mgr@x.com', a, 'pms')).toBe(false); expect(SH.inDept('boss@x.com', a, 'pms')).toBe(true);
   });
 });

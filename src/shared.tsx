@@ -639,9 +639,12 @@ export type CrmRule = { kind: 'designation' | 'level'; name: string; rights: Rec
 export const DEFAULT_CRM_ACCESS = { designations: ['BD', 'HR', 'Accounts'], levels: ['L1', 'L2'] };
 export const crmRuleRights = (r: string) => Object.fromEntries(CRM_SECTIONS.map(x => [x.id, r])) as Record<string, string>;
 // Saved rules, or (until someone saves the table) view-only rules for the default designations and levels.
+// L1 is mandatory in the CRM and Staffing tables: always present, always Full (L2 and the rest are optional).
+export const crmL1Rule = (): CrmRule => ({ kind: 'level', name: 'L1', rights: crmRuleRights('Full'), push: true });
+export const withCrmL1 = (rules: CrmRule[]): CrmRule[] => [crmL1Rule(), ...rules.filter(r => !(r.kind === 'level' && r.name === 'L1'))];
 export const crmRules = (admin: any): CrmRule[] => {
   const v = admin?.[CRM_ACCESS_KEY];
-  if (Array.isArray(v?.rules)) return v.rules as CrmRule[];
+  if (Array.isArray(v?.rules)) return withCrmL1(v.rules as CrmRule[]);
   const ds: string[] = Array.isArray(v?.designations) ? v.designations : DEFAULT_CRM_ACCESS.designations;
   const ls: string[] = Array.isArray(v?.levels) ? v.levels : DEFAULT_CRM_ACCESS.levels;
   return [
@@ -657,7 +660,7 @@ const crmUser = (email: string, admin: any) => {
 // Each department has its own L1-L7 ladder (names editable), a designation -> level map and a list of mapped people (a person can be in several,
 // with a separate level in each). While "Menu follows department mapping" (deptMap.enabled) is OFF, nothing here changes anything: access works
 // exactly as before. When it is ON, Staffing and CRM (Business Development) need a mapping; PMS is mapped for everyone unless you switch that off.
-// Super Admin, L1 and L2 are mapped to every department automatically. Saved as admin_data 'deptMap'.
+// Super Admin and L1 are mapped to every department automatically (L2 is not: map L2 people like anyone else). Saved as admin_data 'deptMap'.
 export const DEPT_MAP_KEY = 'deptMap';
 export const DEPT_LEVELS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7'];
 export type AccessDept = { id: string; name: string; kind: 'pms' | 'staffing' | 'bd' | 'custom'; levels: Record<string, string>; everyone?: boolean };
@@ -674,8 +677,8 @@ export const deptMapOf = (admin: any): { enabled: boolean; departments: AccessDe
   return { enabled: !!v?.enabled, departments, designations: v?.designations && typeof v.designations === 'object' ? v.designations : {}, members: Array.isArray(v?.members) ? v.members : [] };
 };
 const deptIdOfKind = (kind: string) => kind; // built-in departments use their kind as the id
-// Mapped automatically everywhere: Super Admin, and people at hierarchy level L1 or L2.
-export const deptAutoAll = (u: any, admin: any): boolean => !!u && (isSuperAdmin(u.email, admin) || ['L1', 'L2'].includes(u.level || designationHierarchyLevel(u.designation, admin) || ''));
+// Mapped automatically everywhere: Super Admin, and people at hierarchy level L1.
+export const deptAutoAll = (u: any, admin: any): boolean => !!u && (isSuperAdmin(u.email, admin) || (u.level || designationHierarchyLevel(u.designation, admin) || '') === 'L1');
 // This person's mapped level in one department ('' when only mapped by being L1/L2/Super Admin, by "everyone", or not mapped).
 export const deptLevelOf = (u: any, admin: any, deptId: string): string => {
   if (!u) return '';
@@ -772,9 +775,11 @@ export const STAFF_RECOMMENDED = (): CrmRule[] => [
 ];
 export const DEFAULT_STAFF_ACCESS = { designations: [] as string[], levels: ['L1', 'L2'] };
 export const staffRuleRights = (r: string) => Object.fromEntries(STAFF_SECTIONS.map(x => [x.id, r])) as Record<string, string>;
+export const staffL1Rule = (): CrmRule => ({ kind: 'level', name: 'L1', role: 'L1', scope: 'all', push: true, duties: STAFF_ROLE_DUTIES.L1, rights: staffRuleRights('Full') });
+export const withStaffL1 = (rules: CrmRule[]): CrmRule[] => [staffL1Rule(), ...rules.filter(r => !(r.kind === 'level' && r.name === 'L1'))];
 export const staffRules = (admin: any): CrmRule[] => {
   const v = admin?.[STAFF_ACCESS_KEY];
-  if (Array.isArray(v?.rules)) return v.rules as CrmRule[];
+  if (Array.isArray(v?.rules)) return withStaffL1(v.rules as CrmRule[]);
   return DEFAULT_STAFF_ACCESS.levels.map(n => ({ kind: 'level' as const, name: n, rights: staffRuleRights(n === 'L1' ? 'Full' : 'View'), push: n === 'L1', role: n, scope: 'all' as const }));
 };
 const staffMatches = (u: any, admin: any): CrmRule[] => {
