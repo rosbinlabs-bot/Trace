@@ -42,7 +42,7 @@ export function Stepper({ value, steps, onChange }: { value: string; steps: stri
   );
 }
 export function Hero({ title, sub, right }: { title: string; sub?: string; right?: React.ReactNode }) {
-  const ini = (title || '?').split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
+  const ini = String(title || '?').split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
   return (
     <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-brand-50 to-violet-50 border border-brand-100 p-3.5 mb-3">
       <div className="w-11 h-11 rounded-xl bg-white text-brand-600 font-semibold flex items-center justify-center shadow-sm shrink-0">{ini}</div>
