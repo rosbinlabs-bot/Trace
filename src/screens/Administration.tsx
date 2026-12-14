@@ -151,6 +151,7 @@ function RolesPermissionsPanel(){
   const canEditRoles = S.capAtLeast(S.capabilityFor('Administration', email, admin), 'Full');
   const designations = S.designationsList(admin);
   const [newDesignation, setNewDesignation] = useState('');
+  const [rtab, setRtab] = useState('depts');
   const [designationDrafts, setDesignationDrafts] = useState<{[k:string]:string}>({});
   const usersWithDesignation = (d:string) => (admin.users||[]).filter((u:any)=>u.designation===d);
   const setLevel = (designation, level) => { if(!canEditRoles) return; patchAdmin('designationLevel', dl => ({ ...dl, [designation]: level })); logRoles(`Set "${designation}" permission level to "${level}"`); };
@@ -208,69 +209,52 @@ function RolesPermissionsPanel(){
         {canEditRoles && <button onClick={resetDefaults} className="text-xs px-3 py-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 whitespace-nowrap">Reset to Defaults</button>}
       </div>
 
-      <S.Card className="p-4">
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
+        {[['depts','Departments & mapping'],['desig','Designations'],['pms','PMS permissions'],['staff','Staffing'],['bd','Business Development (CRM)'],['ping','Ping channels'],['fb','Client Feedback']].map(([id,label])=>(
+          <button key={id} onClick={()=>setRtab(id)} className={`text-xs px-3.5 py-1.5 rounded-full border transition-colors ${rtab===id?'bg-brand-500 text-white border-brand-500':'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>
+        ))}
+      </div>
+
+      {rtab==='depts' && <DeptOverviewCard />}
+
+      {rtab==='desig' && (
+      <S.Card className="p-4 overflow-x-auto">
         <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="briefcase" className="w-4 h-4 text-slate-400"/> Designations</div>
-        <div className="text-xs text-slate-400 mb-3">Rename, add or remove designations here — Permission Level and Hierarchy Level for each are linked in the two tables below. A designation currently held by someone can't be removed until they're reassigned in Administration → Users.</div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mb-3">
-          {designations.map(d=>{
-            const inUse = usersWithDesignation(d);
-            return (
-              <div key={d} className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                <input value={designationDrafts[d] ?? d} disabled={!canEditRoles}
-                  onChange={e=>setDesignationDrafts(ds=>({...ds, [d]:e.target.value}))}
-                  onBlur={()=>renameDesignation(d, designationDrafts[d] ?? d)}
-                  onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();(e.target as HTMLInputElement).blur();}}}
-                  className="flex-1 min-w-0 bg-transparent text-sm text-slate-700 focus:outline-none disabled:text-slate-400"/>
-                {canEditRoles && (
-                  <button onClick={()=>removeDesignation(d)} disabled={inUse.length>0 || designations.length<=1}
-                    title={inUse.length>0 ? `Held by ${inUse.length} teammate${inUse.length===1?'':'s'} — reassign them first` : designations.length<=1 ? 'At least one designation is required' : 'Remove designation'}
-                    className="text-slate-300 hover:text-red-500 disabled:opacity-30 disabled:hover:text-slate-300 shrink-0"><S.Icon name="trash" className="w-3.5 h-3.5"/></button>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <div className="text-xs text-slate-400 mb-3">One row per designation. <b>Permission level</b> decides what the person can do (the PMS permissions tab). <b>Hierarchy level</b> is seniority, L1 most senior, used for approvals. A designation held by someone cannot be removed until they are moved to another.</div>
+        <table className="w-full text-sm min-w-[620px]">
+          <thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Designation</S.Th><S.Th>People</S.Th><S.Th>Permission level</S.Th><S.Th>Hierarchy level</S.Th><S.Th> </S.Th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {designations.map(d=>{
+              const inUse = usersWithDesignation(d);
+              return (
+                <tr key={d}>
+                  <S.Td><input value={designationDrafts[d] ?? d} disabled={!canEditRoles}
+                    onChange={e=>setDesignationDrafts(ds=>({...ds, [d]:e.target.value}))}
+                    onBlur={()=>renameDesignation(d, designationDrafts[d] ?? d)}
+                    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();(e.target as HTMLInputElement).blur();}}}
+                    className="w-full min-w-0 bg-transparent text-sm text-slate-700 border border-transparent hover:border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:border-brand-400 disabled:text-slate-400"/></S.Td>
+                  <S.Td className="text-slate-500">{inUse.length}</S.Td>
+                  <S.Td><select value={admin.designationLevel[d] || 'Officer'} disabled={!canEditRoles} onChange={e=>setLevel(d, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-sm disabled:bg-slate-50 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500">{S.PERMISSION_LEVELS.map(l=><option key={l} value={l}>{l}</option>)}</select></S.Td>
+                  <S.Td><select value={S.designationHierarchyLevel(d, admin)} disabled={!canEditRoles} onChange={e=>setHierarchyLevel(d, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-sm disabled:bg-slate-50 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500">{S.HIERARCHY_LEVELS.map(l=><option key={l} value={l}>{l}</option>)}</select></S.Td>
+                  <S.Td>{canEditRoles && <button onClick={()=>removeDesignation(d)} disabled={inUse.length>0 || designations.length<=1}
+                    title={inUse.length>0 ? `Held by ${inUse.length} teammate${inUse.length===1?'':'s'}. Reassign them first` : designations.length<=1 ? 'At least one designation is required' : 'Remove designation'}
+                    className="text-slate-300 hover:text-red-500 disabled:opacity-30 disabled:hover:text-slate-300"><S.Icon name="trash" className="w-3.5 h-3.5"/></button>}</S.Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
         {canEditRoles && (
-          <div className="flex gap-1.5">
+          <div className="flex gap-1.5 mt-3">
             <input value={newDesignation} onChange={e=>setNewDesignation(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addDesignation();}}} placeholder="Add new designation…"
               className="flex-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"/>
             <button onClick={addDesignation} className="text-xs bg-brand-500 hover:bg-brand-600 text-white rounded-lg px-3 py-1.5 whitespace-nowrap">+ Add</button>
           </div>
         )}
       </S.Card>
+      )}
 
-      <S.Card className="p-4">
-        <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="briefcase" className="w-4 h-4 text-slate-400"/> Designation → Permission Level</div>
-        <div className="text-xs text-slate-400 mb-3">Each designation above holds one of four permission levels.</div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {designations.map(d=>(
-            <div key={d} className="border border-slate-200 rounded-lg p-3">
-              <div className="text-sm font-medium text-slate-700 mb-2">{d}</div>
-              <select value={admin.designationLevel[d] || 'Officer'} disabled={!canEditRoles} onChange={e=>setLevel(d, e.target.value)}
-                className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm disabled:bg-slate-50 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500">
-                {S.PERMISSION_LEVELS.map(l=><option key={l} value={l}>{l}</option>)}
-              </select>
-            </div>
-          ))}
-        </div>
-      </S.Card>
-
-      <S.Card className="p-4">
-        <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="structure" className="w-4 h-4 text-slate-400"/> Designation → Hierarchy Level</div>
-        <div className="text-xs text-slate-400 mb-3">A separate axis from Permission Level above — this is seniority (L1 = most senior, up to L9), not capability. Project Master's Project Team and Phase Management's whole approval chain (who approves Sub Tasks/Milestones/Phases, and the Implemented escalation order) are driven entirely by hierarchy level. This table just sets the default level a designation seeds when picked; each person's actual level (Administration → Users, or their entry on a specific project's team) can still be set individually.</div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {designations.map(d=>(
-            <div key={d} className="border border-slate-200 rounded-lg p-3">
-              <div className="text-sm font-medium text-slate-700 mb-2">{d}</div>
-              <select value={S.designationHierarchyLevel(d, admin)} disabled={!canEditRoles} onChange={e=>setHierarchyLevel(d, e.target.value)}
-                className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm disabled:bg-slate-50 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500">
-                {S.HIERARCHY_LEVELS.map(l=><option key={l} value={l}>{l}</option>)}
-              </select>
-            </div>
-          ))}
-        </div>
-      </S.Card>
-
+      {rtab==='pms' && (
       <S.Card className="p-4 overflow-x-auto">
         <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Capability Matrix</div>
         <div className="text-xs text-slate-400 mb-3">What each permission level — and Client logins — can do, per module. Click any cell to change it.</div>
@@ -281,7 +265,7 @@ function RolesPermissionsPanel(){
           <tbody className="divide-y divide-slate-100">
             {S.PERMISSION_MODULES.map(mod=>(
               <tr key={mod}>
-                <S.Td className="font-medium whitespace-nowrap">{mod}{mod==='CRM' && <div className="text-[10px] font-normal text-slate-400">Set in the CRM access card below</div>}</S.Td>
+                <S.Td className="font-medium whitespace-nowrap">{mod}{mod==='CRM' && <div className="text-[10px] font-normal text-slate-400">Set in the Business Development (CRM) tab</div>}</S.Td>
                 {S.MATRIX_COLUMNS.map(level=>{
                   const cap = S.matrixRow(admin, mod)[level] || 'None';
                   return (
@@ -298,13 +282,43 @@ function RolesPermissionsPanel(){
           </tbody>
         </table>
       </S.Card>
+      )}
 
-      <DeptAccessCard canEdit={canEditRoles} />
-      <CrmAccessCard canEdit={canEditRoles} />
-      <StaffAccessCard canEdit={canEditRoles} />
-      <PingAccessCard canEdit={canEditRoles} />
-      <FeedbackAccessCard canEdit={canEditRoles} />
+      {rtab==='depts' && <DeptAccessCard canEdit={canEditRoles} />}
+      {rtab==='bd' && <CrmAccessCard canEdit={canEditRoles} />}
+      {rtab==='staff' && <StaffAccessCard canEdit={canEditRoles} />}
+      {rtab==='ping' && <PingAccessCard canEdit={canEditRoles} />}
+      {rtab==='fb' && <FeedbackAccessCard canEdit={canEditRoles} />}
     </div>
+  );
+}
+
+// Who is in which department, at a glance (read only). Shows the level where one is set, a tick where mapped, a dash where not.
+function DeptOverviewCard(){
+  const { admin } = React.useContext(S.AdminDataContext);
+  const m = S.deptMapOf(admin);
+  const view = { ...admin, [S.DEPT_MAP_KEY]: { ...(admin?.[S.DEPT_MAP_KEY] || {}), enabled: true } };
+  const users: any[] = (admin?.users || []).filter((u: any) => u.status === 'Active' && u.type !== 'Client' && u.name);
+  const [q, setQ] = useState('');
+  const shown = users.filter(u => !q || `${u.name} ${u.designation || ''}`.toLowerCase().includes(q.toLowerCase()));
+  const cell = (u: any, d: S.AccessDept) => { if (!S.inDept(u.email, view, d.id)) return <span className="text-slate-300">—</span>;
+    const auto = S.deptAutoAll(u, admin); const lv = d.kind === 'pms' ? (u.level || S.designationHierarchyLevel(u.designation, admin)) : (S.deptLevelOf(u, view, d.id) || (auto ? (u.level || S.designationHierarchyLevel(u.designation, admin)) : ''));
+    return <span className={`text-xs px-2 py-0.5 rounded-full ${auto ? 'bg-slate-100 text-slate-500' : 'bg-emerald-50 text-emerald-700'}`}>{lv ? `${lv}${d.levels[lv] ? ' · ' + d.levels[lv] : ''}` : '✓'}</span>; };
+  return (
+    <S.Card className="p-4 overflow-x-auto">
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-1">
+        <div className="font-semibold text-slate-800 flex items-center gap-2"><S.Icon name="structure" className="w-4 h-4 text-slate-400"/> Who is in which department</div>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search person or designation" className="border border-slate-200 rounded-lg px-2 py-1 text-xs w-56" />
+      </div>
+      <div className="text-xs text-slate-400 mb-3">{m.enabled ? 'The menu follows this mapping.' : 'The menu does NOT follow this yet (switch is off below). This shows what it would be.'} Grey = automatic (Super Admin, L1, L2). Green = mapped by you. Change the mapping in the card below.</div>
+      <table className="w-full text-sm min-w-[560px]">
+        <thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Person</S.Th><S.Th>Designation</S.Th>{m.departments.map(d => <S.Th key={d.id}>{d.name}</S.Th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100">
+          {shown.map(u => <tr key={u.id || u.email}><S.Td className="font-medium text-slate-700 whitespace-nowrap">{u.name}</S.Td><S.Td className="text-slate-500">{u.designation || '—'}</S.Td>{m.departments.map(d => <S.Td key={d.id}>{cell(u, d)}</S.Td>)}</tr>)}
+          {!shown.length && <tr><S.Td className="text-xs text-slate-400" colSpan={2 + m.departments.length}>No one matches.</S.Td></tr>}
+        </tbody>
+      </table>
+    </S.Card>
   );
 }
 
