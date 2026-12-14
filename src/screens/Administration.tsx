@@ -386,7 +386,7 @@ function DeptAccessCard({ canEdit }: { canEdit: boolean }){
               </div>
               {isOpen && (
                 <div className="border-t border-slate-100 px-3 py-3 space-y-4">
-                  {d.kind === 'pms' && <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" disabled={!canEdit} checked={d.everyone !== false} onChange={e => setEveryone(d, e.target.checked)} /> Everyone is mapped to PMS (keeps the PMS team exactly as it is today)</label>}
+                  {d.kind === 'pms' && <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" disabled={!canEdit} checked={d.everyone !== false} onChange={e => setEveryone(d, e.target.checked)} /> Everyone is mapped to PMS (keeps the PMS team exactly as it is today). Exception: people mapped to Staffing do not get PMS unless they are L2 or above, or you add them here.</label>}
                   {d.kind !== 'pms' && <div>
                     <div className="text-xs font-medium text-slate-600 mb-1.5">Level names</div>
                     <div className="grid sm:grid-cols-4 gap-2">{S.DEPT_LEVELS.map(l => <div key={l} className="flex items-center gap-1.5"><span className="text-[11px] font-mono text-slate-400 w-6">{l}</span><input disabled={!canEdit} defaultValue={d.levels[l] || ''} onBlur={e => { if (e.target.value !== (d.levels[l] || '')) setLevelName(d, l, e.target.value.trim()); }} placeholder="Name" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1 text-xs" /></div>)}</div>
@@ -409,14 +409,14 @@ function DeptAccessCard({ canEdit }: { canEdit: boolean }){
                             <span className="flex-1 text-slate-700 truncate">{u.name} <span className="text-slate-400">· {u.designation || 'no designation'}</span></span>
                             {d.kind !== 'pms' && mem && !auto ? <select disabled={!canEdit} value={mem.level} onChange={e => mapUser(u, d, true, e.target.value)} className={chip}><option value="">level…</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{l}{d.levels[l] ? ` · ${d.levels[l]}` : ''}</option>)}</select>
                               : <span className="text-slate-500">{lv ? `${lv}${d.levels[lv] ? ' · ' + d.levels[lv] : ''}` : 'no level'}</span>}
-                            <span className="text-[10px] text-slate-400 w-28 text-right">{auto ? 'automatic' : d.kind === 'pms' ? 'everyone' : mem ? 'mapped' : via ? 'by designation' : ''}</span>
-                            {canEdit && d.kind !== 'pms' && mem && !auto ? <button onClick={() => mapUser(u, d, false)} title="Remove from this department" className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button> : <span className="w-3.5" />}
+                            <span className="text-[10px] text-slate-400 w-28 text-right">{auto ? 'automatic' : mem ? 'mapped' : via ? 'by designation' : d.kind === 'pms' ? 'everyone' : ''}</span>
+                            {canEdit && mem && !auto ? <button onClick={() => mapUser(u, d, false)} title="Remove from this department" className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button> : <span className="w-3.5" />}
                           </div>))}
                         {!rows.length && <div className="text-xs text-slate-400">Nobody yet.</div>}
                       </div>
-                      {canEdit && d.kind !== 'pms' && rest.length > 0 && <div className="flex items-center gap-2 mt-2"><span className="text-xs text-slate-500">Add a person</span>
+                      {canEdit && rest.length > 0 && <div className="flex items-center gap-2 mt-2"><span className="text-xs text-slate-500">{d.kind === 'pms' ? 'Give PMS to a person' : 'Add a person'}</span>
                         <select value="" onChange={e => { const u = users.find(x => (x.id || x.email) === e.target.value); if (u) mapUser(u, d, true); }} className={chip}><option value="">Pick…</option>{rest.map(u => <option key={u.id || u.email} value={u.id || u.email}>{u.name} · {u.designation || 'no designation'}</option>)}</select>
-                        <span className="text-[11px] text-slate-400">then choose their level in this department. A person's designation (set in Users) is the same everywhere.</span></div>}
+                        <span className="text-[11px] text-slate-400">{d.kind === 'pms' ? 'For a Staffing person who is below L2 but must still use PMS.' : 'then choose their level in this department. A person\'s designation (set in Users) is the same everywhere.'}</span></div>}
                     </div>);
                   })()}
                   {d.kind === 'pms' && <div className="text-xs text-slate-400">PMS levels (L1 to L9) and permissions are set in Users and in the permission table above. They are not changed here.</div>}

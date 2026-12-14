@@ -693,10 +693,18 @@ export const inDept = (email: string, admin: any, deptId: string): boolean => {
   const u = (admin?.users || []).find((x: any) => (x.email || '').toLowerCase() === (email || '').toLowerCase());
   if (!u || u.status !== 'Active' || u.type === 'Client') return isSuperAdmin(email, admin);
   if (deptAutoAll(u, admin)) return true;
-  const d = m.departments.find(x => x.id === deptId); if (d?.kind === 'pms' && d.everyone !== false) return true;
-  const em = String(u.email || '').toLowerCase();
-  if (m.members.some(x => x.deptId === deptId && String(x.email || '').toLowerCase() === em)) return true;
-  return Object.keys(m.designations[deptId] || {}).some(x => x.trim().toLowerCase() === String(u.designation || '').trim().toLowerCase());
+  const d = m.departments.find(x => x.id === deptId);
+  const em = String(u.email || '').toLowerCase(); const des = String(u.designation || '').trim().toLowerCase();
+  const mapped = (id: string) => m.members.some(x => x.deptId === id && String(x.email || '').toLowerCase() === em) || Object.keys(m.designations[id] || {}).some(x => x.trim().toLowerCase() === des);
+  if (d?.kind === 'pms') {
+    if (mapped(deptId)) return true; // mapped to PMS on purpose
+    if (d.everyone === false) return false;
+    // Staffing people do not get PMS unless they are L2 or above (hierarchy level, or their level in Staffing), or are mapped to PMS above.
+    const sid = m.departments.find(x => x.kind === 'staffing')?.id || 'staffing';
+    if (mapped(sid)) { const lv = deptLevelOf(u, admin, sid) || u.level || designationHierarchyLevel(u.designation, admin) || ''; if (!['L1', 'L2'].includes(lv)) return false; }
+    return true;
+  }
+  return mapped(deptId);
 };
 const crmMatches = (u: any, admin: any): CrmRule[] => {
   const des = String(u.designation || '').trim().toLowerCase();

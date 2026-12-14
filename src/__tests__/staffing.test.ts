@@ -229,4 +229,11 @@ describe('Departments & levels mapping', () => {
   it('PMS can be switched to explicit mapping', () => {
     const a = on({ departments: [{ id: 'pms', everyone: false }] }); expect(SH.inDept('dev@x.com', a, 'pms')).toBe(false); expect(SH.inDept('mgr@x.com', a, 'pms')).toBe(false); expect(SH.inDept('boss@x.com', a, 'pms')).toBe(true);
   });
+  it('Staffing people below L2 do not get PMS; L2 and above, or an explicit PMS mapping, do', () => {
+    const a = on({ designations: { staffing: { Staffing: 'L5', Dev: 'L2' } }, members: [{ email: 'sup@x.com', deptId: 'staffing', level: 'L5' }, { email: 'sup@x.com', deptId: 'pms', level: '' }] });
+    expect(SH.inDept('jijin@x.com', a, 'staffing')).toBe(true); expect(SH.inDept('jijin@x.com', a, 'pms')).toBe(false);
+    expect(SH.inDept('dev@x.com', a, 'pms')).toBe(true); // Dev is L2 in Staffing
+    expect(SH.inDept('sup@x.com', a, 'pms')).toBe(true); // mapped to PMS on purpose
+    expect(SH.inDept('boss@x.com', a, 'pms')).toBe(true);
+  });
 });

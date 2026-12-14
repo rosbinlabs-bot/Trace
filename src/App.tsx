@@ -412,6 +412,12 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // gets bounced to the mobile Dashboard. Re-checked on every navigation and every resize/rotation
   // (isMobileStaff/active in the dependency array), so rotating into portrait mid-session or clicking
   // a stale link both catch it immediately, not just on next full page load.
+  // PMS pages are closed to anyone the department mapping keeps out of PMS (typed or bookmarked links included): they land on My Work.
+  const pmsClosed = role !== 'client' && !S.inDept(email, admin, 'pms');
+  React.useEffect(() => {
+    const ids: string[] = (S.NAV.find((g: any) => g.group === 'PMS')?.items || []).map((i: any) => i.id);
+    if (pmsClosed && ids.includes(active)) navigate('/mywork', { replace: true });
+  }, [pmsClosed, active, navigate]);
   React.useEffect(() => {
     if (isMobileStaff && !S.mobileAllowedRouteIdsFor(isSuperAdminAcct).has(active)) navigate('/dashboard', { replace: true });
   }, [isMobileStaff, isSuperAdminAcct, active, navigate]);
