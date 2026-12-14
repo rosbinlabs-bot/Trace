@@ -60,8 +60,13 @@ describe('onsites', () => {
     { id: 'p2', name: 'Beta', status: 'In Progress', team: [{ name: 'Ann', level: 'L3' }] },
   ];
   const day = (s: string) => ({ id: 'a' + s, date: s, activity: 'x', onsite: 'Onsite' });
-  const plan = { p1: { '2026-12': { activities: [day('2026-12-03'), day('2026-12-04')] } }, p2: { '2026-12': { activities: [day('2026-12-04')] } } };
+  const plan = { p1: { '2026-12': { confirmStatus: 'Final', activities: [day('2026-12-03'), day('2026-12-04')] } }, p2: { '2026-12': { confirmStatus: 'Final', activities: [day('2026-12-04')] } } };
   const run = (admin: any) => O.computeOnsites(projects, plan, admin, ['2026-12']);
+
+  it('shows no onsites for a plan that is not Final', () => {
+    const draft = { p1: { '2026-12': { confirmStatus: 'Draft', activities: [day('2026-12-03')] } }, p2: { '2026-12': { confirmStatus: 'Pending Approval', activities: [day('2026-12-04')] } }, p3: { '2026-12': { activities: [day('2026-12-05')] } } };
+    expect(O.computeOnsites(projects, draft, {}, ['2026-12']).entries).toEqual([]);
+  });
 
   it('tags the project team minus L1 and flags one person on two projects the same day', () => {
     const r = run({});

@@ -30,6 +30,8 @@ export function computeOnsites(projects: any[], plan: any, admin: any, yms: stri
   const add = (e: any) => { const id = `${e.date}|${e.person}|${e.project || ''}`; if (seen.has(id)) return; seen.add(id); pool.push(e); };
 
   yms.forEach((ym) => projects.forEach((p: any) => {
+    // Only an approved (Final) Monthly Plan counts: a Draft or Pending Approval plan shows no onsites yet.
+    if (plan?.[p.id]?.[ym]?.confirmStatus !== 'Final') return;
     const acts = (plan?.[p.id]?.[ym]?.activities || []).filter((a: any) => a.onsite === 'Onsite' && a.date);
     if (!acts.length) return;
     const tagged = (p.team || []).filter((t: any) => t.level !== 'L1');
