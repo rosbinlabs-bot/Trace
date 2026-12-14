@@ -1,6 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
+import ProcessFlow from './ProcessFlow';
 import { Drawer, Modal, Btn, Section, AddLink, XBtn, Ico, MiniTiles, inputCls, fmtDate, L, FileBox, StatusPill, useStaffStore, useStaffCap, useActiveUsers, useDefaultSteps, userName } from './StaffKit';
 
 const stepTone: Record<string, string> = { Pending: 'bg-slate-100 text-slate-600', 'In progress': 'bg-blue-100 text-blue-700', Done: 'bg-emerald-100 text-emerald-700' };
@@ -134,6 +135,7 @@ export default function StaffOnboarding() {
               </div>))}
             {!locked && capOnb.edit && <button type="button" onClick={addStep} className="text-xs text-brand-600 hover:underline">+ Add a step for this client</button>}
           </fieldset>
+          <div className="mt-5"><ProcessFlow client={client} users={users} canEdit={capOnb.edit && capCli.edit} onSave={flow => { clients.upsert({ ...client, flow, updatedAt: today }); logActivity({ module: 'Staffing', action: `Process flow saved for ${client.name}` }); }} /></div>
         </Drawer>
       )}
 

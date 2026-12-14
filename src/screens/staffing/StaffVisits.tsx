@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Modal, Btn, ErrChip, Section, Grid, Seg, Callout, Facts, Ico, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
+import { MonthNav, Drawer, Modal, Btn, ErrChip, Section, Grid, Seg, Callout, Facts, Ico, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
 
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -82,7 +82,7 @@ export default function StaffVisits() {
     <div className="page-crm">
       <div className="flex justify-between items-center mb-4 gap-3">
         <S.SectionTitle sub="Every active client gets at least one visit a month. Plan by the 5th; the in-charge confirms, then L1, then it is frozen.">Visit Schedules</S.SectionTitle>
-        <div className="flex items-center gap-2">{!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{canPlan && <Btn onClick={() => openNew()}>+ Add visit</Btn>}</div>
+        <div className="flex items-center gap-2 flex-wrap justify-end"><MonthNav month={month} setMonth={setMonth} />{!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{canPlan && <Btn onClick={() => openNew()}>+ Add visit</Btn>}</div>
       </div>
       <MiniTiles tiles={[
         { l: 'Visits this month', v: String(mv.filter(v => v.status === 'Planned' || v.status === 'Completed').length), bar: 'bg-blue-400' },
@@ -92,11 +92,7 @@ export default function StaffVisits() {
       ]} />
       {pending.length > 0 && <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 flex flex-wrap items-center gap-2">Fill the report for: {pending.map(v => <button key={v.id} onClick={() => openReport(v)} className="underline font-medium">{cn(v.clientId)} ({fmtDate(v.date)})</button>)}</div>}
       <S.Card className="p-3 mb-3 flex flex-wrap items-center gap-2">
-        <button onClick={() => setMonth(T.addMonth(month, -1))} className="w-7 h-7 rounded-lg border border-slate-200 text-slate-500 hover:border-brand-300">‹</button>
-        <div className="font-medium text-slate-800 w-28 text-center">{T.monthLabel(month)}</div>
-        <button onClick={() => setMonth(T.addMonth(month, 1))} className="w-7 h-7 rounded-lg border border-slate-200 text-slate-500 hover:border-brand-300">›</button>
-        {month !== T.monthOf(today) && <button onClick={() => setMonth(T.monthOf(today))} className="text-xs text-brand-600 hover:underline">This month</button>}
-        <span className={`ml-2 text-xs px-2.5 py-1 rounded-full font-medium ${stageTone}`}>{stageText}</span>
+        <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${stageTone}`}>{stageText}</span>
         <div className="ml-auto flex items-center gap-2 flex-wrap">
           {stage === 'draft' && cap.edit && missing.length > 0 && <Btn kind="ghost" onClick={suggest}>Suggest dates for {missing.length} client{missing.length === 1 ? '' : 's'}</Btn>}
           {stage === 'draft' && inCharge && <Btn onClick={confirm}>Confirm schedule (in-charge)</Btn>}

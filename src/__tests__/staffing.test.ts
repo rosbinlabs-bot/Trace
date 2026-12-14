@@ -12,8 +12,8 @@ describe('Staffing roles', () => {
       { email: 'cl@x.com', designation: 'Key Accounts', status: 'Active', type: 'Client' },
     ],
   };
-  it('defaults: Super Admin full, L1 and L2 view, everyone else none', () => {
-    expect(S.staffRight('boss@x.com', admin, 'clients')).toBe('Full'); expect(S.staffRight('lead@x.com', admin, 'clients')).toBe('View'); expect(S.staffRight('ph@x.com', admin, 'onboarding')).toBe('View');
+  it('defaults: Super Admin full, L1 full, L2 view, everyone else none', () => {
+    expect(S.staffRight('boss@x.com', admin, 'clients')).toBe('Full'); expect(S.staffRight('lead@x.com', admin, 'clients')).toBe('Full'); expect(S.staffRight('ph@x.com', admin, 'onboarding')).toBe('View');
     expect(S.staffRight('ka@x.com', admin, 'clients')).toBe('None'); expect(S.staffRight('cl@x.com', admin, 'clients')).toBe('None'); expect(S.staffAnyAccess('ka@x.com', admin)).toBe(false);
   });
   it('saved rules give rights per page and the best of designation and level', () => {
@@ -99,5 +99,27 @@ describe('staffing phases 2-4 helpers', () => {
   });
   it('fixed per-worker fee ignores payroll percentage', () => {
     expect(T2.suggestFee({ feeModel: T2.FEE_MODELS[1], perWorkerFee: 500, otherPct: 5 }, 100000, 20000, 10)).toBe(5000);
+  });
+});
+
+import * as SH from '../shared';
+describe('staffing roles, flow and client report', () => {
+  const admin: any = { users: [{ name: 'Sup', email: 's@x.com', status: 'Active', type: 'Staff', designation: 'Site Supervisor' }, { name: 'Boss', email: 'b@x.com', status: 'Active', type: 'Staff', designation: 'COO' }], designationLevel: {}, designationHierarchyLevel: { COO: 'L1' }, 'staff:clients': [{ id: 'C1', ownerEmail: '', flow: [{ role: 'L5', people: ['s@x.com'], duties: { visits: true } }] }, { id: 'C2', ownerEmail: '', flow: [] }], staffAccess: { rules: SH.STAFF_RECOMMENDED() } };
+  it('site supervisor sees only the clients they are named on', () => {
+    expect(SH.staffClientIds('s@x.com', admin)).toEqual(['C1']);
+    expect(SH.staffRoleIds('s@x.com', admin)).toContain('L5');
+    expect(SH.staffRight('s@x.com', admin, 'billing')).toBe('None'); expect(SH.staffRight('s@x.com', admin, 'visits')).toBe('Edit');
+  });
+  it('the COO sees all clients and everything', () => { expect(SH.staffClientIds('b@x.com', admin)).toBeNull(); expect(SH.staffRight('b@x.com', admin, 'report')).toBe('Full'); });
+  it('flow defaults give each role its duties', () => { const f = T.normalizeFlow([]); expect(f.map(x => x.role)).toEqual(T.FLOW_ORDER); expect(f.find(x => x.role === 'L4')!.duties.payrollPrep).toBe(true); expect(f.find(x => x.role === 'L5')!.duties.payrollPrep).toBeFalsy(); });
+  it('opening belongs to the month it was open in', () => { const o = { createdAt: '2026-10-05', closedOn: '2026-11-10' }; expect(T.openingInMonth(o, '2026-09')).toBe(false); expect(T.openingInMonth(o, '2026-11')).toBe(true); expect(T.openingInMonth(o, '2026-12')).toBe(false); });
+  it('report state moves from none to complete', () => {
+    expect(T.reportState(undefined)).toBe('none'); const r: any = { remarks: { L4: { text: 'a' } } }; expect(T.reportState(r)).toBe('partial');
+    r.remarks.L3 = { text: 'b' }; r.remarks.L2 = { text: 'c' }; expect(T.reportState(r)).toBe('complete'); r.l1 = { ackOn: '2026-12-01' }; expect(T.reportState(r)).toBe('acknowledged');
+  });
+  it('builds a report with a shortfall flag', () => {
+    const c: any = { id: 'C1', name: 'Acme', status: 'Active', depts: [{ id: 'D1', name: 'HK', required: 10, deployed: 8 }], headLog: [{ date: '2026-11-20', counts: { D1: 8 } }] };
+    const r = T.buildClientReport({ client: c, month: '2026-11', today: '2026-12-14', openings: [], moves: [{ clientId: 'C1', deptId: 'D1', type: 'Joined', count: 2, date: '2026-11-03' }], visits: [], payrolls: [], invoices: [], receipts: [] });
+    expect(r.headcount.closing).toBe(8); expect(r.headcount.shortfall).toBe(2); expect(r.headcount.joined).toBe(2); expect(r.flags.some(f => f.text.includes('Short of 2'))).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Btn, ErrChip, Section, Grid, Seg, Callout, MiniTiles, Toolbar, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
+import { MonthNav, Drawer, Btn, ErrChip, Section, Grid, Seg, Callout, MiniTiles, Toolbar, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
 
 const blank = (today: string, me: string) => ({ id: S.uid('OPN'), createdAt: today, clientId: '', dept: '', position: '', needed: '', filled: 0, dateNeeded: '', owner: me, status: 'Open', remarks: '', updatedOn: today, closedOn: '', log: [] as any[] });
 
@@ -14,12 +14,13 @@ export default function StaffHiring() {
   const users = useActiveUsers();
   const today = S.TODAY_ISO;
   const me = String(profile?.name || userName(admin, email) || email);
+  const [month, setMonth] = React.useState(T.monthOf(S.TODAY_ISO));
   const [search, setSearch] = React.useState(''); const [chip, setChip] = React.useState('All'); const [client, setClient] = React.useState('');
   const [rec, setRec] = React.useState<any>(null); const [isNew, setIsNew] = React.useState(false); const [err, setErr] = React.useState('');
   const cn = (id: string) => clients.list.find(c => c.id === id)?.name || '—';
   const usable = clients.list.filter(c => c.status !== 'Contract ended').sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
-  const list = ops.list;
+  const list = ops.list.filter(o => T.openingInMonth(o, month));
   const shown = list.filter(o => (chip === 'All' || o.status === chip) && (!client || o.clientId === client) && (!search.trim() || `${cn(o.clientId)} ${o.dept} ${o.position}`.toLowerCase().includes(search.trim().toLowerCase())))
     .sort((a, b) => Number(T.openingLive(b)) - Number(T.openingLive(a)) || String(a.dateNeeded || '9').localeCompare(String(b.dateNeeded || '9')));
   const counts: any = { All: list.length }; T.HIRING_STATUSES.forEach(s => { counts[s] = list.filter(o => o.status === s).length; });
@@ -55,12 +56,12 @@ export default function StaffHiring() {
     <div className="page-crm">
       <div className="flex justify-between items-center mb-4 gap-3">
         <S.SectionTitle sub="Positions to fill at each client. Updated every Monday by the key accounts person. No candidate names.">Opening &amp; Hiring</S.SectionTitle>
-        <div className="flex items-center gap-2">{!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{cap.edit && <Btn onClick={openNew}>+ New Opening</Btn>}</div>
+        <div className="flex items-center gap-2 flex-wrap justify-end"><MonthNav month={month} setMonth={setMonth} />{!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{cap.edit && <Btn onClick={openNew}>+ New Opening</Btn>}</div>
       </div>
       <MiniTiles tiles={[
         { l: 'Positions still open', v: String(live.reduce((a, o) => a + T.openingLeft(o), 0)), bar: 'bg-blue-400', sub: `${live.length} openings` },
         { l: 'Overdue', v: String(live.filter(o => T.openingOverdue(o, today)).length), bar: 'bg-red-300', sub: 'Past the date they are needed' },
-        { l: 'Filled this month', v: String(list.filter(o => o.status === 'Filled' && String(o.closedOn).slice(0, 7) === today.slice(0, 7)).length), bar: 'bg-emerald-400' },
+        { l: 'Filled in the month', v: String(list.filter(o => o.status === 'Filled' && String(o.closedOn).slice(0, 7) === month).length), bar: 'bg-emerald-400' },
         { l: 'Update due this week', v: String(live.filter(o => T.openingUpdateDue(o, today)).length), bar: 'bg-amber-300', sub: 'Not updated since Monday' },
       ]} />
       <Toolbar search={search} setSearch={setSearch} chips={T.HIRING_STATUSES} chip={chip} setChip={setChip} counts={counts}

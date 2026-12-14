@@ -94,7 +94,7 @@ export const submitError = (o: any, c: any): string => {
 export const overdueSteps = (o: any, today: string) => (Array.isArray(o?.steps) ? o.steps : []).filter((s: any) => s.status !== 'Done' && s.due && s.due < today).length;
 
 /* ===================== Phases 2 to 4 ===================== */
-export const STAFF_KEYS2 = { openings: 'staff:openings', moves: 'staff:moves', visits: 'staff:visits', visitplans: 'staff:visitplans', payrolls: 'staff:payrolls', invoices: 'staff:invoices', receipts: 'staff:receipts' };
+export const STAFF_KEYS2 = { openings: 'staff:openings', moves: 'staff:moves', visits: 'staff:visits', visitplans: 'staff:visitplans', payrolls: 'staff:payrolls', invoices: 'staff:invoices', receipts: 'staff:receipts', reports: 'staff:reports' };
 export const addDays = (iso: string, n: number) => { const d = toUtc(iso); d.setUTCDate(d.getUTCDate() + n); return isoOf(d); };
 export const monthOf = (iso: string) => String(iso || '').slice(0, 7);
 export const addMonth = (m: string, n: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
@@ -226,18 +226,19 @@ export const receiptError = (r: any, inv: any, outstanding: number): string => {
 
 // ---- Bell reminders for the signed-in person ----
 // `can(section)` says whether this login may view a page; `isL1`/`inCharge` are the approver roles.
-export const staffAlerts = (a: { admin: any; email: string; today: string; can: (s: string) => boolean; edit: (s: string) => boolean; isL1: boolean; inCharge: boolean }): { id: string; message: string; to: string; priority: string }[] => {
+export const staffAlerts = (a: { admin: any; email: string; today: string; can: (s: string) => boolean; edit: (s: string) => boolean; isL1: boolean; inCharge: boolean; roles?: string[] }): { id: string; message: string; to: string; priority: string }[] => {
   const { admin, email, today } = a; const me = (email || '').toLowerCase(); const out: any[] = [];
   const L = (k: string): any[] => Array.isArray(admin?.[k]) ? admin[k] : [];
   const clients = L(STAFF_KEYS.clients); const mine = (c: any) => (c.ownerEmail || '').toLowerCase() === me;
+  const resp = (c: any, duty: string) => { const named = normalizeFlow(c?.flow).filter(f => f.duties[duty] && f.people.length); return named.length ? named.some(f => f.people.some((p: string) => (p || '').toLowerCase() === me)) : mine(c); };
   const push = (kind: string, message: string, to: string, priority = 'normal') => out.push({ id: `STAFF-${kind}-${today}`, message, to, priority });
   if (a.can('clients')) {
-    const due = clients.filter(c => countsDue(c, today) && (mine(c) || a.inCharge));
+    const due = clients.filter(c => countsDue(c, today) && (resp(c, 'deployments') || a.inCharge));
     if (due.length && a.edit('clients')) push('counts', `Update this week's deployed counts for ${due.length} client${due.length === 1 ? '' : 's'}: ${due.slice(0, 3).map(c => c.name).join(', ')}${due.length > 3 ? '…' : ''}.`, '/staffclients', 'high');
   }
   if (a.can('onboarding') && a.isL1) { const w = L(STAFF_KEYS.onboarding).filter(o => o.submittedOn && !o.approvedOn); if (w.length) push('onb', `${w.length} client onboarding${w.length === 1 ? ' is' : 's are'} waiting for your approval.`, '/staffonboarding', 'high'); }
   if (a.can('hiring')) {
-    const ops = L(STAFF_KEYS2.openings).filter(o => openingUpdateDue(o, today) && ((o.owner || '').toLowerCase() === me || mine(clients.find(c => c.id === o.clientId) || {})));
+    const ops = L(STAFF_KEYS2.openings).filter(o => openingUpdateDue(o, today) && ((o.owner || '').toLowerCase() === me || resp(clients.find(c => c.id === o.clientId) || {}, 'openings')));
     if (ops.length && a.edit('hiring')) push('open', `${ops.length} opening${ops.length === 1 ? '' : 's'} need this week's status update.`, '/staffhiring');
   }
   if (a.can('visits')) {
@@ -256,5 +257,86 @@ export const staffAlerts = (a: { admin: any; email: string; today: string; can: 
     if (a.inCharge && withIn.length) push('statin', `${withIn.length} statutory filing${withIn.length === 1 ? ' is' : 's are'} waiting for your review.`, '/staffpayrolls', 'high');
     if (a.isL1 && withL1.length) push('statl1', `${withL1.length} statutory filing${withL1.length === 1 ? ' is' : 's are'} waiting for your approval.`, '/staffpayrolls', 'high');
   }
+  if (a.can('report')) {
+    const prev = addMonth(monthOf(today), -1); const reps = L(STAFF_KEYS2.reports).filter(r => r.month === prev); const act = clients.filter(c => c.status === 'Active');
+    if (today.slice(8) <= '12' && a.edit('report')) {
+      const myRole = REPORT_ROLES.find(r => (a.roles || []).includes(r.id));
+      if (myRole) { const need = act.filter(c => !reportRemarkDone(reps.find(r => r.clientId === c.id), myRole.id)); if (need.length) push('rrem', `Add your remarks to the ${monthLabel(prev)} client reports (${need.length} pending).`, '/staffreport'); }
+    }
+    if (a.isL1) { const w = reps.filter(r => reportState(r) === 'complete'); if (w.length) push('rl1', `${w.length} client report${w.length === 1 ? ' is' : 's are'} ready for your review.`, '/staffreport', 'high'); }
+  }
   return out;
+};
+
+// ---- Month filter helpers ----
+export const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0')}`; };
+// An opening belongs to a month when it was raised by then and was not already closed before the month began.
+export const openingInMonth = (o: any, m: string) => String(o.createdAt || '').slice(0, 7) <= m && (!o.closedOn || String(o.closedOn).slice(0, 7) >= m);
+
+// ---- Process flow of a client: which role does what, and who is named for it ----
+export const FLOW_ORDER = ['L5', 'L4', 'L3', 'L2', 'L1', 'BD', 'ACC', 'HRM'];
+export const normalizeFlow = (flow: any): { role: string; people: string[]; duties: Record<string, boolean> }[] =>
+  FLOW_ORDER.map(role => {
+    const f = (Array.isArray(flow) ? flow : []).find((x: any) => x.role === role);
+    const base = f?.duties ? f.duties : Object.fromEntries((STAFF_ROLE_DUTIES_DEFAULT[role] || []).map(d => [d, true]));
+    return { role, people: f?.people || [], duties: base };
+  });
+export const STAFF_ROLE_DUTIES_DEFAULT: Record<string, string[]> = {
+  L5: ['visits', 'deployments'], L4: ['payrollPrep', 'openings', 'deployments', 'reportPrep'], L3: ['visits', 'payrollApprove', 'reportApprove'],
+  L2: ['visits', 'reportApprove'], L1: ['payrollApprove', 'reportApprove'], BD: [], ACC: [], HRM: ['openings'],
+};
+// Names of the people on the flow who hold a duty (for the Client Report).
+export const flowPeople = (c: any, duty: string): string[] => normalizeFlow(c?.flow).filter(f => f.duties[duty]).flatMap(f => f.people);
+
+// ---- Client Report: the monthly summary built automatically from everything else ----
+export const REPORT_ROLES: { id: string; label: string }[] = [{ id: 'L4', label: 'Key Accounts Officer (L4)' }, { id: 'L3', label: 'Staffing In-charge (L3)' }, { id: 'L2', label: 'Operations Manager (L2)' }];
+export type ReportFlag = { tone: 'bad' | 'warn' | 'ok'; text: string };
+export const buildClientReport = (a: { client: any; month: string; today: string; openings: any[]; moves: any[]; visits: any[]; payrolls: any[]; invoices: any[]; receipts: any[] }) => {
+  const { client: c, month, today } = a; const id = c.id; const asOf = month === monthOf(today) ? today : monthEnd(month);
+  const depts = (c.depts || []).map((d: any) => { const cl = closingAt(c, d.id, month); const prev = closingAt(c, d.id, addMonth(month, -1)); return { id: d.id, name: d.name, required: Number(d.required) || 0, closing: cl, opening: prev, joined: movesIn(a.moves, id, month, 'Joined', d.id), left: movesIn(a.moves, id, month, 'Left', d.id), replaced: movesIn(a.moves, id, month, 'Replaced', d.id) }; });
+  const required = depts.reduce((t: number, d: any) => t + d.required, 0);
+  const known = depts.some((d: any) => d.closing !== null);
+  const closing = known ? depts.reduce((t: number, d: any) => t + (d.closing || 0), 0) : (month === monthOf(today) ? deptTotal(c, 'deployed') : null);
+  const opening = depts.some((d: any) => d.opening !== null) ? depts.reduce((t: number, d: any) => t + (d.opening || 0), 0) : null;
+  const headcount = { required, closing, opening, joined: movesIn(a.moves, id, month, 'Joined'), left: movesIn(a.moves, id, month, 'Left'), replaced: movesIn(a.moves, id, month, 'Replaced'), shortfall: closing === null ? null : Math.max(0, required - closing), depts };
+  const ops = a.openings.filter(o => o.clientId === id && openingInMonth(o, month));
+  const openings = { raised: ops.filter(o => monthOf(o.createdAt) === month).length, filled: ops.filter(o => o.status === 'Filled' && monthOf(o.closedOn) === month).length, live: ops.filter(openingLive).length, positionsLeft: ops.filter(openingLive).reduce((t, o) => t + openingLeft(o), 0), overdue: ops.filter(o => openingOverdue(o, asOf)).length, list: ops.filter(openingLive).slice(0, 6) };
+  const vs = a.visits.filter(v => v.clientId === id && v.month === month);
+  const reports = vs.filter(v => v.status === 'Completed' && v.report).sort((x, y) => String(x.date).localeCompare(String(y.date)));
+  const last = reports[reports.length - 1]?.report || null;
+  const visits = { planned: vs.filter(v => v.status === 'Planned').length, completed: reports.length, cancelled: vs.filter(v => v.status === 'Cancelled').length, health: last?.satisfaction || '', reports: reports.map(v => ({ date: v.date, by: v.report.by, satisfaction: v.report.satisfaction, count: v.report.count, openings: v.report.openings, issues: v.report.issues, actions: v.report.actions, nextAction: v.report.nextAction, contactMet: v.report.contactMet })) };
+  const p = a.payrolls.find(x => x.id === `${id}:${month}`); const sd = statutoryDates(month);
+  const payroll = { exists: !!p, steps: payDone(p), of: PAY_STEPS.length, paid: p?.steps?.paid?.on || '', salary: p?.steps?.salary?.on || '', headcountPaid: p?.headcountPaid, cost: p?.payrollCost, other: p?.otherPayments, statLabel: statLabel(p), statDue: sd.due, statMailed: p?.stat?.mailedOn || '', statLate: !p?.stat?.mailedOn && today > sd.mail };
+  const inv = a.invoices.filter(i => i.clientId === id && i.month === month);
+  const rcpMonth = a.receipts.filter(r => r.clientId === id && monthOf(r.date) === month);
+  const rcpAt = a.receipts.filter(r => String(r.date) <= asOf);
+  const openInv = a.invoices.filter(i => i.clientId === id && String(i.date) <= asOf && invoiceOutstanding(i, rcpAt) > 0);
+  const billing = { invoices: inv.length, billed: inv.reduce((t, i) => t + (Number(i.total) || 0), 0), fee: inv.reduce((t, i) => t + (Number(i.fee) || 0), 0), received: rcpMonth.reduce((t, r) => t + (Number(r.amount) || 0), 0), tds: rcpMonth.reduce((t, r) => t + (Number(r.tds) || 0), 0), outstanding: openInv.reduce((t, i) => t + invoiceOutstanding(i, rcpAt), 0), overdue: openInv.filter(i => invoiceState(i, rcpAt, c, asOf) === 'Overdue').reduce((t, i) => t + invoiceOutstanding(i, rcpAt), 0), overdueCount: openInv.filter(i => invoiceState(i, rcpAt, c, asOf) === 'Overdue').length };
+  const flags: ReportFlag[] = [];
+  if (headcount.shortfall) flags.push({ tone: headcount.shortfall >= 10 ? 'bad' : 'warn', text: `Short of ${headcount.shortfall} people against the required ${required}.` });
+  if (visits.health === 'Red') flags.push({ tone: 'bad', text: 'Client rated Red on the latest visit.' }); else if (visits.health === 'Amber') flags.push({ tone: 'warn', text: 'Client rated Amber on the latest visit.' });
+  if (!vs.some(v => v.status === 'Planned' || v.status === 'Completed') && c.status === 'Active') flags.push({ tone: 'warn', text: 'No visit planned or done this month.' });
+  if (openings.overdue) flags.push({ tone: 'warn', text: `${openings.overdue} opening(s) past the needed-by date.` });
+  if (c.status === 'Active' && month <= monthOf(today)) { if (!payroll.salary && month < monthOf(today)) flags.push({ tone: 'bad', text: 'Salary release not recorded for this month.' }); if (payroll.statLate) flags.push({ tone: 'bad', text: 'Statutory filing not mailed to the client by the 16th.' }); }
+  if (billing.overdueCount) flags.push({ tone: 'bad', text: `${billing.overdueCount} overdue invoice(s).` });
+  if (c.contractEnd && daysBetween(asOf, c.contractEnd) <= 60 && daysBetween(asOf, c.contractEnd) >= -30) flags.push({ tone: 'warn', text: `Contract ends on ${c.contractEnd}.` });
+  if (!flags.length && c.status === 'Active') flags.push({ tone: 'ok', text: 'No issues flagged.' });
+  return { headcount, openings, visits, payroll, billing, flags };
+};
+export type ClientReport = ReturnType<typeof buildClientReport>;
+export const reportRemarkDone = (rec: any, role: string) => !!String(rec?.remarks?.[role]?.text || '').trim();
+export const reportState = (rec: any): 'none' | 'partial' | 'complete' | 'acknowledged' => rec?.l1?.ackOn ? 'acknowledged' : REPORT_ROLES.every(r => reportRemarkDone(rec, r.id)) ? 'complete' : REPORT_ROLES.some(r => reportRemarkDone(rec, r.id)) ? 'partial' : 'none';
+export const reportText = (c: any, month: string, r: ClientReport, showMoney: boolean, rec?: any): string => {
+  const L: string[] = []; const inr = (n: number) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  L.push(`Client report: ${c.name} · ${monthLabel(month)}`, '');
+  L.push(`Headcount: ${r.headcount.closing ?? 'not updated'} deployed of ${r.headcount.required} required${r.headcount.shortfall ? ` (short by ${r.headcount.shortfall})` : ''}. Joined ${r.headcount.joined}, left ${r.headcount.left}, replaced ${r.headcount.replaced}.`);
+  L.push(`Openings: ${r.openings.raised} raised, ${r.openings.filled} filled, ${r.openings.positionsLeft} positions still open${r.openings.overdue ? `, ${r.openings.overdue} overdue` : ''}.`);
+  L.push(`Visits: ${r.visits.completed} done, ${r.visits.planned} planned${r.visits.health ? `. Client health: ${r.visits.health}` : ''}.`);
+  r.visits.reports.forEach(v => L.push(`  - ${v.date}: ${v.satisfaction}. Issues: ${v.issues}. Actions: ${v.actions}`));
+  L.push(`Payroll: ${r.payroll.steps} of ${r.payroll.of} steps done${r.payroll.salary ? `, salary released ${r.payroll.salary}` : ''}. Statutory: ${r.payroll.statLabel}${r.payroll.statMailed ? ` (mailed ${r.payroll.statMailed})` : ''}.`);
+  if (showMoney) L.push(`Billing: ${inr(r.billing.billed)} billed, ${inr(r.billing.received)} received, ${inr(r.billing.outstanding)} outstanding${r.billing.overdue ? ` (${inr(r.billing.overdue)} overdue)` : ''}.`);
+  L.push('', 'Highlights:'); r.flags.forEach(f => L.push(`  - ${f.text}`));
+  REPORT_ROLES.forEach(x => { const m = rec?.remarks?.[x.id]; if (m?.text) { L.push('', `${x.label} remarks (${m.by}, ${m.on}): ${m.text}`); if (m.followUp) L.push(`  Follow-up: ${m.followUp}`); } });
+  if (rec?.l1?.ackOn) L.push('', `COO reviewed on ${rec.l1.ackOn}${rec.l1.note ? `: ${rec.l1.note}` : ''}`);
+  return L.join('\n');
 };

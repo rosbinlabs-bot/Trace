@@ -2,6 +2,7 @@ import React from 'react';
 import { useLocation } from 'react-router-dom';
 import * as S from '../../shared';
 import * as T from '../../staffing';
+import ProcessFlow from './ProcessFlow';
 import { Drawer, Modal, Btn, ErrChip, Section, Grid, Seg, Money, AddLink, XBtn, Callout, MiniTiles, Toolbar, inputCls, fmtDate, L, H, FileBox, StatusPill, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
 
 const rowBlank = (k: string) => k === 'contacts' ? { name: '', designation: '', phone: '', email: '' } : { name: '', location: '', state: T.STAFF_STATES[0] };
@@ -223,6 +224,8 @@ export default function StaffClients() {
                 </div>))}
               {(rec.depts || []).length > 0 ? (() => { const dp = T.deptTotal(rec, 'deployed'), rq = T.deptTotal(rec, 'required'); return <div className="mt-2"><div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full rounded-full ${dp >= rq ? 'bg-emerald-400' : 'bg-brand-400'}`} style={{ width: `${rq ? Math.min(100, dp / rq * 100) : 0}%` }} /></div><div className="text-xs text-slate-500 mt-1">{dp} deployed of {rq} required{rq > dp ? ` · short by ${rq - dp}` : ''}. Deployed is updated every Monday with “Update counts” on the list.</div></div>; })() : <div className="text-xs text-slate-400">No departments added.</div>}
             </Section>
+
+            {!isNew && <ProcessFlow client={rec} users={users} canEdit={cap.edit && S.staffCan(email, admin, 'onboarding', 'Edit')} onSave={flow => { const cur = store.list.find(x => x.id === rec.id); if (cur) { store.upsert({ ...cur, flow, updatedAt: today }); patch({ flow }); } }} />}
 
             <Section title="Notes" icon="note"><textarea rows={3} className={inputCls} value={rec.notes || ''} onChange={e => patch({ notes: e.target.value })} placeholder="Anything the team should know about this client" /></Section>
 

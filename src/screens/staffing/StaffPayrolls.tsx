@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Modal, Btn, ErrChip, Section, Grid, Money, Callout, Facts, Ico, MiniTiles, inputCls, fmtDate, L, FileBox, useStaffStore, useStaffCap, userName } from './StaffKit';
+import { MonthNav, Drawer, Modal, Btn, ErrChip, Section, Grid, Money, Callout, Facts, Ico, MiniTiles, inputCls, fmtDate, L, FileBox, useStaffStore, useStaffCap, userName } from './StaffKit';
 
 const num = (v: any) => v === '' || v === undefined ? '' : Number(v);
 const inr = (n: number) => '₹' + (Math.round(Number(n) || 0)).toLocaleString('en-IN');
@@ -56,16 +56,10 @@ export default function StaffPayrolls() {
     <div className="page-crm">
       <div className="flex justify-between items-center mb-4 gap-3 flex-wrap">
         <S.SectionTitle sub="Two separate forms per client: the monthly payroll, and the statutory filing that is submitted later (opens on the 11th, due on the 15th of the next month).">Payrolls</S.SectionTitle>
-        {!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}
+        <div className="flex items-center gap-2"><MonthNav month={month} setMonth={setMonth} />{!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}</div>
       </div>
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="inline-flex bg-slate-100 rounded-xl p-0.5">{([['payroll', 'Payroll'], ['stat', 'Statutory filing']] as const).map(([k, t]) => <button key={k} onClick={() => setView(k)} className={`px-4 py-1.5 text-sm rounded-[10px] transition ${view === k ? 'bg-white shadow-sm text-brand-700 font-medium' : 'text-slate-500 hover:text-slate-700'}`}>{t}</button>)}</div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => setMonth(T.addMonth(month, -1))} className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:border-brand-300 bg-white">‹</button>
-          <div className="font-medium text-slate-800 w-28 text-center">{T.monthLabel(month)}</div>
-          <button onClick={() => setMonth(T.addMonth(month, 1))} className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:border-brand-300 bg-white">›</button>
-          {month !== T.monthOf(today) && <button onClick={() => setMonth(T.monthOf(today))} className="text-xs text-brand-600 hover:underline">This month</button>}
-        </div>
         {view === 'stat' && <span className="text-xs text-slate-500">Payroll month {T.monthLabel(month)}: opens {fmtDate(dates.start)} · due {fmtDate(dates.due)} · mail client by {fmtDate(dates.mail)}</span>}
       </div>
       {view === 'payroll' ? <MiniTiles tiles={[

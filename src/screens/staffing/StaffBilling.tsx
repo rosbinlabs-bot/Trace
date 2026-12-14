@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Modal, Btn, ErrChip, Section, Grid, Money, Seg, Callout, Facts, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
+import { MonthNav, Drawer, Modal, Btn, ErrChip, Section, Grid, Money, Seg, Callout, Facts, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
 
 const inr = (n: number) => '₹' + (Math.round(Number(n) || 0)).toLocaleString('en-IN');
 const num = (v: any) => v === '' ? '' : Number(v);
@@ -17,18 +17,18 @@ export default function StaffBilling() {
   const today = S.TODAY_ISO;
   const me = String(profile?.name || userName(admin, email) || email);
   const [tab, setTab] = React.useState<'Invoices' | 'Receipts' | 'Ageing' | 'Margin'>('Invoices');
-  const [client, setClient] = React.useState(''); const [fy, setFy] = React.useState(T.fyStartOf(today));
+  const [client, setClient] = React.useState(''); const [month, setMonth] = React.useState(T.monthOf(today));
   const [rec, setRec] = React.useState<any>(null); const [isNew, setIsNew] = React.useState(false); const [err, setErr] = React.useState('');
   const [rc, setRc] = React.useState<any>(null);
   const cl = (id: string) => clients.list.find(c => c.id === id);
   const cn = (id: string) => cl(id)?.name || '—';
   const usable = clients.list.filter(c => c.status !== 'Onboarding').sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const months = T.fyMonths(fy);
+  const months = [month]; const asOf = month === T.monthOf(today) ? today : T.monthEnd(month);
+  const rcpAt = rcp.list.filter(r => String(r.date) <= asOf); const invAt = inv.list.filter(i => String(i.date) <= asOf);
   const invs = inv.list.filter(i => months.includes(i.month) && (!client || i.clientId === client)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const stateOf = (i: any) => T.invoiceState(i, rcp.list, cl(i.clientId), today);
-  const allOpen = inv.list.filter(i => T.invoiceOutstanding(i, rcp.list) > 0);
+  const stateOf = (i: any) => T.invoiceState(i, rcpAt, cl(i.clientId), asOf);
+  const allOpen = invAt.filter(i => T.invoiceOutstanding(i, rcpAt) > 0);
   const overdue = allOpen.filter(i => stateOf(i) === 'Overdue');
-  const fyList = Array.from(new Set([T.fyStartOf(today), fy, ...inv.list.map(i => T.fyStartOf(i.date))])).sort((a, b) => b - a);
   const tabs = ['Invoices', 'Receipts', 'Ageing', ...(showMargin ? ['Margin'] : [])] as string[];
 
   const openNew = () => { setRec({ id: S.uid('INV'), clientId: client || '', no: '', date: today, month: T.addMonth(T.monthOf(today), -1), headcount: '', payrollCost: '', otherPayments: '', fee: '', gst: '', total: 0, termsDays: '', note: '', createdAt: today, by: me }); setIsNew(true); setErr(''); };
@@ -57,12 +57,12 @@ export default function StaffBilling() {
     logActivity({ module: 'Staffing', action: `Receipt of ${inr((Number(rc.amount) || 0) + (Number(rc.tds) || 0))} against invoice ${i.no} (${cn(i.clientId)})` }); setRc(null); setErr('');
   };
   const delRc = (r: any) => { if (!window.confirm('Delete this receipt?')) return; rcp.remove(r.id); logActivity({ module: 'Staffing', action: 'Deleted a receipt entry' }); };
-  const rcpList = rcp.list.filter(r => !client || r.clientId === client).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const rcpList = rcp.list.filter(r => String(r.date).slice(0, 7) === month && (!client || r.clientId === client)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   // Ageing per client
   const ageRows = usable.map(c => {
     const o = allOpen.filter(i => i.clientId === c.id); const b: any = { cur: 0, '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 };
-    o.forEach(i => { const k = T.ageingBucket(i, c, today) || 'cur'; b[k] += T.invoiceOutstanding(i, rcp.list); });
+    o.forEach(i => { const k = T.ageingBucket(i, c, asOf) || 'cur'; b[k] += T.invoiceOutstanding(i, rcpAt); });
     return { c, b, total: Object.values(b).reduce((a: number, x: any) => a + x, 0) as number };
   }).filter(r => r.total > 0);
   // Margin per client for FY
@@ -73,18 +73,17 @@ export default function StaffBilling() {
     <div className="page-crm">
       <div className="flex justify-between items-center mb-4 gap-3">
         <S.SectionTitle sub="Invoices are made in your accounting tool. Type the numbers and amounts here to track receipts, TDS and what is overdue.">Billing &amp; Receipts</S.SectionTitle>
-        <div className="flex items-center gap-2">{!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{cap.edit && <><Btn kind="ghost" onClick={() => openRc()}>+ Receipt</Btn><Btn onClick={openNew}>+ Invoice</Btn></>}</div>
+        <div className="flex items-center gap-2 flex-wrap justify-end"><MonthNav month={month} setMonth={setMonth} />{!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{cap.edit && <><Btn kind="ghost" onClick={() => openRc()}>+ Receipt</Btn><Btn onClick={openNew}>+ Invoice</Btn></>}</div>
       </div>
       <MiniTiles tiles={[
         { l: 'Outstanding', v: inr(allOpen.reduce((a, i) => a + T.invoiceOutstanding(i, rcp.list), 0)), bar: 'bg-amber-400', sub: `${allOpen.length} invoices` },
         { l: 'Overdue', v: inr(overdue.reduce((a, i) => a + T.invoiceOutstanding(i, rcp.list), 0)), bar: 'bg-red-300', sub: `${overdue.length} invoices` },
-        { l: 'Billed this year', v: inr(inv.list.filter(i => months.includes(i.month)).reduce((a, i) => a + (Number(i.total) || 0), 0)), bar: 'bg-blue-400' },
-        { l: 'Received this month', v: inr(rcp.list.filter(r => String(r.date).slice(0, 7) === today.slice(0, 7)).reduce((a, r) => a + (Number(r.amount) || 0), 0)), bar: 'bg-emerald-400', sub: 'Excluding TDS' },
+        { l: `Billed for ${T.monthLabel(month)}`, v: inr(inv.list.filter(i => months.includes(i.month)).reduce((a, i) => a + (Number(i.total) || 0), 0)), bar: 'bg-blue-400' },
+        { l: 'Received in the month', v: inr(rcp.list.filter(r => String(r.date).slice(0, 7) === month).reduce((a, r) => a + (Number(r.amount) || 0), 0)), bar: 'bg-emerald-400', sub: 'Excluding TDS' },
       ]} />
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className="flex gap-1 bg-slate-100 rounded-lg p-0.5">{tabs.map(t => <button key={t} onClick={() => setTab(t as any)} className={`px-3 py-1 text-sm rounded-md ${tab === t ? 'bg-white shadow-sm text-slate-800 font-medium' : 'text-slate-500'}`}>{t}</button>)}</div>
         <select value={client} onChange={e => setClient(e.target.value)} className="text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700"><option value="">All clients</option>{usable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        {(tab === 'Invoices' || tab === 'Margin') && <select value={fy} onChange={e => setFy(Number(e.target.value))} className="text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700">{fyList.map(y => <option key={y} value={y}>{T.fyLabel(y)}</option>)}</select>}
       </div>
 
       {tab === 'Invoices' && <S.Card className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-sm">

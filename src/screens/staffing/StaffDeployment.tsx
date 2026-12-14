@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Drawer, Btn, ErrChip, Section, Grid, Seg, Callout, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
+import { MonthNav, Drawer, Btn, ErrChip, Section, Grid, Seg, Callout, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
 
 export default function StaffDeployment() {
   const { admin } = React.useContext(S.AdminDataContext);
@@ -13,7 +13,8 @@ export default function StaffDeployment() {
   const me = String(profile?.name || userName(admin, email) || email);
   const usable = clients.list.filter(c => c.status === 'Active' || c.status === 'On hold' || c.status === 'Onboarding').sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const [cid, setCid] = React.useState('');
-  const [fy, setFy] = React.useState(T.fyStartOf(today));
+  const [month, setMonth] = React.useState(T.monthOf(today));
+  const fy = T.fyStartOf(month + '-01');
   const [rec, setRec] = React.useState<any>(null); const [err, setErr] = React.useState('');
   const client = clients.list.find(c => c.id === (cid || usable[0]?.id));
   const months = T.fyMonths(fy);
@@ -22,8 +23,7 @@ export default function StaffDeployment() {
   const mv = (m: string, t?: string) => client ? T.movesIn(moves.list, client.id, m, t) : 0;
   const req = T.deptTotal(client, 'required');
   const short = clients.list.filter(c => c.status === 'Active' && T.deptTotal(c, 'deployed') < T.deptTotal(c, 'required'));
-  const fyList = Array.from(new Set([T.fyStartOf(today), fy, ...clients.list.flatMap(c => (c.headLog || []).map((l: any) => T.fyStartOf(l.date))), ...moves.list.map(m => T.fyStartOf(m.date))])).sort((a, b) => b - a);
-
+  
   const openNew = () => { setRec({ id: S.uid('MOV'), clientId: client?.id || '', deptId: '', type: 'Joined', count: '', date: today, note: '', by: me }); setErr(''); };
   const save = () => {
     if (!rec.clientId) { setErr('Pick the client.'); return; } if (!rec.deptId) { setErr('Pick the department.'); return; }
@@ -33,7 +33,7 @@ export default function StaffDeployment() {
     setRec(null);
   };
   const delMove = (m: any) => { if (!window.confirm('Delete this entry?')) return; moves.remove(m.id); logActivity({ module: 'Staffing', action: 'Deleted a deployment movement entry' }); };
-  const recent = client ? moves.list.filter(m => m.clientId === client.id && months.includes(T.monthOf(m.date))).sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
+  const recent = client ? moves.list.filter(m => m.clientId === client.id && T.monthOf(m.date) === month).sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
   const cellCls = 'px-2 py-1.5 text-right tabular-nums whitespace-nowrap';
   const rc = rec ? clients.list.find(c => c.id === rec.clientId) : null;
 
@@ -41,23 +41,22 @@ export default function StaffDeployment() {
     <div className="page-crm">
       <div className="flex justify-between items-center mb-4 gap-3">
         <S.SectionTitle sub="Month-wise headcount for a financial year: joined, left, replaced and the count at each month end.">Deployment</S.SectionTitle>
-        <div className="flex items-center gap-2">{!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{cap.edit && <Btn onClick={openNew}>+ Record movement</Btn>}</div>
+        <div className="flex items-center gap-2 flex-wrap justify-end"><MonthNav month={month} setMonth={setMonth} />{!cap.edit && <span className="text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-500">View only</span>}{cap.edit && <Btn onClick={openNew}>+ Record movement</Btn>}</div>
       </div>
       <MiniTiles tiles={[
-        { l: 'Deployed now', v: String(T.deptTotal(client, 'deployed')), bar: 'bg-blue-400', sub: client?.name },
-        { l: 'Required', v: String(req), bar: 'bg-slate-300' },
-        { l: 'Shortfall', v: String(Math.max(0, req - T.deptTotal(client, 'deployed'))), bar: 'bg-amber-400' },
-        { l: 'Clients short of people', v: String(short.length), bar: 'bg-red-300', sub: short.slice(0, 4).map(c => c.name).join(', ') },
+        { l: month === today.slice(0, 7) ? 'Deployed now' : `Count at end of ${T.monthLabel(month)}`, v: String(month === today.slice(0, 7) ? T.deptTotal(client, 'deployed') : (cm(month) ?? 0)), bar: 'bg-blue-400', sub: client?.name },
+        { l: 'Joined in the month', v: String(mv(month, 'Joined')), bar: 'bg-emerald-400' },
+        { l: 'Left / replaced', v: `${mv(month, 'Left')} / ${mv(month, 'Replaced')}`, bar: 'bg-red-300' },
+        { l: 'Shortfall against required', v: String(Math.max(0, req - (month === today.slice(0, 7) ? T.deptTotal(client, 'deployed') : (cm(month) ?? 0)))), bar: 'bg-amber-400', sub: `${req} required` },
       ]} />
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <select value={client?.id || ''} onChange={e => setCid(e.target.value)} className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-slate-700 min-w-[14rem]">{usable.map(c => <option key={c.id} value={c.id}>{c.name} ({c.status})</option>)}</select>
-        <select value={fy} onChange={e => setFy(Number(e.target.value))} className="text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700">{fyList.map(y => <option key={y} value={y}>{T.fyLabel(y)} (Apr {y} to Mar {y + 1})</option>)}</select>
         <span className="text-xs text-slate-400">Month-end counts come from the Monday updates on the Clients page; movements are recorded here or when a hiring opening is filled.</span>
       </div>
       {!client ? <S.Card className="p-8 text-center text-sm text-slate-400">No staffing clients yet.</S.Card> : <>
         <S.Card className="overflow-hidden mb-4"><div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>All departments</S.Th>{months.map(m => <S.Th key={m} className="text-right">{T.monthLabel(m)}</S.Th>)}<S.Th className="text-right">Year</S.Th></tr></thead>
+            <thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>All departments</S.Th>{months.map(m => <S.Th key={m} className={`text-right ${m === month ? '!bg-brand-100 !text-brand-700' : ''}`}>{T.monthLabel(m)}</S.Th>)}<S.Th className="text-right">Year</S.Th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               <tr><td className="px-3 py-1.5 text-slate-600">Required</td>{months.map(m => <td key={m} className={cellCls + ' text-slate-400'}>{req || '—'}</td>)}<td className={cellCls}>—</td></tr>
               <tr><td className="px-3 py-1.5 text-slate-600">Opening</td>{months.map(m => { const v = cm(T.addMonth(m, -1)); return <td key={m} className={cellCls}>{v ?? '—'}</td>; })}<td className={cellCls}>{cm(T.addMonth(months[0], -1)) ?? '—'}</td></tr>
@@ -70,14 +69,14 @@ export default function StaffDeployment() {
         <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">By department (count at month end)</div>
         <S.Card className="overflow-hidden mb-4"><div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Department</S.Th><S.Th className="text-right">Required</S.Th>{months.map(m => <S.Th key={m} className="text-right">{T.monthLabel(m)}</S.Th>)}</tr></thead>
+            <thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Department</S.Th><S.Th className="text-right">Required</S.Th>{months.map(m => <S.Th key={m} className={`text-right ${m === month ? '!bg-brand-100 !text-brand-700' : ''}`}>{T.monthLabel(m)}</S.Th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
               {depts.map(d => <tr key={d.id}><td className="px-3 py-1.5 text-slate-700">{d.name}</td><td className={cellCls + ' text-slate-400'}>{d.required || 0}</td>{months.map(m => { const v = m > today.slice(0, 7) ? null : T.closingAt(client, d.id, m); const low = v !== null && Number(d.required) > 0 && v < Number(d.required); return <td key={m} className={cellCls + (low ? ' text-red-600 font-medium' : '')}>{v ?? '—'}</td>; })}</tr>)}
               {!depts.length && <tr><td colSpan={14} className="px-3 py-6 text-center text-xs text-slate-400">This client has no departments yet. Add them on the Clients page.</td></tr>}
             </tbody>
           </table>
         </div></S.Card>
-        <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Movements in {T.fyLabel(fy)}</div>
+        <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Movements in {T.monthLabel(month)}</div>
         <S.Card className="overflow-hidden"><div className="overflow-x-auto">
           <table className="w-full text-sm"><thead className="bg-slate-50 border-b border-slate-200"><tr>{['Date', 'Type', 'Department', 'People', 'Note', 'By', ''].map(h => <S.Th key={h}>{h}</S.Th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">{recent.map(m => <tr key={m.id}><S.Td>{fmtDate(m.date)}</S.Td><S.Td>{m.type}</S.Td><S.Td>{depts.find(d => d.id === m.deptId)?.name || '—'}</S.Td><S.Td className="tabular-nums">{m.count}</S.Td><S.Td className="text-slate-500">{m.note || '—'}</S.Td><S.Td className="text-slate-500">{m.by}</S.Td><S.Td>{cap.del && <button onClick={() => delMove(m)} className="text-xs text-slate-300 hover:text-red-500">Delete</button>}</S.Td></tr>)}</tbody></table>

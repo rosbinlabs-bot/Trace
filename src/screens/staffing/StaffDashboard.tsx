@@ -99,7 +99,8 @@ export default function StaffDashboard() {
   const today = S.TODAY_ISO; const month = T.monthOf(today);
   const [fy, setFy] = React.useState(T.fyStartOf(today));
   const can = (s: string) => S.staffCan(email, admin, s, 'View');
-  const Ls = (k: string): any[] => Array.isArray(admin?.[k]) ? admin[k] : [];
+  const scope = S.staffClientIds(email, admin);
+  const Ls = (k: string): any[] => { const a: any[] = Array.isArray(admin?.[k]) ? admin[k] : []; if (scope === null) return a; return a.filter(x => k === T.STAFF_KEYS.clients || k === T.STAFF_KEYS.onboarding ? scope.includes(x.id) : x.clientId ? scope.includes(x.clientId) : true); };
   const clients = Ls(T.STAFF_KEYS.clients), openings = Ls(T.STAFF_KEYS2.openings), visits = Ls(T.STAFF_KEYS2.visits), plans = Ls(T.STAFF_KEYS2.visitplans);
   const payrolls = Ls(T.STAFF_KEYS2.payrolls), invoices = Ls(T.STAFF_KEYS2.invoices), receipts = Ls(T.STAFF_KEYS2.receipts), onboarding = Ls(T.STAFF_KEYS.onboarding);
   const showBilling = can('billing'), showMargin = S.canSeeStaffMargin(email, admin);

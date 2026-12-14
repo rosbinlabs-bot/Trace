@@ -19,14 +19,37 @@ export function useStaffCap(section: string) {
   return { view: rank >= 1, edit: rank >= 2, del: rank >= 3 };
 }
 
+// Clients this login may see: null = all, otherwise the clients they are assigned to (Site Supervisor / Key Accounts Officer rows).
+export function useStaffScope(): string[] | null {
+  const { admin } = React.useContext(S.AdminDataContext);
+  const { email } = React.useContext(S.CurrentUserContext) as any;
+  return S.staffClientIds(email, admin);
+}
 export function useStaffStore(key: string) {
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const canEdit = useStaffCap(S.staffSectionOfKey(key)).edit;
-  const list: any[] = Array.isArray(admin?.[key]) ? admin[key] : [];
+  const scope = useStaffScope();
+  const all: any[] = Array.isArray(admin?.[key]) ? admin[key] : [];
+  const byId = key === T.STAFF_KEYS.clients || key === T.STAFF_KEYS.onboarding;
+  const list = scope === null ? all : all.filter(x => byId ? scope.includes(x.id) : x.clientId ? scope.includes(x.clientId) : true);
   const set = (u: (l: any[]) => any[]) => { if (!canEdit) return; patchAdmin(key, (v: any) => u(Array.isArray(v) ? v : [])); };
   const upsert = (rec: any) => set(l => l.some(x => x.id === rec.id) ? l.map(x => x.id === rec.id ? rec : x) : [...l, rec]);
   const remove = (id: string) => set(l => l.filter(x => x.id !== id));
   return { list, set, upsert, remove };
+}
+
+// Month filter shown on the right of a page header: this month by default, with back / forward arrows.
+export function MonthNav({ month, setMonth, label }: { month: string; setMonth: (m: string) => void; label?: string }) {
+  const now = T.monthOf(S.TODAY_ISO);
+  return (
+    <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-1.5 py-1 shadow-sm shadow-slate-100">
+      {label && <span className="text-[11px] text-slate-400 pl-1.5">{label}</span>}
+      <button type="button" aria-label="Previous month" onClick={() => setMonth(T.addMonth(month, -1))} className="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-100">‹</button>
+      <div className="relative"><span className="block w-28 text-center text-sm font-medium text-slate-800">{T.monthLabel(month)}</span></div>
+      <button type="button" aria-label="Next month" onClick={() => setMonth(T.addMonth(month, 1))} className="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-100">›</button>
+      {month !== now && <button type="button" onClick={() => setMonth(now)} className="text-[11px] font-medium text-brand-600 hover:bg-brand-50 rounded-lg px-2 py-1">This month</button>}
+    </div>
+  );
 }
 
 // The default onboarding checklist (Super Admin / Full on Onboarding can change it), or the built-in one.

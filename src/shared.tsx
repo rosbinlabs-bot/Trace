@@ -572,7 +572,7 @@ export const CRM_SECTIONS: { id: string; label: string; key: string; nav: string
 ];
 export const CRM_RIGHTS = ['None', 'View', 'Edit', 'Full'];
 export const CRM_RIGHT_RANK: Record<string, number> = { None: 0, View: 1, Edit: 2, Full: 3 };
-export type CrmRule = { kind: 'designation' | 'level'; name: string; rights: Record<string, string>; push: boolean };
+export type CrmRule = { kind: 'designation' | 'level'; name: string; rights: Record<string, string>; push: boolean; role?: string; scope?: 'all' | 'assigned'; duties?: string[] };
 export const DEFAULT_CRM_ACCESS = { designations: ['BD', 'HR', 'Accounts'], levels: ['L1', 'L2'] };
 export const crmRuleRights = (r: string) => Object.fromEntries(CRM_SECTIONS.map(x => [x.id, r])) as Record<string, string>;
 // Saved rules, or (until someone saves the table) view-only rules for the default designations and levels.
@@ -623,14 +623,53 @@ export const STAFF_SECTIONS: { id: string; label: string; key: string; nav: stri
   { id: 'visits', label: 'Visit Schedules', key: 'staff:visits', nav: 'staffvisits' },
   { id: 'payrolls', label: 'Payrolls', key: 'staff:payrolls', nav: 'staffpayrolls' },
   { id: 'billing', label: 'Billing & Receipts', key: 'staff:invoices', nav: 'staffbilling' },
+  { id: 'report', label: 'Client Report', key: 'staff:reports', nav: 'staffreport' },
 ];
 const STAFF_KEY_SECTION: Record<string, string> = { 'staff:config': 'onboarding', 'staff:visitplans': 'visits', 'staff:receipts': 'billing' };
+// ---- Staffing hierarchy (bottom to top): Site Supervisor L5 -> Key Accounts Officer L4 -> Staffing In-charge L3 -> Operations Manager L2 -> COO L1.
+// BD, Accounts and HRM are the other departments involved. A roles-table row can carry one of these roles, a scope and the duties.
+export const STAFF_ROLES: { id: string; label: string; short: string; what: string }[] = [
+  { id: 'L1', label: 'COO', short: 'L1', what: 'Final approvals: onboarding, visit schedule, statutory filing, monthly client report. Sees everything including margin.' },
+  { id: 'L2', label: 'Operations Manager', short: 'L2', what: 'Oversees all clients and the staffing in-charge. Adds remarks to the monthly client report.' },
+  { id: 'L3', label: 'Staffing In-charge', short: 'L3', what: 'Confirms the monthly visit schedule, reviews payroll and statutory work, adds remarks to the client report.' },
+  { id: 'L4', label: 'Key Accounts Officer', short: 'L4', what: 'Handles assigned clients: payroll preparation and review, openings, deployment counts, statutory uploads, client report remarks.' },
+  { id: 'L5', label: 'Site Supervisor', short: 'L5', what: 'Deployed at the client site and runs operations there. A client may have none or several. Sees only their own clients.' },
+  { id: 'BD', label: 'Business Development', short: 'BD', what: 'Brings the client in, takes part in onboarding. No payroll or money access.' },
+  { id: 'ACC', label: 'Accounts', short: 'Acc', what: 'Invoices, receipts, ageing and margin. Can view payrolls.' },
+  { id: 'HRM', label: 'HRM', short: 'HRM', what: 'Sees all Staffing pages but cannot change anything.' },
+];
+export const STAFF_DUTIES: { id: string; label: string }[] = [
+  { id: 'payrollPrep', label: 'Prepare payrolls' },
+  { id: 'openings', label: 'Enter openings' },
+  { id: 'visits', label: 'Do site visits' },
+  { id: 'deployments', label: 'Update deployments' },
+  { id: 'payrollApprove', label: 'Approve payrolls' },
+  { id: 'reportPrep', label: 'Monthly report preparation' },
+  { id: 'reportApprove', label: 'Monthly report approval' },
+];
+export const STAFF_ROLE_DUTIES: Record<string, string[]> = {
+  L5: ['visits', 'deployments'], L4: ['payrollPrep', 'openings', 'deployments', 'reportPrep'], L3: ['visits', 'payrollApprove', 'reportApprove'],
+  L2: ['visits', 'reportApprove'], L1: ['payrollApprove', 'reportApprove'], BD: [], ACC: [], HRM: ['openings'],
+};
+const R = (o: Record<string, string>) => ({ ...staffRuleRightsNone(), ...o });
+function staffRuleRightsNone() { return Object.fromEntries(STAFF_SECTIONS.map(x => [x.id, 'None'])) as Record<string, string>; }
+// The recommended roles-table rows. "Applies to" can be changed to match your designation names.
+export const STAFF_RECOMMENDED = (): CrmRule[] => [
+  { kind: 'level', name: 'L1', role: 'L1', scope: 'all', push: true, duties: STAFF_ROLE_DUTIES.L1, rights: staffRuleRights('Full') },
+  { kind: 'designation', name: 'Operations Manager', role: 'L2', scope: 'all', push: false, duties: STAFF_ROLE_DUTIES.L2, rights: R({ clients: 'Edit', onboarding: 'Edit', hiring: 'Edit', deployment: 'Edit', visits: 'Edit', payrolls: 'Edit', billing: 'View', report: 'Edit' }) },
+  { kind: 'designation', name: 'Staffing In-charge', role: 'L3', scope: 'all', push: true, duties: STAFF_ROLE_DUTIES.L3, rights: R({ clients: 'Edit', onboarding: 'Edit', hiring: 'Edit', deployment: 'Edit', visits: 'Edit', payrolls: 'Edit', billing: 'View', report: 'Edit' }) },
+  { kind: 'designation', name: 'Key Accounts Officer', role: 'L4', scope: 'assigned', push: false, duties: STAFF_ROLE_DUTIES.L4, rights: R({ clients: 'Edit', onboarding: 'View', hiring: 'Edit', deployment: 'Edit', visits: 'Edit', payrolls: 'Edit', billing: 'View', report: 'Edit' }) },
+  { kind: 'designation', name: 'Site Supervisor', role: 'L5', scope: 'assigned', push: false, duties: STAFF_ROLE_DUTIES.L5, rights: R({ clients: 'View', hiring: 'View', deployment: 'Edit', visits: 'Edit', report: 'View' }) },
+  { kind: 'designation', name: 'BD', role: 'BD', scope: 'all', push: false, duties: STAFF_ROLE_DUTIES.BD, rights: R({ clients: 'Edit', onboarding: 'Edit', report: 'View' }) },
+  { kind: 'designation', name: 'Accounts', role: 'ACC', scope: 'all', push: false, duties: STAFF_ROLE_DUTIES.ACC, rights: R({ clients: 'View', payrolls: 'View', billing: 'Full', report: 'View' }) },
+  { kind: 'designation', name: 'HRM', role: 'HRM', scope: 'all', push: false, duties: STAFF_ROLE_DUTIES.HRM, rights: staffRuleRights('View') },
+];
 export const DEFAULT_STAFF_ACCESS = { designations: [] as string[], levels: ['L1', 'L2'] };
 export const staffRuleRights = (r: string) => Object.fromEntries(STAFF_SECTIONS.map(x => [x.id, r])) as Record<string, string>;
 export const staffRules = (admin: any): CrmRule[] => {
   const v = admin?.[STAFF_ACCESS_KEY];
   if (Array.isArray(v?.rules)) return v.rules as CrmRule[];
-  return DEFAULT_STAFF_ACCESS.levels.map(n => ({ kind: 'level' as const, name: n, rights: staffRuleRights('View'), push: false }));
+  return DEFAULT_STAFF_ACCESS.levels.map(n => ({ kind: 'level' as const, name: n, rights: staffRuleRights(n === 'L1' ? 'Full' : 'View'), push: n === 'L1', role: n, scope: 'all' as const }));
 };
 const staffMatches = (u: any, admin: any): CrmRule[] => {
   const des = String(u.designation || '').trim().toLowerCase();
@@ -651,7 +690,7 @@ export const staffSectionOfKey = (key: string) => STAFF_KEY_SECTION[key] || (STA
 // "Staffing in-charge": the roles-table rows ticked as in-charge (the person who confirms visit schedules and reviews statutory filings).
 export const staffIsInCharge = (email: string, admin: any): boolean => {
   const u = crmUser(email, admin); if (!u) return false;
-  return isSuperAdmin(email, admin) || staffMatches(u, admin).some(r => !!r.push);
+  return isSuperAdmin(email, admin) || staffMatches(u, admin).some(r => !!r.push || r.role === 'L3');
 };
 // Margin (management fee earned) is visible only to L1 and the Accounts designation.
 export const canSeeStaffMargin = (email: string, admin: any): boolean => {
@@ -662,6 +701,31 @@ export const canSeeStaffMargin = (email: string, admin: any): boolean => {
 export const isL1 = (email: string, admin: any) => {
   const u = crmUser(email, admin); if (!u) return false;
   return isSuperAdmin(email, admin) || (u.level || designationHierarchyLevel(u.designation, admin) || '') === 'L1';
+};
+
+// Which staffing roles (L1..L5, BD, ACC, HRM) this login holds, from the roles-table rows they match.
+export const staffRoleIds = (email: string, admin: any): string[] => {
+  const u = crmUser(email, admin); if (!u) return [];
+  const ids = new Set<string>(staffMatches(u, admin).map(r => r.role || '').filter(Boolean));
+  if (isL1(email, admin)) ids.add('L1');
+  return Array.from(ids);
+};
+// 'assigned' only when every matching row limits the person to their own clients (Site Supervisor, Key Accounts Officer).
+export const staffScope = (email: string, admin: any): 'all' | 'assigned' => {
+  const u = crmUser(email, admin); if (!u || isSuperAdmin(email, admin)) return 'all';
+  const m = staffMatches(u, admin); return m.length && m.every(r => r.scope === 'assigned') ? 'assigned' : 'all';
+};
+export const staffAssigned = (c: any, email: string): boolean => { const e = (email || '').toLowerCase(); return (c?.ownerEmail || '').toLowerCase() === e || (c?.flow || []).some((f: any) => (f.people || []).some((p: string) => (p || '').toLowerCase() === e)); };
+// null = all clients, otherwise the ids of the clients this person is assigned to (as account owner or on the process flow).
+export const staffClientIds = (email: string, admin: any): string[] | null => {
+  if (staffScope(email, admin) === 'all') return null;
+  return (Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : []).filter((c: any) => staffAssigned(c, email)).map((c: any) => c.id);
+};
+// Is this person named on the client's process flow for a duty? Falls back to the account owner.
+export const staffResponsible = (c: any, duty: string, email: string): boolean => {
+  const e = (email || '').toLowerCase(); const named = (c?.flow || []).filter((f: any) => f.duties?.[duty] && (f.people || []).length);
+  if (named.length) return named.some((f: any) => f.people.some((p: string) => (p || '').toLowerCase() === e));
+  return (c?.ownerEmail || '').toLowerCase() === e;
 };
 
 // Flash Messages (Administration -> Flash Messages, Super Admin only) -- announcements posted as a
@@ -1309,6 +1373,7 @@ export const ICON_PATHS = {
   crmmous: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 15l2 2 4-4"/>',
   crmcalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   staffdashboard: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
+  staffreport: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6M10 8h2"/>',
   staffclients: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M17 14.2c2.3.3 4 2.3 4 4.8"/>',
   staffhiring: '<circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.4 2.7-6 6-6s6 2.6 6 6"/><path d="M19 6v6M16 9h6"/>',
   staffdeployment: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16M13 13h5M13 16h3"/>',
@@ -1390,6 +1455,7 @@ export const NAV = [
     { id:'staffvisits', label:'Visit Schedules' },
     { id:'staffpayrolls', label:'Payrolls' },
     { id:'staffbilling', label:'Billing & Receipts' },
+    { id:'staffreport', label:'Client Report' },
   ]},
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
@@ -1488,6 +1554,7 @@ export const NAV_MODULE: any = {
   crmmous: null,
   crmcalendar: null,
   staffdashboard: null,
+  staffreport: null,
   staffclients: null,
   staffonboarding: null,
   staffhiring: null,
@@ -2765,7 +2832,7 @@ export const crmEventConfirmItems = (admin: any, email: string, now: Date = new 
 export const staffAlertItems = (admin: any, email: string, today: string = TODAY_ISO): any[] => {
   if (!email || !crmUser(email, admin)) return [];
   const can = (sec: string) => staffCan(email, admin, sec, 'View'), edit = (sec: string) => staffCan(email, admin, sec, 'Edit');
-  return staffAlertsFn({ admin, email, today, can, edit, isL1: isL1(email, admin), inCharge: staffIsInCharge(email, admin) })
+  return staffAlertsFn({ admin, email, today, can, edit, isL1: isL1(email, admin), inCharge: staffIsInCharge(email, admin), roles: staffRoleIds(email, admin) })
     .map(x => ({ id: x.id, type: 'Staff Alert', when: today, priority: x.priority, local: true, forEmails: [email.toLowerCase()], message: x.message, to: x.to }));
 };
 

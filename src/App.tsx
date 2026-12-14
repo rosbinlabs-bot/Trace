@@ -71,6 +71,7 @@ const importScreen = {
   staffvisits: () => import('./screens/staffing/StaffVisits'),
   staffpayrolls: () => import('./screens/staffing/StaffPayrolls'),
   staffbilling: () => import('./screens/staffing/StaffBilling'),
+  staffreport: () => import('./screens/staffing/StaffReport'),
 };
 const SuperAdminPanel = lazy(() => import('./screens/SuperAdminPanel'));
 const Dashboard = lazy(importScreen.dashboard);
@@ -113,6 +114,7 @@ const StaffDeployment = lazy(importScreen.staffdeployment);
 const StaffVisits = lazy(importScreen.staffvisits);
 const StaffPayrolls = lazy(importScreen.staffpayrolls);
 const StaffBilling = lazy(importScreen.staffbilling);
+const StaffReport = lazy(importScreen.staffreport);
 
 const THEME_STORAGE_KEY = 'rosbinTrace.theme.v1';
 const loadTheme = (): 'light' | 'dark' => {
@@ -650,6 +652,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/staffvisits" element={<StaffGate section="visits" admin={admin} email={email}><StaffVisits /></StaffGate>} />
                   <Route path="/staffpayrolls" element={<StaffGate section="payrolls" admin={admin} email={email}><StaffPayrolls /></StaffGate>} />
                   <Route path="/staffbilling" element={<StaffGate section="billing" admin={admin} email={email}><StaffBilling /></StaffGate>} />
+                  <Route path="/staffreport" element={<StaffGate section="report" admin={admin} email={email}><StaffReport /></StaffGate>} />
                   <Route path="/projects" element={<Gate module={S.NAV_MODULE.projects} admin={admin} email={email}><ProjectMaster /></Gate>} />
                   <Route path="/structure" element={<Gate module={S.NAV_MODULE.structure} admin={admin} email={email}><ProjectStructure /></Gate>} />
                   <Route path="/phases" element={<Gate module={S.NAV_MODULE.phases} admin={admin} email={email}><Phases /></Gate>} />
