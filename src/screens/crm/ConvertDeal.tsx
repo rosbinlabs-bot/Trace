@@ -6,6 +6,8 @@ import { Modal, Btn, inputCls, useStore } from './CrmKit';
 
 // "Convert to client & create project": the single hand-off from CRM to Project Master.
 // Everything captured on the lead, opportunity, client, contacts and MoU is carried into the new project.
+const L = ({ t, children, span }: any) => <label className={span ? 'col-span-2' : ''}><span className="block text-xs text-slate-500 mb-1">{t}</span>{children}</label>;
+
 export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; mou?: any; onClose: () => void; onDone?: () => void }) {
   const navigate = useNavigate();
   const { projects, setProjects } = React.useContext(S.ProjectsDataContext);
@@ -17,26 +19,26 @@ export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; m
   const linkedMou = mou || mous.list.filter(m => m.oppId === opp.id).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
   const cands = contacts.list.filter(c => (opp.contactIds || []).includes(c.id) || (client0 && c.clientId === client0.id));
   const [f, setF] = React.useState<any>(() => ({
-    mouNo: linkedMou?.mouNo || '', projectName: opp.projectName || opp.name || '',
+    mouNo: String(linkedMou?.mouNo ?? ''), projectName: String(opp.projectName || opp.name || ''),
     start: linkedMou?.startDate || opp.startDate || S.TODAY_ISO, end: linkedMou?.endDate || opp.endDate || C.addMonths(linkedMou?.startDate || opp.startDate || S.TODAY_ISO, Number(opp.months) || 0),
     monthlyFee: linkedMou?.monthlyFee ?? opp.monthlyFee ?? 0, billing: linkedMou?.billing || opp.billing || 'Monthly',
-    clientName: client0?.name || opp.company || lead?.name || '', industry: client0?.industry || opp.industry || lead?.industry || '',
-    location: client0?.location || lead?.location || '', website: client0?.website || lead?.website || '', software: client0?.software || [],
+    clientName: String(client0?.name || opp.company || lead?.name || ''), industry: client0?.industry || opp.industry || lead?.industry || '',
+    location: client0?.location || lead?.location || '', website: client0?.website || lead?.website || '', software: Array.isArray(client0?.software) ? client0.software : [],
     contactIds: cands.map(c => c.id), ownerId: client0?.ownerContactId || cands[0]?.id || '',
   }));
   const set = (p: any) => setF((x: any) => ({ ...x, ...p }));
   const [done, setDone] = React.useState<string>('');
-  const blocker = C.pushBlockers(opp, f.mouNo, (projects || []).map((p: any) => p.id)) || (!f.clientName.trim() ? 'Client name is required.' : !f.projectName.trim() ? 'Project name is required.' : '');
+  const blocker = C.pushBlockers(opp, f.mouNo, (projects || []).map((p: any) => p.id)) || (!String(f.clientName || '').trim() ? 'Client name is required.' : !String(f.projectName || '').trim() ? 'Project name is required.' : '');
 
   const confirm = () => {
     if (blocker) return;
     const today = S.TODAY_ISO;
     const clientId = client0?.id || S.uid('CLI');
     const chosen = cands.filter(c => f.contactIds.includes(c.id));
-    const client = { ...(client0 || { id: clientId, createdAt: today, leadId: opp.leadId || '' }), name: f.clientName.trim(), industry: f.industry, location: f.location, website: f.website, software: f.software, status: 'Active', ownerContactId: f.ownerId || '', updatedAt: today };
+    const client = { ...(client0 || { id: clientId, createdAt: today, leadId: opp.leadId || '' }), name: String(f.clientName).trim(), industry: f.industry, location: f.location, website: f.website, software: f.software, status: 'Active', ownerContactId: f.ownerId || '', updatedAt: today };
     clients.upsert(client);
     contacts.set(l => l.map(c => f.contactIds.includes(c.id) ? { ...c, clientId, company: client.name } : c));
-    const project = C.buildProjectFromDeal({ opp: { ...opp, projectName: f.projectName.trim(), startDate: f.start, endDate: f.end, monthlyFee: f.monthlyFee, billing: f.billing }, client, contacts: chosen, mou: linkedMou && { ...linkedMou, startDate: f.start, endDate: f.end, monthlyFee: f.monthlyFee, billing: f.billing }, mouNo: f.mouNo, defaults: { today, engagement: (settings.engagementTypes && settings.engagementTypes[0]) || 'Fixed Scope' }, key: S.uid('KEY') });
+    const project = C.buildProjectFromDeal({ opp: { ...opp, projectName: String(f.projectName).trim(), startDate: f.start, endDate: f.end, monthlyFee: f.monthlyFee, billing: f.billing }, client, contacts: chosen, mou: linkedMou && { ...linkedMou, startDate: f.start, endDate: f.end, monthlyFee: f.monthlyFee, billing: f.billing }, mouNo: f.mouNo, defaults: { today, engagement: (settings.engagementTypes && settings.engagementTypes[0]) || 'Fixed Scope' }, key: S.uid('KEY') });
     setProjects((rs: any[]) => [...rs, project]);
     opps.upsert({ ...opp, stage: 'Won', probability: 100, clientId, projectId: project.id, wonOn: today, startDate: f.start, endDate: f.end, monthlyFee: f.monthlyFee, billing: f.billing, updatedAt: today });
     if (opp.leadId) leads.set(l => l.map(x => x.id === opp.leadId ? { ...x, clientId, stage: 'Qualified' } : x));
@@ -52,7 +54,6 @@ export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; m
     </Modal>
   );
 
-  const L = ({ t, children, span }: any) => <label className={span ? 'col-span-2' : ''}><span className="block text-xs text-slate-500 mb-1">{t}</span>{children}</label>;
   return (
     <Modal title="Convert to client & create project" sub={`From opportunity: ${opp.name}`} onClose={onClose}
       footer={<>{blocker && <span className="text-xs text-red-600 mr-auto">{blocker}</span>}<Btn kind="ghost" onClick={onClose}>Cancel</Btn><Btn disabled={!!blocker} onClick={confirm}>Create client & project</Btn></>}>

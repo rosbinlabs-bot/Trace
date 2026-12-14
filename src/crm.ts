@@ -48,10 +48,11 @@ export const openOpp = (o: any) => o && o.stage !== 'Won' && o.stage !== 'Lost';
 export const STAGE_PROB: Record<string, number> = { Discovery: 15, Proposal: 35, Negotiation: 60, MoU: 85, Won: 100, Lost: 0 };
 
 // Why a deal cannot be pushed to Project Master yet. Empty string = ready.
-export const pushBlockers = (opp: any, mouNo: string, existingIds: string[]): string => {
+export const pushBlockers = (opp: any, mouNo: any, existingIds: any[]): string => {
   if (!opp) return 'No opportunity.';
-  if (!(mouNo || '').trim()) return 'MoU No. is required: it becomes the project ID.';
-  if (existingIds.some(id => (id || '').trim().toLowerCase() === mouNo.trim().toLowerCase())) return 'This MoU No. is already used by another project.';
+  const no = String(mouNo ?? '').trim();
+  if (!no) return 'MoU No. is required: it becomes the project ID.';
+  if ((existingIds || []).some(id => String(id ?? '').trim().toLowerCase() === no.toLowerCase())) return 'This MoU No. is already used by another project.';
   return '';
 };
 
@@ -65,7 +66,7 @@ export function buildProjectFromDeal(p: { opp: any; client: any; contacts: any[]
   const people = (contacts || []).filter(c => c && c.name);
   const ownerId = client?.ownerContactId || people[0]?.id;
   return {
-    _key: key, id: mouNo.trim(), name: opp.projectName || opp.name || client?.name || '', client: client?.name || opp.company || '',
+    _key: key, id: String(mouNo ?? '').trim(), name: opp.projectName || opp.name || client?.name || '', client: client?.name || opp.company || '',
     category: '', industry: client?.industry || opp.industry || '', noOfSbu: '',
     consultingCategory: opp.category || '', engagement: opp.engagement || defaults.engagement || 'Fixed Scope',
     start, end, monthlyFee: Number(mou?.monthlyFee ?? opp.monthlyFee) || 0, directCost: 0,
