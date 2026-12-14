@@ -2,11 +2,12 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { Pill, fmtMoney, fmtDate, useStore, useLeadSync } from './CrmKit';
+import { MiniTiles, Pill, fmtMoney, fmtDate, useStore, useLeadSync } from './CrmKit';
 
 const dayDiff = (a: string, b: string) => Math.round((+new Date(a) - +new Date(b)) / 86400000);
-const PALETTE = ['#6366f1', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444', '#64748b'];
-const DOT: Record<string, string> = { 'text-emerald-700': 'bg-emerald-500', 'text-amber-700': 'bg-amber-500', 'text-violet-700': 'bg-violet-500', 'text-red-600': 'bg-red-500', 'text-slate-600': 'bg-slate-400' };
+// One calm blue family plus greys, to match the other CRM pages.
+const PALETTE = ['#3b5bdb', '#5b8bff', '#8eb2ff', '#bcd1ff', '#64748b', '#94a3b8', '#cbd5e1', '#e2e8f0'];
+const DOT: Record<string, string> = { 'text-emerald-700': 'bg-emerald-400', 'text-amber-700': 'bg-amber-400', 'text-violet-700': 'bg-brand-400', 'text-red-600': 'bg-red-400', 'text-slate-600': 'bg-slate-300' };
 const TYPE_DOT: Record<string, string> = { 'Follow-up': 'bg-blue-500', Meeting: 'bg-violet-500', 'Proposal due': 'bg-amber-500', 'MoU signing': 'bg-emerald-500', 'Deal close': 'bg-slate-500', Other: 'bg-slate-400' };
 
 // ---- small visual pieces (plain SVG / CSS, no chart library) ----
@@ -34,7 +35,7 @@ function Funnel({ rows }: { rows: { l: string; v: number; color: string }[] }) {
       {rows.map((r, i) => (
         <div key={r.l} className="flex items-center gap-3">
           <div className="w-28 text-xs text-slate-500 text-right shrink-0">{r.l}</div>
-          <div className="flex-1 flex justify-center"><div className="h-8 rounded-lg flex items-center justify-center text-xs font-semibold text-white shadow-sm" style={{ width: `${Math.max(12, (r.v / max) * 100)}%`, background: r.color, transition: 'width .7s cubic-bezier(.2,.8,.2,1)', transitionDelay: `${i * 70}ms` }}>{r.v}</div></div>
+          <div className="flex-1 flex justify-center"><div className="h-7 rounded-md flex items-center justify-center text-xs font-medium text-white" style={{ width: `${Math.max(12, (r.v / max) * 100)}%`, background: r.color, transition: 'width .7s cubic-bezier(.2,.8,.2,1)', transitionDelay: `${i * 70}ms` }}>{r.v}</div></div>
         </div>
       ))}
     </div>
@@ -48,7 +49,7 @@ function Columns({ rows }: { rows: { l: string; v: number; sub: string }[] }) {
       {rows.map((r, i) => (
         <div key={r.l} className="flex-1 flex flex-col items-center justify-end h-full min-w-0">
           <div className="text-[10px] text-slate-500 mb-1 tabular-nums whitespace-nowrap">{r.v ? fmtMoney(r.v) : ''}</div>
-          <div className="w-full rounded-t-lg" style={{ height: `${r.v ? Math.max(6, (r.v / max) * 100) : 2}%`, background: `linear-gradient(180deg, ${PALETTE[(i + 5) % PALETTE.length]}, ${PALETTE[i % PALETTE.length]}cc)`, transition: 'height .7s cubic-bezier(.2,.8,.2,1)', transitionDelay: `${i * 60}ms` }} />
+          <div className="w-full rounded-t-lg" style={{ height: `${r.v ? Math.max(6, (r.v / max) * 100) : 2}%`, background: '#5b8bff', transition: 'height .7s cubic-bezier(.2,.8,.2,1)', transitionDelay: `${i * 60}ms` }} />
           <div className="text-[10px] text-slate-600 mt-1.5 truncate w-full text-center">{r.l}</div><div className="text-[9px] text-slate-400">{r.sub}</div>
         </div>
       ))}
@@ -58,23 +59,13 @@ function Columns({ rows }: { rows: { l: string; v: number; sub: string }[] }) {
 function HeatRows({ rows }: { rows: { l: string; v: number }[] }) {
   const max = Math.max(1, ...rows.map(r => r.v));
   if (!rows.length) return <div className="text-xs text-slate-400 py-6 text-center">Nothing to show yet.</div>;
-  return <div className="flex flex-wrap gap-2">{rows.map(r => <span key={r.l} className="inline-flex items-center gap-2 rounded-full pl-3 pr-1.5 py-1 text-xs text-slate-700 border border-slate-200" style={{ background: `rgba(99,102,241,${0.05 + (r.v / max) * 0.22})` }}>{r.l}<span className="bg-white/80 text-slate-600 rounded-full px-1.5 tabular-nums">{r.v}</span></span>)}</div>;
+  return <div className="flex flex-wrap gap-2">{rows.map(r => <span key={r.l} className="inline-flex items-center gap-2 rounded-full pl-3 pr-1.5 py-1 text-xs text-slate-700 border border-slate-200" style={{ background: `rgba(59,91,219,${0.04 + (r.v / max) * 0.16})` }}>{r.l}<span className="bg-white/80 text-slate-600 rounded-full px-1.5 tabular-nums">{r.v}</span></span>)}</div>;
 }
 const Panel = ({ title, sub, children, i = 0, right, className = '' }: { title: string; sub?: string; children: React.ReactNode; i?: number; right?: React.ReactNode; className?: string }) => (
-  <S.Card className={`p-5 ${className}`} style={{ animation: `dash-rise .5s ${i * 70}ms both cubic-bezier(.2,.8,.2,1)` } as any}>
-    <div className="flex items-start justify-between mb-4"><div><div className="text-sm font-semibold text-slate-800">{title}</div>{sub && <div className="text-xs text-slate-400 mt-0.5">{sub}</div>}</div>{right}</div>{children}
+  <S.Card className={`p-4 ${className}`} style={{ animation: `dash-rise .5s ${i * 70}ms both cubic-bezier(.2,.8,.2,1)` } as any}>
+    <div className="flex items-start justify-between mb-3"><div><div className="text-sm font-semibold text-slate-800">{title}</div>{sub && <div className="text-xs text-slate-400 mt-0.5">{sub}</div>}</div>{right}</div>{children}
   </S.Card>
 );
-function Kpi({ label, value, sub, color, i }: { label: string; value: string; sub?: string; color: string; i: number }) {
-  return (
-    <S.Card className="p-4 relative overflow-hidden" style={{ animation: `dash-rise .5s ${i * 60}ms both cubic-bezier(.2,.8,.2,1)` } as any}>
-      <div className="absolute -right-6 -top-6 w-20 h-20 rounded-full opacity-15" style={{ background: color }} />
-      <div className="absolute left-0 top-3 bottom-3 w-1 rounded-r-full" style={{ background: color }} />
-      <div className="pl-2"><div className="text-[11px] uppercase tracking-wide text-slate-400">{label}</div><div className="text-2xl font-semibold text-slate-800 mt-1 tabular-nums">{value}</div>{sub && <div className="text-[11px] text-slate-400 mt-1">{sub}</div>}</div>
-    </S.Card>
-  );
-}
-
 export default function CrmDashboard() {
   const navigate = useNavigate();
   const { profile: meProfile } = React.useContext(S.CurrentUserContext) as any;
@@ -113,46 +104,28 @@ export default function CrmDashboard() {
   const upcoming = C.calendarEvents({ events, opps: allOpps, proposals: allProposals, mous: allMous }).filter(e => e.date && e.date >= today && dayDiff(e.date, today) <= 14 && (!e.own || S.crmEventStatus(e) === 'Upcoming')).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
   const dealStages = C.OPP_STAGES.filter(s => s !== 'Lost').map(s => { const l = opps.filter(o => o.stage === s); return { l: s, v: sum(l), sub: `${l.length} deal${l.length === 1 ? '' : 's'}` }; });
 
-  const hr = new Date().getHours();
-  const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-  const firstName = String(meProfile?.name || '').split(' ')[0];
   const sourceRows = count(leads, 'source').slice(0, 7);
   const reachedMou = opps.filter(o => o.stage === 'MoU' || o.stage === 'Won').length;
 
   return (
     <div className="page-crm">
-      <div className="rounded-2xl p-6 mb-4 text-white relative overflow-hidden shadow-lg" style={{ background: 'linear-gradient(120deg,#4338ca 0%,#6366f1 45%,#0ea5e9 100%)', animation: 'dash-rise .5s both' }}>
-        <div className="absolute -right-10 -top-16 w-64 h-64 rounded-full bg-white/10" /><div className="absolute right-24 -bottom-20 w-48 h-48 rounded-full bg-white/10" />
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-sm text-white/80">{greet}{firstName ? `, ${firstName}` : ''}</div>
-            <div className="text-xs text-white/60 mt-0.5">{month ? `Records added in ${label(month)}` : 'All time'} · needs attention and coming up are always live</div>
-            <div className="mt-4 text-[11px] uppercase tracking-wider text-white/70">Open pipeline value</div>
-            <div className="text-4xl font-semibold tabular-nums">{fmtMoney(sum(open))}</div>
-            <div className="text-xs text-white/70 mt-1">{open.length} open deal{open.length === 1 ? '' : 's'} across {leads.length} lead{leads.length === 1 ? '' : 's'}</div>
-          </div>
-          <div className="flex flex-col items-end gap-3">
-            <select value={month} onChange={e => setMonth(e.target.value)} className="text-sm rounded-lg px-3 py-2 bg-white/15 text-white border border-white/30 outline-none backdrop-blur [&>option]:text-slate-800">
-              <option value="">All time</option>{months.map(m => <option key={m} value={m}>{label(m)}</option>)}
-            </select>
-            <div className="flex gap-2.5">
-              {[['Won', fmtMoney(sum(won))], ['At MoU', fmtMoney(sum(mouDeals))], ['Win rate', closed ? `${Math.round(won.length / closed * 100)}%` : '–']].map(([l, v]) => (
-                <div key={l} className="rounded-xl bg-white/15 backdrop-blur px-3.5 py-2 text-right min-w-[78px]"><div className="text-[10px] uppercase tracking-wide text-white/70">{l}</div><div className="text-base font-semibold tabular-nums">{v}</div></div>))}
-            </div>
-          </div>
-        </div>
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <S.SectionTitle sub={month ? `Showing records added in ${label(month)}. Needs attention and Coming up are always live.` : 'A quick read on leads, deals, documents and what needs your attention.'}>CRM Dashboard</S.SectionTitle>
+        <select value={month} onChange={e => setMonth(e.target.value)} className="text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-700 outline-none focus:border-brand-400 shrink-0">
+          <option value="">All time</option>
+          {months.map(m => <option key={m} value={m}>{label(m)}</option>)}
+        </select>
       </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <Kpi i={0} color="#6366f1" label="Leads" value={String(leads.length)} sub={`${qualified} qualified${leads.length ? ` (${Math.round(qualified / leads.length * 100)}%)` : ''}`} />
-        <Kpi i={1} color="#0ea5e9" label="Open deals" value={String(open.length)} sub={`Total value ${fmtMoney(sum(open))}`} />
-        <Kpi i={2} color="#8b5cf6" label="MoU value" value={fmtMoney(sum(mouDeals))} sub={`${mouDeals.length} deal(s) at MoU stage`} />
-        <Kpi i={3} color="#10b981" label="Won value" value={fmtMoney(sum(won))} sub={`${won.length} won${closed ? ` · win rate ${Math.round(won.length / closed * 100)}%` : ''}`} />
-      </div>
+      <MiniTiles tiles={[
+        { l: 'Leads', v: String(leads.length), bar: 'bg-slate-300', sub: `${qualified} qualified${leads.length ? ` (${Math.round(qualified / leads.length * 100)}%)` : ''}` },
+        { l: 'Open deals', v: String(open.length), bar: 'bg-blue-400', sub: `Total value ${fmtMoney(sum(open))}` },
+        { l: 'MoU value', v: fmtMoney(sum(mouDeals)), bar: 'bg-violet-400', sub: `${mouDeals.length} deal(s) at MoU stage` },
+        { l: 'Won value', v: fmtMoney(sum(won)), bar: 'bg-emerald-400', sub: `${won.length} won${closed ? ` · win rate ${Math.round(won.length / closed * 100)}%` : ''}` },
+      ]} />
 
       <div className="grid lg:grid-cols-5 gap-3 mb-3">
         <Panel i={0} className="lg:col-span-3" title="Sales funnel" sub="From first contact to a won deal"><Funnel rows={[
-          { l: 'Leads', v: leads.length, color: '#818cf8' }, { l: 'Qualified', v: qualified, color: '#6366f1' }, { l: 'Deals', v: opps.length, color: '#0ea5e9' }, { l: 'Reached MoU', v: reachedMou, color: '#8b5cf6' }, { l: 'Won', v: won.length, color: '#10b981' }]} /></Panel>
+          { l: 'Leads', v: leads.length, color: '#8eb2ff' }, { l: 'Qualified', v: qualified, color: '#5b8bff' }, { l: 'Deals', v: opps.length, color: '#3b5bdb' }, { l: 'Reached MoU', v: reachedMou, color: '#324bbd' }, { l: 'Won', v: won.length, color: '#28399a' }]} /></Panel>
         <Panel i={1} className="lg:col-span-2" title="Lead stages" sub="Where your leads stand today"><Donut centre="leads" rows={C.LEAD_STAGES.map(s => ({ l: s, v: leads.filter(l => l.stage === s).length })).filter(r => r.v).map(r => ({ ...r }))} /></Panel>
       </div>
 
@@ -177,8 +150,8 @@ export default function CrmDashboard() {
         </Panel>
         <Panel i={6} title="Documents" sub="Proposals and MoUs">
           <div className="grid grid-cols-2 gap-2.5">
-            {[['Proposals out', proposals.filter(p => p.status === 'Sent' || p.status === 'Negotiating').length, '#0ea5e9'], ['Proposals accepted', proposals.filter(p => p.status === 'Accepted').length, '#10b981'], ['MoUs out for signature', mous.filter(m => m.status === 'Sent' || m.status === 'Negotiating').length, '#8b5cf6'], ['MoUs signed', mous.filter(m => m.status === 'Signed').length, '#f59e0b']].map(([l, v, c]) => (
-              <div key={l as string} className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 relative overflow-hidden"><span className="absolute left-0 top-0 bottom-0 w-1" style={{ background: c as string }} /><div className="text-2xl font-semibold text-slate-800 tabular-nums">{v}</div><div className="text-[11px] text-slate-500 leading-tight mt-0.5">{l}</div></div>))}
+            {[['Proposals out', proposals.filter(p => p.status === 'Sent' || p.status === 'Negotiating').length], ['Proposals accepted', proposals.filter(p => p.status === 'Accepted').length], ['MoUs out for signature', mous.filter(m => m.status === 'Sent' || m.status === 'Negotiating').length], ['MoUs signed', mous.filter(m => m.status === 'Signed').length]].map(([l, v]) => (
+              <div key={l as string} className="rounded-lg bg-slate-50 py-2.5 text-center"><div className="text-lg font-semibold text-slate-800 tabular-nums">{v}</div><div className="text-[11px] text-slate-500">{l}</div></div>))}
           </div>
         </Panel>
       </div>
