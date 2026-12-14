@@ -157,3 +157,14 @@ describe('Ping channel access rules', () => {
     expect(SH.pingGroupVisible('p1', 'dev@x.com', a)).toBe(true);
   });
 });
+
+describe('Staffing client Ping channels', () => {
+  const u = (name: string, designation: string) => ({ name, email: name.toLowerCase() + '@x.com', designation, status: 'Active', type: 'Staff' });
+  const admin: any = { users: [u('Sup', 'Site Supervisor'), u('Hr', 'HRM'), u('Dev', 'Developer')], designationHierarchyLevel: {}, staffAccess: { rules: SH.STAFF_RECOMMENDED() },
+    'staff:clients': [{ id: 'C1', name: 'Acme', status: 'Active', ownerEmail: '', flow: [{ role: 'L5', people: ['sup@x.com'], duties: {} }] }, { id: 'C2', name: 'Beta', status: 'Active', ownerEmail: '', flow: [] }, { id: 'C3', name: 'Old', status: 'Contract ended', ownerEmail: '', flow: [] }] };
+  const names = (e: string) => SH.staffClientChannels(admin, e).map(c => c.name);
+  it('every client gets a channel under Team Staffing, with the client name', () => { expect(SH.isCommonChannel('sc:C1')).toBe(true); expect(names('hr@x.com')).toEqual(['Acme', 'Beta', 'Old']); });
+  it('an assigned site supervisor sees only their own clients; people outside Team Staffing see none', () => { expect(names('sup@x.com')).toEqual(['Acme']); expect(names('dev@x.com')).toEqual([]); });
+  it('a channel for an ended contract is read-only', () => { expect(SH.pingRight('sc:C3', 'hr@x.com', admin)).toBe('View'); expect(SH.pingRight('sc:C2', 'hr@x.com', admin)).toBe('Post'); });
+  it('a client that is removed loses its channel', () => { expect(SH.pingRight('sc:NOPE', 'hr@x.com', admin)).toBe('None'); });
+});

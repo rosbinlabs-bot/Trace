@@ -386,7 +386,9 @@ export default function Communication() {
   const isCommon = S.isCommonChannel(activeProj);
   const myGroups = S.PING_GROUPS.filter(g => S.pingGroupVisible(g.id, myEmail, admin));
   const teamVisible = S.pingGroupVisible(TEAM, myEmail, admin);
-  const [pmsOpen, setPmsOpen] = useState(true);
+  const [openParents, setOpenParents] = useState<Record<string, boolean>>({}); // nested channels start hidden; clicking the main channel opens them
+  const myStaffClients = S.staffClientChannels(admin, myEmail);
+  const scMeta = myStaffClients.find(c => c.id === activeProj);
   const groupMeta = S.PING_GROUPS.find(g => g.id === activeProj);
   // Mobile-only (below md): which single pane is showing. Starts on the channel list unless
   // there's only one channel, in which case skip straight to it. md: and up never reads this.
@@ -394,10 +396,10 @@ export default function Communication() {
   // If the account's visible-project list changes (e.g. removed from a project's team) and the
   // currently selected channel disappears from it, fall back to the first one still available.
   React.useEffect(() => {
-    if (!(activeProj === TEAM && teamVisible) && !myGroups.some(g => g.id === activeProj) && !projects.some((p: any) => p.id === activeProj)) setActiveProj(teamVisible ? TEAM : (myGroups[0]?.id || projects[0]?.id || TEAM));
-  }, [projects, myGroups.length, teamVisible]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!(activeProj === TEAM && teamVisible) && !myGroups.some(g => g.id === activeProj) && !scMeta && !projects.some((p: any) => p.id === activeProj)) setActiveProj(teamVisible ? TEAM : (myGroups[0]?.id || projects[0]?.id || TEAM));
+  }, [projects, myGroups.length, teamVisible, myStaffClients.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const projMeta: any = isTeam ? { id: TEAM, name: 'Team PMS' } : groupMeta ? { id: groupMeta.id, name: groupMeta.name } : (projects.find((p: any) => p.id === activeProj) || {});
+  const projMeta: any = isTeam ? { id: TEAM, name: 'Team PMS' } : groupMeta ? { id: groupMeta.id, name: groupMeta.name } : scMeta ? { id: scMeta.id, name: scMeta.name } : (projects.find((p: any) => p.id === activeProj) || {});
   // The Team channel has no project team behind it: its roster is every active staff account.
   const teamRoster = useMemo(() => {
     const seen = new Set<string>();
@@ -560,19 +562,28 @@ export default function Communication() {
                 </button>);
             };
             const subs = projects.map((p: any) => row(p.id, p.name, '', 'communication', 'text-slate-400', true));
-            const subUnread = projects.reduce((n: number, p: any) => n + S.pingUnreadCount(messages, myEmail, readMap, p.id), 0);
-            return (<>
-              {teamVisible && (
-                <div>
+            const scSubs = myStaffClients.map(c => row(c.id, c.name, '', 'communication', 'text-violet-400', true));
+            const unreadOf = (ids: string[]) => ids.reduce((n, id) => n + S.pingUnreadCount(messages, myEmail, readMap, id), 0);
+            // A main channel with nested channels: clicking it opens them; the arrow hides them again. Nested channels start hidden,
+            // and stay open while one of them is the channel being read.
+            const parent = (key: string, id: string, name: string, sub: string, tint: string, kids: any[], kidIds: string[]) => {
+              const open = !!openParents[key] || kidIds.includes(activeProj); const un = unreadOf(kidIds);
+              return (
+                <div key={key}>
                   <div className="flex items-stretch gap-1">
-                    <div className="flex-1 min-w-0">{row(TEAM, 'Team PMS', 'Everyone · client channels below', 'team', 'text-brand-500')}</div>
-                    {projects.length > 0 && <button onClick={() => setPmsOpen(o => !o)} title={pmsOpen ? 'Hide client channels' : 'Show client channels'} className="shrink-0 w-7 rounded-lg text-slate-400 hover:bg-slate-50 text-xs relative">{pmsOpen ? '▼' : '▶'}{!pmsOpen && subUnread > 0 && <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-red-500" />}</button>}
+                    <div className="flex-1 min-w-0" onClickCapture={() => setOpenParents(o => ({ ...o, [key]: true }))}>{row(id, name, sub, 'team', tint)}</div>
+                    {kids.length > 0 && <button onClick={() => setOpenParents(o => ({ ...o, [key]: !open }))} title={open ? 'Hide channels' : 'Show channels'} className="shrink-0 w-7 rounded-lg text-slate-400 hover:bg-slate-50 text-xs relative">{open ? '▼' : '▶'}{!open && un > 0 && <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-red-500" />}</button>}
                   </div>
-                  {pmsOpen && projects.length > 0 && <div className="ml-4 pl-2 border-l border-slate-200 space-y-0.5 mt-0.5">{subs}</div>}
-                </div>)}
+                  {open && kids.length > 0 && <div className="ml-4 pl-2 border-l border-slate-200 space-y-0.5 mt-0.5">{kids}</div>}
+                </div>);
+            };
+            return (<>
+              {teamVisible && parent('pms', TEAM, 'Team PMS', 'Everyone · click to open client channels', 'text-brand-500', subs, projects.map((p: any) => p.id))}
               {!teamVisible && projects.length > 0 && <div><div className="text-[10px] uppercase tracking-wide text-slate-400 px-3 pt-1 pb-1">Client channels</div><div className="space-y-0.5">{subs}</div></div>}
               {myGroups.length > 0 && <div className="border-t border-slate-100 my-1" />}
-              {myGroups.map(g => row(g.id, g.name, g.sub, 'team', 'text-violet-500'))}
+              {myGroups.map(g => g.kind === 'staffing'
+                ? parent('staffing', g.id, g.name, myStaffClients.length ? g.sub + ' · click to open client channels' : g.sub, 'text-violet-500', scSubs, myStaffClients.map(c => c.id))
+                : row(g.id, g.name, g.sub, 'team', 'text-violet-500'))}
             </>);
           })()}
         </S.Card>
@@ -585,7 +596,7 @@ export default function Communication() {
             </button>
             <div className="text-sm font-semibold text-slate-800">{projMeta.name}</div>
             <div className="text-[11px] text-slate-400 mb-2">{isCommon
-              ? (groupMeta ? `${roster.length} member${roster.length === 1 ? '' : 's'} · ${groupMeta.sub} — members can read, reply and attach files` : `${roster.length} teammate${roster.length === 1 ? '' : 's'} · common channel — everyone can read, reply and attach files`)
+              ? (scMeta ? `${roster.length} member${roster.length === 1 ? '' : 's'} · Staffing client channel — Team Staffing members assigned to this client` : groupMeta ? `${roster.length} member${roster.length === 1 ? '' : 's'} · ${groupMeta.sub} — members can read, reply and attach files` : `${roster.length} teammate${roster.length === 1 ? '' : 's'} · common channel — everyone can read, reply and attach files`)
               : `${roster.length} team member${roster.length === 1 ? '' : 's'} · visible to everyone tagged to this project`}</div>
             <div key={`chips-${activeProj}`} className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto overflow-x-hidden">
               {roster.map((r: any, ci: number) => (

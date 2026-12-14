@@ -385,7 +385,15 @@ export const PING_GROUPS: { id: string; name: string; sub: string; kind: 'staffi
   { id: '__staffing__', name: 'Team Staffing', sub: 'Staffing team, HRM, Accounts', kind: 'staffing' },
   { id: '__bd__', name: 'Team BD', sub: 'BD team, HRM, Accounts', kind: 'bd' },
 ];
-export const isCommonChannel = (id: string) => id === TEAM_CHANNEL_ID || PING_GROUPS.some(g => g.id === id);
+// One channel per Staffing client, nested under Team Staffing. The id is 'sc:' + the client's id; the channel exists as soon as the
+// client does (nothing to create or delete). Same people as Team Staffing, limited to the clients they are assigned to.
+export const STAFF_CLIENT_PREFIX = 'sc:';
+export const isStaffClientChannel = (id: string) => typeof id === 'string' && id.startsWith(STAFF_CLIENT_PREFIX);
+export const isCommonChannel = (id: string) => id === TEAM_CHANNEL_ID || PING_GROUPS.some(g => g.id === id) || isStaffClientChannel(id);
+export const staffClientOfChannel = (id: string, admin: any): any => isStaffClientChannel(id) ? (Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : []).find((c: any) => c.id === id.slice(STAFF_CLIENT_PREFIX.length)) : null;
+export const staffClientChannels = (admin: any, email: string): { id: string; name: string; clientId: string; status: string }[] =>
+  (Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : []).filter((c: any) => c?.id && c.name).map((c: any) => ({ id: STAFF_CLIENT_PREFIX + c.id, name: String(c.name), clientId: c.id, status: c.status || '' }))
+    .filter((c: any) => pingRight(c.id, email, admin) !== 'None').sort((a: any, b: any) => a.name.localeCompare(b.name));
 export const pingGroupHas = (kind: 'staffing' | 'bd', u: any, admin: any): boolean => {
   if (!u || !u.email || u.type === 'Client' || (u.status && u.status !== 'Active')) return false;
   const d = String(u.designation || '').trim();
@@ -407,6 +415,12 @@ export const PING_COMMON: { id: string; name: string; sub: string }[] = [
 export const pingRulesOf = (admin: any, id: string): PingRule[] | null => { const l = admin?.[PING_ACCESS_KEY]?.channels?.[id]; return Array.isArray(l) ? l : null; };
 export const pingRightUser = (id: string, u: any, admin: any): 'None' | 'View' | 'Post' => {
   if (!u || !u.email || u.type === 'Client' || (u.status && u.status !== 'Active')) return 'None';
+  if (isStaffClientChannel(id)) {
+    const c = staffClientOfChannel(id, admin); if (!c) return 'None';
+    const base = pingRightUser(PING_GROUPS[0].id, u, admin); if (base === 'None') return 'None';
+    const ids = staffClientIds(u.email, admin); if (ids !== null && !ids.includes(c.id)) return 'None';
+    return c.status === 'Contract ended' ? 'View' : base;
+  }
   if (isSuperAdmin(u.email, admin)) return 'Post';
   const rules = pingRulesOf(admin, id);
   if (rules) {

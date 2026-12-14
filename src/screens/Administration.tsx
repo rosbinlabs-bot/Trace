@@ -490,7 +490,7 @@ function PingAccessCard({ canEdit }: { canEdit: boolean }){
             </div>
           </div>); })}
       </div>
-      <div className="text-[11px] text-slate-400 mt-3 leading-relaxed">If someone matches more than one row they get the higher right. Client channels (listed under Team PMS) follow each project's team in Project Master: add or remove a person there to change who sees that channel. These rules are applied by the app, not the database.</div>
+      <div className="text-[11px] text-slate-400 mt-3 leading-relaxed">If someone matches more than one row they get the higher right. Client channels under Team PMS follow each project's team in Project Master. Each Staffing client has its own channel under Team Staffing, created automatically with the client: it follows the Team Staffing list above, limited to the clients a person is assigned to. These rules are applied by the app, not the database.</div>
     </S.Card>
   );
 }
