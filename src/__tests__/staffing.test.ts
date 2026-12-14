@@ -140,3 +140,20 @@ describe('Ping group channels', () => {
   });
   it('treats the group ids as common channels', () => { expect(SH.isCommonChannel('__bd__')).toBe(true); expect(SH.isCommonChannel('__team__')).toBe(true); expect(SH.isCommonChannel('p1')).toBe(false); });
 });
+
+describe('Ping channel access rules', () => {
+  const u = (name: string, designation: string) => ({ name, email: name.toLowerCase() + '@x.com', designation, status: 'Active', type: 'Staff' });
+  const base: any = { users: [u('Dev', 'Developer'), u('Sup', 'Site Supervisor'), u('Pm', 'PM')], designationHierarchyLevel: {} };
+  const R = (a: any, id: string, n: string) => SH.pingRight(id, n.toLowerCase() + '@x.com', a);
+  it('Team PMS is open to all staff by default', () => { expect(R(base, '__team__', 'Dev')).toBe('Post'); });
+  it('a saved list replaces the default and the best right wins', () => {
+    const a = { ...base, pingAccess: { channels: { __team__: [{ kind: 'designation', name: 'PM', right: 'View' }, { kind: 'person', name: 'pm@x.com', right: 'Post' }, { kind: 'designation', name: 'Developer', right: 'View' }] } } };
+    expect(R(a, '__team__', 'Pm')).toBe('Post'); expect(R(a, '__team__', 'Dev')).toBe('View'); expect(R(a, '__team__', 'Sup')).toBe('None');
+    expect(SH.pingMembers('__team__', a).map((x: any) => x.name).sort()).toEqual(['Dev', 'Pm']);
+  });
+  it('an empty saved list shuts everyone but Super Admin out, and Reset brings the default back', () => {
+    const a = { ...base, pingAccess: { channels: { __bd__: [] } } };
+    expect(R(a, '__bd__', 'Dev')).toBe('None'); expect(SH.pingGroupVisible('__bd__', 'dev@x.com', a)).toBe(false);
+    expect(SH.pingGroupVisible('p1', 'dev@x.com', a)).toBe(true);
+  });
+});

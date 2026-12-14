@@ -385,6 +385,8 @@ export default function Communication() {
   const isTeam = activeProj === TEAM;
   const isCommon = S.isCommonChannel(activeProj);
   const myGroups = S.PING_GROUPS.filter(g => S.pingGroupVisible(g.id, myEmail, admin));
+  const teamVisible = S.pingGroupVisible(TEAM, myEmail, admin);
+  const [pmsOpen, setPmsOpen] = useState(true);
   const groupMeta = S.PING_GROUPS.find(g => g.id === activeProj);
   // Mobile-only (below md): which single pane is showing. Starts on the channel list unless
   // there's only one channel, in which case skip straight to it. md: and up never reads this.
@@ -392,8 +394,8 @@ export default function Communication() {
   // If the account's visible-project list changes (e.g. removed from a project's team) and the
   // currently selected channel disappears from it, fall back to the first one still available.
   React.useEffect(() => {
-    if (activeProj !== TEAM && !myGroups.some(g => g.id === activeProj) && !projects.some((p: any) => p.id === activeProj)) setActiveProj(TEAM);
-  }, [projects, myGroups.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!(activeProj === TEAM && teamVisible) && !myGroups.some(g => g.id === activeProj) && !projects.some((p: any) => p.id === activeProj)) setActiveProj(teamVisible ? TEAM : (myGroups[0]?.id || projects[0]?.id || TEAM));
+  }, [projects, myGroups.length, teamVisible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const projMeta: any = isTeam ? { id: TEAM, name: 'Team PMS' } : groupMeta ? { id: groupMeta.id, name: groupMeta.name } : (projects.find((p: any) => p.id === activeProj) || {});
   // The Team channel has no project team behind it: its roster is every active staff account.
@@ -404,12 +406,12 @@ export default function Communication() {
       .filter((u: any) => (seen.has(u.name) ? false : (seen.add(u.name), true)))
       .map((u: any) => ({ name: u.name, label: u.designation || u.type || 'Team' }));
   }, [admin.users]);
-  const roster: any[] = isTeam ? teamRoster : groupMeta ? S.pingGroupMembers(groupMeta.id, admin).map((u: any) => ({ name: u.name, label: u.designation || u.type || 'Team' })) : S.buildRoster(projMeta, admin);
+  const roster: any[] = isCommon ? S.pingMembers(activeProj, admin).map((u: any) => ({ name: u.name, label: u.designation || u.type || 'Team' })) : S.buildRoster(projMeta, admin);
   // Same per-project team-membership gate Phase Management uses: a full team member can post, a
   // Guest Teammate (or anyone viewing a project they're not tagged to at all) gets read-only.
   // Admin/Super Admin are exempt everywhere else in this app and stay exempt here too.
   const frozenChannel = !isCommon && S.isProjectTerminated(projMeta);
-  const readOnly = !isCommon && (frozenChannel || (role !== 'admin' && !S.isOnProjectTeam(projMeta, myProfile?.name)));
+  const readOnly = isCommon ? S.pingRight(activeProj, myEmail, admin) !== 'Post' :  (frozenChannel || (role !== 'admin' && !S.isOnProjectTeam(projMeta, myProfile?.name)));
   const canPost = !readOnly && S.capAtLeast(S.capabilityFor('Communication', myEmail, admin), 'Edit');
 
   const notifyProject = (payload: any) => addNotification({ projectId: activeProj, project: projMeta.name, tags: roster.map((r: any) => r.name), priority: 'high', ...payload });
@@ -544,46 +546,35 @@ export default function Communication() {
         {/* Channel rail — one entry per project, same name, mirrors Phase Management's project list */}
         <S.Card className={`p-2.5 w-full md:w-60 md:shrink-0 space-y-1 panel-in ${mobileView === 'channels' ? 'block' : 'hidden'} md:block`}>
           {(() => {
-            const unread = S.pingUnreadCount(messages, myEmail, readMap, TEAM);
-            return (
-              <button onClick={() => { setActiveProj(TEAM); setMobileView('feed'); }}
-                className={`ping-row w-full text-left px-3 py-2.5 rounded-xl border ${isTeam ? 'border-brand-300 bg-brand-50' : 'border-transparent hover:bg-slate-50'}`}>
-                <div className={`flex items-center gap-1.5 text-sm truncate ${isTeam ? 'font-medium text-brand-700' : 'text-slate-700'}`}>
-                  <S.Icon name="team" className="w-3.5 h-3.5 shrink-0 text-brand-500" />
-                  <span className="truncate flex-1">Team PMS</span>
-                  {unread > 0 && <span key={unread} className="badge-pop shrink-0 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center">{unread > 99 ? '99+' : unread}</span>}
-                </div>
-                <div className="text-[10px] text-slate-400 mt-0.5 pl-5">Everyone · common channel</div>
-              </button>
-            );
+            const row = (id: string, name: string, sub: string, icon: string, tint: string, nested = false) => {
+              const unread = S.pingUnreadCount(messages, myEmail, readMap, id); const on = activeProj === id;
+              return (
+                <button key={id} onClick={() => { setActiveProj(id); setMobileView('feed'); }}
+                  className={`ping-row w-full text-left ${nested ? 'px-3 py-2' : 'px-3 py-2.5'} rounded-xl border ${on ? 'border-brand-300 bg-brand-50' : 'border-transparent hover:bg-slate-50'}`}>
+                  <div className={`flex items-center gap-1.5 text-sm truncate ${on ? 'font-medium text-brand-700' : 'text-slate-700'}`}>
+                    <S.Icon name={icon} className={`w-3.5 h-3.5 shrink-0 ${tint}`} />
+                    <span className="truncate flex-1">{name}</span>
+                    {unread > 0 && <span key={unread} className="badge-pop shrink-0 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center">{unread > 99 ? '99+' : unread}</span>}
+                  </div>
+                  {sub && <div className="text-[10px] text-slate-400 mt-0.5 pl-5 truncate">{sub}</div>}
+                </button>);
+            };
+            const subs = projects.map((p: any) => row(p.id, p.name, '', 'communication', 'text-slate-400', true));
+            const subUnread = projects.reduce((n: number, p: any) => n + S.pingUnreadCount(messages, myEmail, readMap, p.id), 0);
+            return (<>
+              {teamVisible && (
+                <div>
+                  <div className="flex items-stretch gap-1">
+                    <div className="flex-1 min-w-0">{row(TEAM, 'Team PMS', 'Everyone · client channels below', 'team', 'text-brand-500')}</div>
+                    {projects.length > 0 && <button onClick={() => setPmsOpen(o => !o)} title={pmsOpen ? 'Hide client channels' : 'Show client channels'} className="shrink-0 w-7 rounded-lg text-slate-400 hover:bg-slate-50 text-xs relative">{pmsOpen ? '▼' : '▶'}{!pmsOpen && subUnread > 0 && <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-red-500" />}</button>}
+                  </div>
+                  {pmsOpen && projects.length > 0 && <div className="ml-4 pl-2 border-l border-slate-200 space-y-0.5 mt-0.5">{subs}</div>}
+                </div>)}
+              {!teamVisible && projects.length > 0 && <div><div className="text-[10px] uppercase tracking-wide text-slate-400 px-3 pt-1 pb-1">Client channels</div><div className="space-y-0.5">{subs}</div></div>}
+              {myGroups.length > 0 && <div className="border-t border-slate-100 my-1" />}
+              {myGroups.map(g => row(g.id, g.name, g.sub, 'team', 'text-violet-500'))}
+            </>);
           })()}
-          {myGroups.map(g => {
-            const unread = S.pingUnreadCount(messages, myEmail, readMap, g.id); const on = activeProj === g.id;
-            return (
-              <button key={g.id} onClick={() => { setActiveProj(g.id); setMobileView('feed'); }}
-                className={`ping-row w-full text-left px-3 py-2.5 rounded-xl border ${on ? 'border-brand-300 bg-brand-50' : 'border-transparent hover:bg-slate-50'}`}>
-                <div className={`flex items-center gap-1.5 text-sm truncate ${on ? 'font-medium text-brand-700' : 'text-slate-700'}`}>
-                  <S.Icon name="team" className="w-3.5 h-3.5 shrink-0 text-violet-500" />
-                  <span className="truncate flex-1">{g.name}</span>
-                  {unread > 0 && <span key={unread} className="badge-pop shrink-0 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center">{unread > 99 ? '99+' : unread}</span>}
-                </div>
-                <div className="text-[10px] text-slate-400 mt-0.5 pl-5">{g.sub}</div>
-              </button>);
-          })}
-          <div className="border-t border-slate-100 my-1" />
-          {projects.map((p: any) => {
-            const unread = S.pingUnreadCount(messages, myEmail, readMap, p.id);
-            return (
-              <button key={p.id} onClick={() => { setActiveProj(p.id); setMobileView('feed'); }}
-                className={`ping-row w-full text-left px-3 py-2.5 rounded-xl border ${activeProj === p.id ? 'border-brand-300 bg-brand-50' : 'border-transparent hover:bg-slate-50'}`}>
-                <div className={`flex items-center gap-1.5 text-sm truncate ${activeProj === p.id ? 'font-medium text-brand-700' : 'text-slate-700'}`}>
-                  <S.Icon name="communication" className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                  <span className="truncate flex-1">{p.name}</span>
-                  {unread > 0 && <span key={unread} className="badge-pop shrink-0 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center">{unread > 99 ? '99+' : unread}</span>}
-                </div>
-              </button>
-            );
-          })}
         </S.Card>
 
         {/* Channel feed */}

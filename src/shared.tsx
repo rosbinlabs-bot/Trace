@@ -395,18 +395,37 @@ export const pingGroupHas = (kind: 'staffing' | 'bd', u: any, admin: any): boole
   if (ids.includes('L1') || ids.includes('HRM') || ids.includes('ACC')) return true;
   return kind === 'staffing' ? ids.some(x => ['L2', 'L3', 'L4', 'L5'].includes(x)) : ids.includes('BD');
 };
-export const pingGroupMembers = (id: string, admin: any): any[] => {
-  const g = PING_GROUPS.find(x => x.id === id); if (!g) return [];
+// Who can see and post in the three common channels (Team PMS, Team Staffing, Team BD), set in Administration -> Roles & Permissions.
+// Stored as admin_data 'pingAccess' = { channels: { [channelId]: [{kind:'designation'|'level'|'person', name, right:'View'|'Post'}] } }.
+// A channel with no saved list uses the default above; a saved list (even an empty one) replaces it. Super Admin always posts.
+// Client channels (one per project) stay with the project's team, which the database enforces.
+export const PING_ACCESS_KEY = 'pingAccess';
+export type PingRule = { kind: 'designation' | 'level' | 'person'; name: string; right: 'View' | 'Post' };
+export const PING_COMMON: { id: string; name: string; sub: string }[] = [
+  { id: TEAM_CHANNEL_ID, name: 'Team PMS', sub: 'Everyone · common channel' }, ...PING_GROUPS.map(g => ({ id: g.id, name: g.name, sub: g.sub })),
+];
+export const pingRulesOf = (admin: any, id: string): PingRule[] | null => { const l = admin?.[PING_ACCESS_KEY]?.channels?.[id]; return Array.isArray(l) ? l : null; };
+export const pingRightUser = (id: string, u: any, admin: any): 'None' | 'View' | 'Post' => {
+  if (!u || !u.email || u.type === 'Client' || (u.status && u.status !== 'Active')) return 'None';
+  if (isSuperAdmin(u.email, admin)) return 'Post';
+  const rules = pingRulesOf(admin, id);
+  if (rules) {
+    const des = String(u.designation || '').trim().toLowerCase(), lvl = u.level || designationHierarchyLevel(u.designation, admin) || '', em = String(u.email).toLowerCase();
+    const hit = rules.filter(r => r.kind === 'designation' ? String(r.name || '').trim().toLowerCase() === des : r.kind === 'level' ? r.name === lvl : String(r.name || '').toLowerCase() === em);
+    return hit.some(r => r.right === 'Post') ? 'Post' : hit.length ? 'View' : 'None';
+  }
+  if (id === TEAM_CHANNEL_ID) return 'Post';
+  const g = PING_GROUPS.find(x => x.id === id); return g && pingGroupHas(g.kind, u, admin) ? 'Post' : 'None';
+};
+export const pingRight = (id: string, email: string, admin: any): 'None' | 'View' | 'Post' =>
+  pingRightUser(id, (admin?.users || []).find((x: any) => (x.email || '').toLowerCase() === (email || '').toLowerCase()) || (isSuperAdmin(email, admin) ? { email, type: 'Staff', status: 'Active' } : null), admin);
+export const pingMembers = (id: string, admin: any): any[] => {
   const seen = new Set<string>();
-  return (admin?.users || []).filter((u: any) => u.name && pingGroupHas(g.kind, u, admin)).filter((u: any) => (seen.has(u.name) ? false : (seen.add(u.name), true)));
+  return (admin?.users || []).filter((u: any) => u.name && pingRightUser(id, u, admin) !== 'None').filter((u: any) => (seen.has(u.name) ? false : (seen.add(u.name), true)));
 };
-// Can this person see/post in this channel? Team and projects are handled elsewhere; this is for the two group channels.
-export const pingGroupVisible = (id: string, email: string, admin: any): boolean => {
-  const g = PING_GROUPS.find(x => x.id === id); if (!g) return true;
-  if (isSuperAdmin(email, admin)) return true;
-  const u = (admin?.users || []).find((x: any) => (x.email || '').toLowerCase() === (email || '').toLowerCase());
-  return pingGroupHas(g.kind, u, admin);
-};
+export const pingGroupMembers = pingMembers;
+// True for project channels and for any common channel this person may open.
+export const pingGroupVisible = (id: string, email: string, admin: any): boolean => !isCommonChannel(id) || pingRight(id, email, admin) !== 'None';
 export const CommDataContext = React.createContext<any>({ messages: [], postMessage: ()=>{}, readMap: {}, markRead: ()=>{}, seenMap: {} });
 // "Seen by" read receipts for the latest message in a Ping channel (WhatsApp/Slack-style: seeing
 // the newest message implies every earlier one was seen too, so this is only ever computed for the

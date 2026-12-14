@@ -83,9 +83,9 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
   const me = (email || '').toLowerCase();
 
   const unread = S.pingUnreadCount(messages, email, readMap);
-  const channels = React.useMemo(() => [{ id: TEAM, name: 'Team PMS', sub: 'Everyone · common channel', team: true },
+  const channels = React.useMemo(() => [...(S.pingGroupVisible(TEAM, email, admin) ? [{ id: TEAM, name: 'Team PMS', sub: 'Everyone · common channel', team: true }] : []),
     ...S.PING_GROUPS.filter(g => S.pingGroupVisible(g.id, email, admin)).map(g => ({ id: g.id, name: g.name, sub: g.sub, team: true })),
-    ...(projects || []).map((p: any) => ({ id: p.id, name: p.name, sub: p.client || 'Project channel', team: false }))], [projects, admin, email]); // eslint-disable-line react-hooks/exhaustive-deps
+    ...(projects || []).map((p: any) => ({ id: p.id, name: p.name, sub: 'Team PMS · ' + (p.client || 'client channel'), team: false }))], [projects, admin, email]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastBy = React.useMemo(() => {
     const out: Record<string, any> = {};
     (messages || []).forEach((m: any) => { if (m.parentId || !m.projectId) return; const c = out[m.projectId]; if (!c || String(m.createdAt || '') > String(c.createdAt || '')) out[m.projectId] = m; });
@@ -103,7 +103,7 @@ export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: 
   const cur = view === 'list' ? null : channels.find((c) => c.id === view) || null;
   const proj: any = !cur || S.isCommonChannel(cur.id) ? null : (projects || []).find((p: any) => p.id === cur.id);
   const canPost = !!cur && S.capAtLeast(S.capabilityFor('Communication', email, admin), 'Edit')
-    && (S.isCommonChannel(cur.id) || (!!proj && !S.isProjectTerminated(proj) && (role === 'admin' || S.isOnProjectTeam(proj, profile?.name))));
+    && (S.isCommonChannel(cur.id) ? S.pingRight(cur.id, email, admin) === 'Post' : (!!proj && !S.isProjectTerminated(proj) && (role === 'admin' || S.isOnProjectTeam(proj, profile?.name))));
 
   const feed = React.useMemo(() => !cur ? [] : (messages || []).filter((m: any) => m.projectId === cur.id && !m.parentId)
     .sort((a: any, b: any) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))).slice(-80), [messages, cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -301,6 +301,7 @@ function RolesPermissionsPanel(){
 
       <CrmAccessCard canEdit={canEditRoles} />
       <StaffAccessCard canEdit={canEditRoles} />
+      <PingAccessCard canEdit={canEditRoles} />
       <FeedbackAccessCard canEdit={canEditRoles} />
     </div>
   );
@@ -437,6 +438,59 @@ function StaffAccessCard({ canEdit }: { canEdit: boolean }){
         {!rules.length && <div className="text-center text-xs text-slate-400 py-6">Nobody but Super Admin can use Staffing. Use the recommended setup or add a row.</div>}
       </div>
       <div className="text-[11px] text-slate-400 mt-3 leading-relaxed">If someone matches more than one row they get the higher right on each page. Rights: None hides the page; View reads; Edit adds and changes; Full also deletes. Margin is shown only to L1 and the Accounts designation. Client Report remarks: each of L4, L3 and L2 writes their own part and L1 acknowledges. The database enforces View and Edit; “only assigned clients” and deleting one record are enforced in the app. Add the designation names (Site Supervisor, Key Accounts Officer, Staffing In-charge, Operations Manager, HRM) under Designations if they are missing.</div>
+    </S.Card>
+  );
+}
+
+// Ping channel access (Roles & Permissions tab): who can see and who can post in the three common channels.
+// A channel with no saved list keeps its default; once you customise it, only the rows below (plus Super Admin) get in.
+function PingAccessCard({ canEdit }: { canEdit: boolean }){
+  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
+  const { logActivity } = React.useContext(S.ActivityLogContext);
+  const people = (admin.users || []).filter((u: any) => u.type !== 'Client' && u.status === 'Active' && u.email);
+  const designations: string[] = S.designationsList(admin);
+  const field = 'text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white disabled:opacity-60';
+  const set = (id: string, next: S.PingRule[] | null, what: string) => {
+    patchAdmin(S.PING_ACCESS_KEY, (cur: any) => { const ch = { ...((cur && cur.channels) || {}) }; if (next === null) delete ch[id]; else ch[id] = next; return { channels: ch }; });
+    logActivity({ module: 'Administration', action: `Ping channel access (${S.PING_COMMON.find(c => c.id === id)?.name}): ${what}` });
+  };
+  const blank = (): S.PingRule => ({ kind: 'designation', name: designations[0] || '', right: 'Post' });
+  const defaultText: Record<string, string> = { [S.TEAM_CHANNEL_ID]: 'Everyone on staff can see and post.', __staffing__: 'Operations Manager, Staffing In-charge, Key Accounts Officer, Site Supervisor, HRM and Accounts can see and post.', __bd__: 'BD, HRM and Accounts can see and post.' };
+  return (
+    <S.Card className="p-4">
+      <div className="font-semibold text-slate-800 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Ping channels: who can see and post</div>
+      <div className="text-xs text-slate-400 mt-0.5 mb-3">Pick people by designation, level or name for each channel. “Can post” also lets them read; “View only” lets them read but not write. Super Admin always has full access.</div>
+      <div className="space-y-4">
+        {S.PING_COMMON.map(ch => { const rules = S.pingRulesOf(admin, ch.id); const members = S.pingMembers(ch.id, admin); return (
+          <div key={ch.id} className="rounded-xl border border-slate-200 overflow-hidden">
+            <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100">
+              <span className="font-medium text-sm text-slate-800">{ch.name}</span>
+              <span className={`text-[10px] px-2 py-0.5 rounded-full ${rules ? 'bg-brand-100 text-brand-700' : 'bg-slate-200 text-slate-600'}`}>{rules ? 'Custom list' : 'Default'}</span>
+              <span className="text-[11px] text-slate-400">{members.length} member{members.length === 1 ? '' : 's'}</span>
+              {canEdit && <span className="ml-auto flex gap-2">
+                {rules && <button onClick={() => window.confirm(`Go back to the default for ${ch.name}?`) && set(ch.id, null, 'reset to default')} className="text-xs px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-white">Reset to default</button>}
+                <button onClick={() => set(ch.id, [...(rules || []), blank()], 'added a row')} className="text-xs px-2.5 py-1 rounded-lg bg-brand-500 text-white hover:bg-brand-600">{rules ? '+ Add a row' : 'Customise'}</button>
+              </span>}
+            </div>
+            <div className="px-3 py-3">
+              {!rules && <div className="text-xs text-slate-500 mb-2">Default: {defaultText[ch.id]}</div>}
+              {rules && !rules.length && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mb-2">Nobody except Super Admin can open this channel. Add a row.</div>}
+              {rules && rules.map((r, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2 mb-2">
+                  <select disabled={!canEdit} value={r.kind} onChange={e => { const k = e.target.value as any; set(ch.id, rules.map((x, j) => j === i ? { ...x, kind: k, name: k === 'level' ? S.HIERARCHY_LEVELS[0] : k === 'person' ? (people[0]?.email || '') : (designations[0] || '') } : x), `row ${i + 1} by ${k}`); }} className={field}><option value="designation">Designation</option><option value="level">Level</option><option value="person">Person</option></select>
+                  {r.kind === 'level'
+                    ? <select disabled={!canEdit} value={r.name} onChange={e => set(ch.id, rules.map((x, j) => j === i ? { ...x, name: e.target.value } : x), `row ${i + 1} = ${e.target.value}`)} className={field}>{S.HIERARCHY_LEVELS.map((l: string) => <option key={l}>{l}</option>)}</select>
+                    : r.kind === 'person'
+                      ? <select disabled={!canEdit} value={r.name} onChange={e => set(ch.id, rules.map((x, j) => j === i ? { ...x, name: e.target.value } : x), `row ${i + 1} = ${e.target.value}`)} className={field}>{people.map((u: any) => <option key={u.email} value={u.email}>{u.name}</option>)}</select>
+                      : <select disabled={!canEdit} value={r.name} onChange={e => set(ch.id, rules.map((x, j) => j === i ? { ...x, name: e.target.value } : x), `row ${i + 1} = ${e.target.value}`)} className={field}>{!designations.includes(r.name) && <option value={r.name}>{r.name || 'Pick a designation'}</option>}{designations.map(d => <option key={d}>{d}</option>)}</select>}
+                  <select disabled={!canEdit} value={r.right} onChange={e => set(ch.id, rules.map((x, j) => j === i ? { ...x, right: e.target.value as any } : x), `row ${i + 1}: ${e.target.value}`)} className={`${field} font-medium ${r.right === 'Post' ? 'text-emerald-700' : 'text-slate-600'}`}><option value="Post">Can post</option><option value="View">View only</option></select>
+                  {canEdit && <button onClick={() => set(ch.id, rules.filter((_, j) => j !== i), `removed row ${i + 1}`)} className="text-slate-400 hover:text-red-500 text-sm px-1" title="Remove">✕</button>}
+                </div>))}
+              <div className="flex flex-wrap gap-1 mt-1">{members.slice(0, 24).map((u: any) => <span key={u.name} className={`text-[10.5px] px-2 py-0.5 rounded-full ${S.pingRightUser(ch.id, u, admin) === 'Post' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{u.name}{S.pingRightUser(ch.id, u, admin) === 'View' ? ' (view)' : ''}</span>)}{members.length > 24 && <span className="text-[10.5px] text-slate-400 px-1">+{members.length - 24} more</span>}</div>
+            </div>
+          </div>); })}
+      </div>
+      <div className="text-[11px] text-slate-400 mt-3 leading-relaxed">If someone matches more than one row they get the higher right. Client channels (listed under Team PMS) follow each project's team in Project Master: add or remove a person there to change who sees that channel. These rules are applied by the app, not the database.</div>
     </S.Card>
   );
 }
