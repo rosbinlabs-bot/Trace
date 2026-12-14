@@ -64,6 +64,7 @@ const importScreen = {
   crmmous: () => import('./screens/crm/CrmMous'),
   crmcalendar: () => import('./screens/crm/CrmCalendar'),
   staffdashboard: () => import('./screens/staffing/StaffDashboard'),
+  staffreports: () => import('./screens/staffing/StaffReports'),
   staffclients: () => import('./screens/staffing/StaffClients'),
   staffonboarding: () => import('./screens/staffing/StaffOnboarding'),
   staffhiring: () => import('./screens/staffing/StaffHiring'),
@@ -107,6 +108,7 @@ const CrmProposals = lazy(importScreen.crmproposals);
 const CrmMous = lazy(importScreen.crmmous);
 const CrmCalendar = lazy(importScreen.crmcalendar);
 const StaffDashboard = lazy(importScreen.staffdashboard);
+const StaffReports = lazy(importScreen.staffreports);
 const StaffClients = lazy(importScreen.staffclients);
 const StaffOnboarding = lazy(importScreen.staffonboarding);
 const StaffHiring = lazy(importScreen.staffhiring);
@@ -398,7 +400,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // On mobile (isMobileStaff), swap to S.MOBILE_NAV instead -- the redirect effect just below is what
   // actually stops a typed/bookmarked URL from reaching a desktop-only screen, same role the <Gate>
   // route guards play for capability restrictions.
-  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'Staffing') { if (i.id === 'staffdashboard') return role !== 'client' && S.staffAnyAccess(email, admin); const sec = S.STAFF_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.staffCan(email, admin, sec.id, 'View'); } if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
+  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'Staffing') { if (i.id === 'staffdashboard' || i.id === 'staffreports') return role !== 'client' && S.staffAnyAccess(email, admin); const sec = S.STAFF_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.staffCan(email, admin, sec.id, 'View'); } if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
   // Super Admin gets a 5th mobile tab (Budget) the rest of staff don't -- S.mobileNavFor picks the
   // right base list before the usual capability filter runs on top of it.
   const isSuperAdminAcct = role !== 'client' && S.isSuperAdmin(email, admin);
@@ -644,6 +646,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/crmproposals" element={<CrmGate section="proposals" admin={admin} email={email}><CrmProposals /></CrmGate>} />
                   <Route path="/crmmous" element={<CrmGate section="mous" admin={admin} email={email}><CrmMous /></CrmGate>} />
                   <Route path="/crmcalendar" element={<CrmGate section="calendar" admin={admin} email={email}><CrmCalendar /></CrmGate>} />
+                  <Route path="/staffreports" element={S.staffAnyAccess(email, admin) ? <StaffReports /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/staffdashboard" element={S.staffAnyAccess(email, admin) ? <StaffDashboard /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/staffclients" element={<StaffGate section="clients" admin={admin} email={email}><StaffClients /></StaffGate>} />
                   <Route path="/staffonboarding" element={<StaffGate section="onboarding" admin={admin} email={email}><StaffOnboarding /></StaffGate>} />

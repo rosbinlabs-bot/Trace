@@ -1373,6 +1373,7 @@ export const ICON_PATHS = {
   crmmous: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 15l2 2 4-4"/>',
   crmcalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   staffdashboard: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
+  staffreports: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   staffreport: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6M10 8h2"/>',
   staffclients: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M17 14.2c2.3.3 4 2.3 4 4.8"/>',
   staffhiring: '<circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.4 2.7-6 6-6s6 2.6 6 6"/><path d="M19 6v6M16 9h6"/>',
@@ -1456,6 +1457,7 @@ export const NAV = [
     { id:'staffpayrolls', label:'Payrolls' },
     { id:'staffbilling', label:'Billing & Receipts' },
     { id:'staffreport', label:'Client Report' },
+    { id:'staffreports', label:'Reports' },
   ]},
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
@@ -1555,6 +1557,7 @@ export const NAV_MODULE: any = {
   crmcalendar: null,
   staffdashboard: null,
   staffreport: null,
+  staffreports: null,
   staffclients: null,
   staffonboarding: null,
   staffhiring: null,
