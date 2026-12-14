@@ -69,6 +69,9 @@ export default function CrmCalendar() {
   const ym = `${year}-${pad(month + 1)}`;
   const inMonth = all.filter(e => (e.date || '').startsWith(ym));
   const dayList = byDate[sel] || [];
+  // Delete: anyone with Full rights on the calendar, or the person who created the event (with Edit rights).
+  const canDelEvent = (e: any) => cap.del || (canEdit && (e.owner || '').toLowerCase() === myMail);
+  const deleteEvent = (e: any) => { if (!window.confirm(`Delete "${e.title}"? This cannot be undone.`)) return; events.remove(e.id); logActivity({ module: 'CRM', action: `Deleted calendar event "${e.title}"` }); setRec(null); };
   const due = events.list.filter(e => canEdit && (e.owner || '').toLowerCase() === myMail && S.crmEventNeedsConfirm(e, now) && !later.includes(e.id));
 
   // ---- changes ----
@@ -181,6 +184,7 @@ export default function CrmCalendar() {
                           <button onClick={() => setResched({ ev: e, date: e.date, startTime: e.startTime || '10:00', endTime: e.endTime || '11:00' })} className="text-[11px] px-2 py-1 rounded-md bg-yellow-50 text-yellow-800 hover:bg-yellow-100">Reschedule</button>
                           <button onClick={() => setStatus(e, 'Cancelled')} className="text-[11px] px-2 py-1 rounded-md bg-red-50 text-red-700 hover:bg-red-100">Cancel</button>
                         </> : stName !== 'Rescheduled' && <button onClick={() => setStatus(e, 'Upcoming')} className="text-[11px] px-2 py-1 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200">Reopen</button>}
+                        {canDelEvent(e) && <button onClick={() => deleteEvent(e)} className="text-[11px] px-2 py-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 ml-auto">Delete</button>}
                       </div>)}
                   </div>
                 </div>
@@ -193,7 +197,7 @@ export default function CrmCalendar() {
       {rec && (
         <Drawer title={events.list.some(x => x.id === rec.id) ? 'Edit event' : 'New event'} sub="Set when it starts and when it should finish. After that time you will be asked whether it happened." onClose={() => setRec(null)}
           footer={<><Btn onClick={save}>Save event</Btn><Btn kind="ghost" onClick={() => setRec(null)}>Cancel</Btn>{err && <span className="text-xs text-red-600 ml-2">{err}</span>}
-            {cap.del && events.list.some(x => x.id === rec.id) && <Btn kind="danger" className="ml-auto" onClick={() => { if (window.confirm('Delete this event?')) { events.remove(rec.id); setRec(null); } }}>Delete</Btn>}</>}>
+            {canDelEvent(rec) && events.list.some(x => x.id === rec.id) && <Btn kind="danger" className="ml-auto" onClick={() => deleteEvent(rec)}>Delete event</Btn>}</>}>
           <div className="space-y-5">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-2">What is it?</div>

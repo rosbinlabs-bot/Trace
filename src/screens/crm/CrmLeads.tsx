@@ -13,6 +13,11 @@ export default function CrmLeads() {
   const { team } = React.useContext(S.TeamDataContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const [importing, setImporting] = React.useState(false);
+  // Only Strategic Leads and Project Heads (L1, L2) can delete a lead once it is added (a Super Admin can too).
+  const { email: myEmail } = React.useContext(S.CurrentUserContext) as any;
+  const meUser = ((admin?.users || []) as any[]).find(u => (u.email || '').toLowerCase() === (myEmail || '').toLowerCase());
+  const myLevel = meUser?.level || S.designationHierarchyLevel(meUser?.designation, admin);
+  const canDeleteLead = S.isSuperAdmin(myEmail, admin) || myLevel === 'L1' || myLevel === 'L2';
 
   // Locations come from the saved list (admin_data 'crm:locations'); the first visit saves the starting list:
   // the 14 Kerala districts plus Karnataka and Tamil Nadu.
@@ -32,7 +37,7 @@ export default function CrmLeads() {
   useLeadSync();
   return (
     <>
-    <CrmList title="Leads" sub="People and companies you may work with. Set a lead to Qualified and it moves to Opportunities (Discovery) automatically." storeKey={C.CRM_KEYS.leads} prefix="LEAD" addLabel="+ New Lead" noun="lead"
+    <CrmList title="Leads" sub="People and companies you may work with. Set a lead to Qualified and it moves to Opportunities (Discovery) automatically." storeKey={C.CRM_KEYS.leads} canDelete={() => canDeleteLead} prefix="LEAD" addLabel="+ New Lead" noun="lead"
       headerRight={<><Btn kind="ghost" onClick={() => downloadLeadTemplate()}>Template</Btn><Btn kind="ghost" onClick={() => setImporting(true)}>Import from Excel</Btn></>}
       statusKey="stage" statuses={C.LEAD_STAGES} label={r => r.name} searchText={r => `${r.name} ${r.contactName} ${r.email} ${r.phone} ${r.industry} ${r.owner} ${r.source}`}
       blank={() => ({ id: S.uid('LEAD'), createdAt: S.TODAY_ISO, stage: 'New', source: 'Referral' })}
