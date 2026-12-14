@@ -1865,6 +1865,57 @@ function HolidayEditor({ holidays, setExtras, canEdit=true }: any){
   );
 }
 
+// Overview > Departments: add, rename and delete departments. The list is the Department Master (which feeds Team Management's dropdown)
+// plus any department a member already has. Renaming also moves the members; a department that still has members cannot be deleted.
+function DepartmentEditor({ team, settings, setSettings, canEdit, logActivity, patchAdmin }: any){
+  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [val, setVal] = useState('');
+  const [msg, setMsg] = useState('');
+  const master: string[] = Array.isArray(settings.departments) && settings.departments.length ? settings.departments : S.DEFAULT_PROJECT_SETTINGS.departments;
+  const counts: Record<string, number> = {}; (team || []).forEach((m: any) => { if (m.dept) counts[m.dept] = (counts[m.dept] || 0) + 1; });
+  const names: string[] = [...master, ...Object.keys(counts).filter(d => !master.some(x => x.toLowerCase() === d.toLowerCase()))];
+  const clash = (n: string, except?: string) => names.some(x => x.toLowerCase() === n.toLowerCase() && x !== except);
+  const saveMaster = (next: string[]) => setSettings((st: any) => ({ ...st, departments: next }));
+  const add = () => { if (!canEdit) return; const n = draft.trim(); if (!n) return; if (clash(n)) { setMsg(`"${n}" already exists.`); return; }
+    saveMaster([...names, n]); logActivity({ module: 'Administration', action: `Added department "${n}"` }); setDraft(''); setMsg(''); };
+  const rename = (old: string) => { if (!canEdit) return; const n = val.trim(); if (!n || n === old) { setEditing(null); return; }
+    if (clash(n, old)) { setMsg(`"${n}" already exists.`); return; }
+    saveMaster(names.map(x => x === old ? n : x));
+    if (counts[old]) patchAdmin('users', (us: any[]) => (us || []).map(u => u.dept === old ? { ...u, dept: n } : u));
+    logActivity({ module: 'Administration', action: `Renamed department "${old}" to "${n}"${counts[old] ? ` (${counts[old]} member${counts[old] === 1 ? '' : 's'} moved)` : ''}` }); setEditing(null); setMsg(''); };
+  const del = (d: string) => { if (!canEdit) return;
+    if (counts[d]) { setMsg(`"${d}" still has ${counts[d]} member${counts[d] === 1 ? '' : 's'}. Move them to another department in Team Management first.`); return; }
+    if (!window.confirm(`Delete the department "${d}"?`)) return;
+    saveMaster(names.filter(x => x !== d)); logActivity({ module: 'Administration', action: `Deleted department "${d}"` }); setMsg(''); };
+  return (
+    <div>
+      <div className="text-xs text-slate-400 mb-2">These are the departments people can be placed in (Team Management). Renaming a department moves its members with it.</div>
+      <div className="space-y-1.5 mb-2">
+        {names.map(d => (
+          <div key={d} className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm">
+            {editing === d
+              ? <input autoFocus value={val} onChange={e => setVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); rename(d); } if (e.key === 'Escape') setEditing(null); }} className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              : <span className="flex-1 text-slate-700 truncate">{d}</span>}
+            <S.Badge cls="bg-slate-100 text-slate-500">{counts[d] || 0} member{(counts[d] || 0) === 1 ? '' : 's'}</S.Badge>
+            {canEdit && (editing === d
+              ? <><button onClick={() => rename(d)} className="text-xs text-brand-600 hover:underline">Save</button><button onClick={() => { setEditing(null); setMsg(''); }} className="text-xs text-slate-400 hover:underline">Cancel</button></>
+              : <><button onClick={() => { setEditing(d); setVal(d); setMsg(''); }} title="Rename" className="text-xs text-slate-400 hover:text-brand-600">Edit</button><button onClick={() => del(d)} title="Delete" className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5" /></button></>)}
+          </div>
+        ))}
+        {!names.length && <div className="text-xs text-slate-400">No departments yet.</div>}
+      </div>
+      {msg && <div className="text-xs text-red-600 mb-2">{msg}</div>}
+      {canEdit && (
+        <div className="flex gap-1.5">
+          <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder="e.g. Legal" className="flex-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          <button onClick={add} className="text-xs bg-brand-500 hover:bg-brand-600 text-white rounded-lg px-3 py-1.5 whitespace-nowrap">+ Add</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Everything reachable from the Overview grouped list — each item now opens real, working content
 // instead of a dead row. Shortcut items just switch the parent tab. This component itself must stay
 // hook-free in its per-case branches (see BranchEditor/HolidayEditor above for why).
@@ -1897,21 +1948,8 @@ function AdminOverviewDetail({ item, setTab }: any){
 
     case 'Branch':
       return <BranchEditor branches={extras.branches} setExtras={setExtras} canEdit={canEdit}/>;
-    case 'Departments': {
-      const deptCounts: any = {}; team.forEach(m=>{ deptCounts[m.dept]=(deptCounts[m.dept]||0)+1; });
-      return (
-        <div>
-          <div className="text-xs text-slate-400 mb-2">Auto-derived from Team Management — add a member to a new department there and it will appear here.</div>
-          <div className="space-y-1.5">
-            {Object.entries(deptCounts).map(([d,c]: any) =>(
-              <div key={d} className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm">
-                <span className="text-slate-700">{d}</span><S.Badge cls="bg-slate-100 text-slate-500">{c} member{c===1?'':'s'}</S.Badge>
-              </div>
-            ))}
-          </div>
-        </div>
-      );
-    }
+    case 'Departments':
+      return <DepartmentEditor team={team} settings={settings} setSettings={setSettings} canEdit={canEdit} logActivity={logActivity} patchAdmin={patchAdmin}/>;
     case 'Holiday Calendar':
       return <HolidayEditor holidays={extras.holidays} setExtras={setExtras} canEdit={canEdit}/>;
     case 'Working Days': {
