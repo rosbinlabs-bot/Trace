@@ -29,7 +29,20 @@ const Panel = ({ title, sub, children, i = 0 }: { title: string; sub?: string; c
 export default function CrmDashboard() {
   const navigate = useNavigate();
   useLeadSync();
-  const leads = useStore(C.CRM_KEYS.leads).list, opps = useStore(C.CRM_KEYS.opps).list, proposals = useStore(C.CRM_KEYS.proposals).list, mous = useStore(C.CRM_KEYS.mous).list, events = useStore(C.CRM_KEYS.events).list;
+  const allLeads = useStore(C.CRM_KEYS.leads).list, allOpps = useStore(C.CRM_KEYS.opps).list, allProposals = useStore(C.CRM_KEYS.proposals).list, allMous = useStore(C.CRM_KEYS.mous).list, events = useStore(C.CRM_KEYS.events).list;
+  const [month, setMonth] = React.useState('');   // '' = all time, else 'YYYY-MM'
+  const monthOf = (r: any) => String(r.createdAt || '').slice(0, 7);
+  const months = React.useMemo(() => {
+    const now = S.TODAY_ISO.slice(0, 7);
+    const all = [...allLeads, ...allOpps, ...allProposals, ...allMous].map(monthOf).filter(Boolean).concat(now);
+    const first = all.sort()[0]; const out: string[] = [];
+    let [y, m] = first.split('-').map(Number);
+    while (`${y}-${String(m).padStart(2, '0')}` <= now) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } }
+    return out.reverse();
+  }, [allLeads, allOpps, allProposals, allMous]);
+  const label = (ym: string) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const inM = (r: any) => !month || monthOf(r) === month;
+  const leads = allLeads.filter(inM), opps = allOpps.filter(inM), proposals = allProposals.filter(inM), mous = allMous.filter(inM);
   const { projects } = React.useContext(S.ProjectsDataContext) as any;
   const today = S.TODAY_ISO;
   const hasProject = (o: any) => o.projectId && (projects || []).some((p: any) => p.id === o.projectId);
@@ -41,19 +54,24 @@ export default function CrmDashboard() {
 
   const count = (arr: any[], k: string) => { const m: Record<string, number> = {}; arr.forEach(x => { const v = (x[k] || '').toString().trim() || 'Not set'; m[v] = (m[v] || 0) + 1; }); return Object.entries(m).map(([l, v]) => ({ l, v })).sort((a, b) => b.v - a.v); };
   const attention: { text: string; go: string; tone: string }[] = [];
-  won.filter(o => !hasProject(o)).forEach(o => attention.push({ text: `${o.name} is Won but not pushed to onboarding`, go: '/crmopps', tone: 'text-emerald-700' }));
-  proposals.filter(p => p.status === 'Sent' && p.sentOn && dayDiff(today, p.sentOn) >= 7).forEach(p => attention.push({ text: `Proposal "${p.title}" sent ${dayDiff(today, p.sentOn)} days ago, no reply yet`, go: '/crmproposals', tone: 'text-amber-700' }));
-  mous.filter(m => m.status === 'Sent' || m.status === 'Negotiating').forEach(m => attention.push({ text: `MoU ${m.mouNo} is waiting for signature`, go: '/crmmous', tone: 'text-violet-700' }));
-  open.filter(o => o.expectedClose && o.expectedClose < today).forEach(o => attention.push({ text: `${o.name} passed its expected close date (${fmtDate(o.expectedClose)})`, go: '/crmopps', tone: 'text-red-600' }));
-  leads.filter(l => (l.stage === 'New' || l.stage === 'Contacted') && l.createdAt && dayDiff(today, l.createdAt) >= 14).forEach(l => attention.push({ text: `Lead ${l.name} has been ${l.stage.toLowerCase()} for ${dayDiff(today, l.createdAt)} days`, go: '/crmleads', tone: 'text-slate-600' }));
+  allOpps.filter(o => o.stage === 'Won').filter(o => !hasProject(o)).forEach(o => attention.push({ text: `${o.name} is Won but not pushed to onboarding`, go: '/crmopps', tone: 'text-emerald-700' }));
+  allProposals.filter(p => p.status === 'Sent' && p.sentOn && dayDiff(today, p.sentOn) >= 7).forEach(p => attention.push({ text: `Proposal "${p.title}" sent ${dayDiff(today, p.sentOn)} days ago, no reply yet`, go: '/crmproposals', tone: 'text-amber-700' }));
+  allMous.filter(m => m.status === 'Sent' || m.status === 'Negotiating').forEach(m => attention.push({ text: `MoU ${m.mouNo} is waiting for signature`, go: '/crmmous', tone: 'text-violet-700' }));
+  allOpps.filter(C.openOpp).filter(o => o.expectedClose && o.expectedClose < today).forEach(o => attention.push({ text: `${o.name} passed its expected close date (${fmtDate(o.expectedClose)})`, go: '/crmopps', tone: 'text-red-600' }));
+  allLeads.filter(l => (l.stage === 'New' || l.stage === 'Contacted') && l.createdAt && dayDiff(today, l.createdAt) >= 14).forEach(l => attention.push({ text: `Lead ${l.name} has been ${l.stage.toLowerCase()} for ${dayDiff(today, l.createdAt)} days`, go: '/crmleads', tone: 'text-slate-600' }));
 
-  const upcoming = C.calendarEvents({ events, opps, proposals, mous }).filter(e => e.date && e.date >= today && dayDiff(e.date, today) <= 14).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
+  const upcoming = C.calendarEvents({ events, opps: allOpps, proposals: allProposals, mous: allMous }).filter(e => e.date && e.date >= today && dayDiff(e.date, today) <= 14).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
   const dealStages = C.OPP_STAGES.filter(s => s !== 'Lost').map(s => { const l = opps.filter(o => o.stage === s); return { l: s, v: sum(l), sub: `${l.length} deal${l.length === 1 ? '' : 's'}` }; });
 
   return (
     <div className="page-crm">
-      <S.SectionTitle sub="A quick read on leads, deals, documents and what needs your attention.">CRM Dashboard</S.SectionTitle>
-      <div className="mt-3" />
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <S.SectionTitle sub={month ? `Showing records added in ${label(month)}. Needs attention and Coming up are always live.` : 'A quick read on leads, deals, documents and what needs your attention.'}>CRM Dashboard</S.SectionTitle>
+        <select value={month} onChange={e => setMonth(e.target.value)} className="text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-700 outline-none focus:border-brand-400 shrink-0">
+          <option value="">All time</option>
+          {months.map(m => <option key={m} value={m}>{label(m)}</option>)}
+        </select>
+      </div>
       <MiniTiles tiles={[
         { l: 'Leads', v: String(leads.length), bar: 'bg-slate-300', sub: `${qualified} qualified${leads.length ? ` (${Math.round(qualified / leads.length * 100)}%)` : ''}` },
         { l: 'Open deals', v: String(open.length), bar: 'bg-blue-400', sub: `Total value ${fmtMoney(sum(open))}` },
