@@ -1487,7 +1487,6 @@ export const Icon = ({name, className}: any) => (
 /* ============================ NAV STRUCTURE ============================ */
 export const NAV = [
   { group:'Overview', items:[
-    { id:'dashboard', label:'Dashboard' },
     { id:'mywork', label:'My Work' },
   ]},
   // CRM: Super Admin only (hidden for everyone else in App.tsx, routes guarded there too).
@@ -1502,6 +1501,7 @@ export const NAV = [
     { id:'crmcalendar', label:'CRM Calendar' },
   ]},
   { group:'PMS', items:[
+    { id:'dashboard', label:'Dashboard' },
     { id:'projects', label:'Project Master' },
     { id:'structure', label:'Project Structure' },
     { id:'phases', label:'Phase Management' },
