@@ -240,6 +240,16 @@ export default function MyWork() {
         </div>
       </div>
 
+      <Card className="overflow-hidden" style={{ animation: 'dash-rise .5s .2s both cubic-bezier(.2,.8,.2,1)' }}>
+        <button onClick={() => setDeptOpen(s => ({ ...s, pms: !(s.pms ?? true) }))} className="w-full text-left px-4 py-3.5 flex items-center gap-3 hover:bg-slate-50 transition-colors">
+          <span className={`text-slate-400 transition-transform duration-200 ${(deptOpen.pms ?? true) ? 'rotate-90' : ''}`}>›</span>
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-semibold shrink-0 bg-brand-50 text-brand-700">P</span>
+          <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-slate-800">PMS</span><span className="block text-xs text-slate-400">{pending.length} to approve · {tasks.length} tasks · {clientNames.length} project{clientNames.length === 1 ? '' : 's'} · approvals and your own work</span></span>
+          {pending.filter(i => i.pri === 'Critical').length > 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold">{pending.filter(i => i.pri === 'Critical').length} critical</span>}
+        </button>
+      </Card>
+      {(deptOpen.pms ?? true) && (
+        <div className="space-y-5 pl-3 border-l-2 border-brand-100">
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2" style={{ animation: 'pop-fade .5s .3s both' }}>
         <select className={sel} value={fClient} onChange={e => setFClient(e.target.value)}><option value="All">All projects</option>{clientNames.map(c => <option key={c}>{c}</option>)}</select>
@@ -250,24 +260,6 @@ export default function MyWork() {
         <span className="ml-auto text-xs text-slate-400">{filtered.length} of {items.length} items</span>
       </div>
 
-      {dept && [{ id: 'staffing', title: 'Staffing', sub: 'Client reports, approvals, visits, payrolls, billing', list: dept.staffing, tint: 'bg-violet-50 text-violet-700' }, { id: 'crm', title: 'CRM', sub: 'Proposals, MoUs, deals, leads, follow-ups', list: dept.crm, tint: 'bg-sky-50 text-sky-700' }].map((d, di) => {
-        const o = deptOpen[d.id] ?? d.list.length > 0; const crit = d.list.filter(i => i.pri === 'Critical').length;
-        return (
-          <Card key={d.id} className="overflow-hidden" style={{ animation: `dash-rise .5s ${220 + di * 70}ms both cubic-bezier(.2,.8,.2,1)` }}>
-            <button onClick={() => setDeptOpen(s => ({ ...s, [d.id]: !o }))} className="w-full text-left px-4 py-3.5 flex items-center gap-3 hover:bg-slate-50 transition-colors">
-              <span className={`text-slate-400 transition-transform duration-200 ${o ? 'rotate-90' : ''}`}>›</span>
-              <span className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-semibold shrink-0 ${d.tint}`}>{d.title.slice(0, 1)}</span>
-              <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-slate-800">{d.title}</span><span className="block text-xs text-slate-400">{d.list.length ? `${d.list.length} item${d.list.length === 1 ? '' : 's'} to look into` : 'Nothing needs you here'} · {d.sub}</span></span>
-              {crit > 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold">{crit} critical</span>}
-            </button>
-            {o && d.list.length > 0 && <div className="border-t border-slate-100">{d.list.map((it, i) => (
-              <button key={it.id} onClick={() => navigate(it.to)} style={{ animation: `dash-row .35s ${Math.min(i, 10) * 40}ms both ease-out` }} className={`group w-full text-left flex items-start gap-3 pl-3 pr-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors border-l-4 ${PRI[it.pri].bar.replace('bg-', 'border-')}`}>
-                <span className={`mt-0.5 text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${PRI[it.pri].c}`}>{it.pri}</span>
-                <span className="flex-1 min-w-0"><span className="block text-sm text-slate-800">{it.title}</span><span className="block text-xs text-slate-400">{it.tag} · {it.sub}</span></span>
-                <span className="text-slate-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition-all mt-1">›</span>
-              </button>))}</div>}
-          </Card>);
-      })}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
         {/* Client groups */}
@@ -368,6 +360,27 @@ export default function MyWork() {
           </Card>
         </div>
       </div>
+        </div>
+      )}
+
+      {dept && [{ id: 'staffing', title: 'Staffing', sub: 'Client reports, approvals, visits, payrolls, billing', list: dept.staffing, tint: 'bg-violet-50 text-violet-700' }, { id: 'crm', title: 'CRM', sub: 'Proposals, MoUs, deals, leads, follow-ups', list: dept.crm, tint: 'bg-sky-50 text-sky-700' }].map((d, di) => {
+        const o = deptOpen[d.id] ?? d.list.length > 0; const crit = d.list.filter(i => i.pri === 'Critical').length;
+        return (
+          <Card key={d.id} className="overflow-hidden" style={{ animation: `dash-rise .5s ${220 + di * 70}ms both cubic-bezier(.2,.8,.2,1)` }}>
+            <button onClick={() => setDeptOpen(s => ({ ...s, [d.id]: !o }))} className="w-full text-left px-4 py-3.5 flex items-center gap-3 hover:bg-slate-50 transition-colors">
+              <span className={`text-slate-400 transition-transform duration-200 ${o ? 'rotate-90' : ''}`}>›</span>
+              <span className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-semibold shrink-0 ${d.tint}`}>{d.title.slice(0, 1)}</span>
+              <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-slate-800">{d.title}</span><span className="block text-xs text-slate-400">{d.list.length ? `${d.list.length} item${d.list.length === 1 ? '' : 's'} to look into` : 'Nothing needs you here'} · {d.sub}</span></span>
+              {crit > 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold">{crit} critical</span>}
+            </button>
+            {o && d.list.length > 0 && <div className="border-t border-slate-100">{d.list.map((it, i) => (
+              <button key={it.id} onClick={() => navigate(it.to)} style={{ animation: `dash-row .35s ${Math.min(i, 10) * 40}ms both ease-out` }} className={`group w-full text-left flex items-start gap-3 pl-3 pr-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors border-l-4 ${PRI[it.pri].bar.replace('bg-', 'border-')}`}>
+                <span className={`mt-0.5 text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${PRI[it.pri].c}`}>{it.pri}</span>
+                <span className="flex-1 min-w-0"><span className="block text-sm text-slate-800">{it.title}</span><span className="block text-xs text-slate-400">{it.tag} · {it.sub}</span></span>
+                <span className="text-slate-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition-all mt-1">›</span>
+              </button>))}</div>}
+          </Card>);
+      })}
     </div>
   );
 }
