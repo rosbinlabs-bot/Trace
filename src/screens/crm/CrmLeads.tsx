@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { CrmList, StagePicker, Btn, fmtMoney, fmtDate, useStore } from './CrmKit';
+import { CrmList, StagePicker, useLeadSync, Btn, fmtMoney, fmtDate, useStore } from './CrmKit';
 import ImportLeads, { downloadLeadTemplate } from './ImportLeads';
 
 export default function CrmLeads() {
@@ -28,20 +28,10 @@ export default function CrmLeads() {
     leads.upsert({ ...r, stage, lostReason, updatedAt: S.TODAY_ISO });
     logActivity({ module: 'CRM', action: `Lead "${r.name}" moved to ${stage}` });
   };
-  const convert = (lead: any, api: any) => {
-    const today = S.TODAY_ISO;
-    let cid = lead.contactId;
-    if (lead.contactName && !cid) {
-      cid = S.uid('CON');
-      contacts.upsert({ id: cid, name: lead.contactName, designation: lead.designation || '', email: lead.email || '', phone: lead.phone || '', company: lead.name, leadId: lead.id, createdAt: today });
-    }
-    const oid = S.uid('OPP');
-    opps.upsert({ id: oid, name: `${lead.name} - Consulting`, company: lead.name, leadId: lead.id, industry: lead.industry || '', stage: 'Discovery', probability: C.STAGE_PROB.Discovery, monthlyFee: Number(lead.estValue) || 0, months: 12, owner: lead.owner || '', contactIds: cid ? [cid] : [], createdAt: today });
-    api.save({ ...lead, stage: 'Qualified', oppId: oid, contactId: cid || '' });
-  };
+  useLeadSync();
   return (
     <>
-    <CrmList title="Leads" sub="People and companies you may work with. Qualify a lead, then convert it to an opportunity." storeKey={C.CRM_KEYS.leads} prefix="LEAD" addLabel="+ New Lead" noun="lead"
+    <CrmList title="Leads" sub="People and companies you may work with. Set a lead to Qualified and it moves to Opportunities (Discovery) automatically." storeKey={C.CRM_KEYS.leads} prefix="LEAD" addLabel="+ New Lead" noun="lead"
       headerRight={<><Btn kind="ghost" onClick={() => downloadLeadTemplate()}>Template</Btn><Btn kind="ghost" onClick={() => setImporting(true)}>Import from Excel</Btn></>}
       statusKey="stage" statuses={C.LEAD_STAGES} label={r => r.name} searchText={r => `${r.name} ${r.contactName} ${r.email} ${r.phone} ${r.industry} ${r.owner} ${r.source}`}
       blank={() => ({ id: S.uid('LEAD'), createdAt: S.TODAY_ISO, stage: 'New', source: 'Referral' })}
@@ -73,11 +63,11 @@ export default function CrmLeads() {
         { h: 'Status', render: r => <StagePicker value={r.stage} options={C.LEAD_STAGES} onChange={v => changeStage(r, v)} /> },
         { h: 'Added', render: r => fmtDate(r.createdAt), cls: 'whitespace-nowrap' },
       ]}
-      extra={(rec, api) => (
-        <div className="mt-5 rounded-xl border border-slate-200 p-4 bg-slate-50">
-          {rec.oppId ? <div className="text-sm text-slate-600">This lead has been converted to an opportunity. Find it on the Opportunities page.</div>
-            : rec.stage === 'Lost' ? <div className="text-sm text-slate-500">A lost lead cannot be converted.</div>
-            : <><div className="text-sm text-slate-600 mb-2">Ready to pursue? This creates an opportunity and a contact from this lead and marks the lead Qualified.</div><Btn onClick={() => convert(rec, api)}>Convert to opportunity</Btn></>}
+      extra={rec => (
+        <div className="mt-5 rounded-xl border border-slate-200 p-4 bg-slate-50 text-sm text-slate-600">
+          {rec.oppId ? 'This lead is Qualified, so its opportunity is already on the Opportunities page (Discovery stage).'
+            : rec.stage === 'Lost' ? 'This lead is Lost.'
+            : 'When this lead is set to Qualified, an opportunity is created automatically in the Discovery stage.'}
         </div>
       )}
     />

@@ -169,3 +169,20 @@ describe('crm lead import', () => {
     expect(C.parseLeadRows([['Foo'], ['bar']], opts()).skipped[0].reason).toMatch(/Company/);
   });
 });
+
+describe('crm auto opportunity and versions', () => {
+  let n = 0; const id = (p: string) => p + (++n);
+  it('creates a Discovery opportunity and contact from a qualified lead', () => {
+    const r = C.oppFromLead({ id: 'L1', name: 'Acme', contactName: 'Ravi', email: 'r@a.com', estValue: '150000', owner: 'Anu' }, '2026-12-14', id);
+    expect(r.opp).toMatchObject({ stage: 'Discovery', leadId: 'L1', monthlyFee: 150000, owner: 'Anu', company: 'Acme' });
+    expect(r.contact?.name).toBe('Ravi');
+    expect(r.opp.contactIds).toEqual([r.contactId]);
+    expect(C.oppFromLead({ id: 'L2', name: 'B' }, 'x', id).contact).toBeNull();
+  });
+  it('adds versions without losing old ones; latest becomes the live file', () => {
+    const a = C.addDocVersion({ id: 'P1' }, { path: 'a', name: 'a.pdf' }, { at: '2026-12-14T10:00:00Z', by: 'Abin' });
+    const b = C.addDocVersion(a, { path: 'b', name: 'b.pdf' }, { at: '2026-12-15T10:00:00Z', by: 'Abin', note: ' revised ' });
+    expect(b.versions.map((v: any) => v.label)).toEqual(['v1', 'v2']);
+    expect(b.file.path).toBe('b'); expect(b.version).toBe('v2'); expect(b.versions[0].file.path).toBe('a'); expect(b.versions[1].note).toBe('revised');
+  });
+});

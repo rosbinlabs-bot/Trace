@@ -2,7 +2,8 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore } from './CrmKit';
+import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore, useLeadSync } from './CrmKit';
+import { DocPrompt, DocHistory } from './DocVersions';
 import ConvertDeal from './ConvertDeal';
 
 export default function CrmOpps() {
@@ -14,6 +15,12 @@ export default function CrmOpps() {
   const [conv, setConv] = React.useState<any>(null);
   const [dragId, setDragId] = React.useState('');
   const [overStage, setOverStage] = React.useState('');
+  const [prompt, setPrompt] = React.useState<any>(null);
+  useLeadSync();
+  // Remember each deal's stage as of the last render, so a stage change made in the form can be recognised after saving.
+  const snap = React.useRef<Record<string, string>>({});
+  snap.current = Object.fromEntries(useStore(C.CRM_KEYS.opps).list.map(o => [o.id, o.stage]));
+  const askDoc = (o: any, was?: string) => { if (o.stage !== was && (o.stage === 'Proposal' || o.stage === 'MoU')) setPrompt({ kind: o.stage === 'Proposal' ? 'proposal' : 'mou', opp: o }); };
 
   const toggle = (
     <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs bg-white">
@@ -32,7 +39,8 @@ export default function CrmOpps() {
               setOverStage(''); const o = api.store.list.find((x: any) => x.id === dragId); setDragId('');
               if (!o || o.stage === st) return;
               if (st === 'Won' && !o.projectId) { setConv(o); return; }
-              api.store.upsert({ ...o, stage: st, probability: C.STAGE_PROB[st] ?? o.probability, updatedAt: S.TODAY_ISO });
+              const moved = { ...o, stage: st, probability: C.STAGE_PROB[st] ?? o.probability, updatedAt: S.TODAY_ISO };
+              api.store.upsert(moved); askDoc(moved, o.stage);
             }}
             className={`rounded-xl border p-2 min-h-[160px] transition-colors ${overStage === st ? 'border-brand-400 bg-brand-50/40' : 'border-slate-200 bg-slate-50/60'}`}>
             <div className="flex items-center justify-between px-1.5 py-1 mb-1.5">
@@ -59,11 +67,13 @@ export default function CrmOpps() {
 
   return (
     <>
-      <CrmList title="Opportunities" sub="Deals you are pursuing. Drag a card to move it between stages; drop on Won to create the client and project."
-        storeKey={C.CRM_KEYS.opps} prefix="OPP" addLabel="+ New Opportunity" noun="opportunity" statusKey="stage" statuses={C.OPP_STAGES}
+      <CrmList title="Opportunities" sub="Qualified leads arrive here automatically in Discovery. Type to find a deal; drag a card to change its stage. Moving to Proposal or MoU asks for the document; drop on Won to create the client and project."
+        storeKey={C.CRM_KEYS.opps} prefix="OPP" addLabel="+ New Opportunity" noAdd noun="opportunity" statusKey="stage" statuses={C.OPP_STAGES}
         label={r => r.name} searchText={r => `${r.name} ${r.company} ${r.category} ${r.owner} ${r.industry}`} viewToggle={toggle}
         renderBody={view === 'board' ? board : undefined}
         blank={() => ({ id: S.uid('OPP'), createdAt: S.TODAY_ISO, stage: 'Discovery', probability: C.STAGE_PROB.Discovery, months: 12, billing: 'Monthly', contactIds: [] })}
+        afterSave={r => askDoc(r, snap.current[r.id])}
+        canDelete={r => !proposals.list.some(p => p.oppId === r.id) && !mous.list.some(m => m.oppId === r.id)}
         beforeSave={(r) => { if (r.stage === 'Won') r.probability = 100; if (r.stage === 'Lost') r.probability = 0; }}
         tiles={list => {
           const open = list.filter(C.openOpp);
@@ -108,7 +118,8 @@ export default function CrmOpps() {
                   <option value="">+ Add a contact…</option>{free.map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` · ${c.company}` : ''}</option>)}
                 </select>
                 <div className="text-[11px] text-slate-400 mt-1">Press Save changes to keep contact changes.</div></div>
-              <div className="text-xs text-slate-500">{proposals.list.filter(p => p.oppId === rec.id).length} proposal(s) · {mous.list.filter(m => m.oppId === rec.id).length} MoU(s) on this deal</div>
+              <DocHistory kind="proposal" rec={proposals.list.find(p => p.oppId === rec.id)} canUpload onUpload={() => setPrompt({ kind: 'proposal', opp: rec, manual: true })} />
+              <DocHistory kind="mou" rec={mous.list.find(m => m.oppId === rec.id)} canUpload onUpload={() => setPrompt({ kind: 'mou', opp: rec, manual: true })} />
               <div className="rounded-xl border border-slate-200 p-4 bg-slate-50">
                 {rec.projectId ? <div className="flex items-center gap-3"><span className="text-sm text-slate-600 flex-1">Project <b>{rec.projectId}</b> was created in Project Master.</span><Btn kind="ghost" onClick={() => navigate('/projects', { state: { projectId: rec.projectId } })}>Open project</Btn></div>
                   : rec.stage === 'Lost' ? <div className="text-sm text-slate-500">A lost deal cannot be converted.</div>
@@ -118,6 +129,7 @@ export default function CrmOpps() {
           );
         }}
       />
+      {prompt && <DocPrompt kind={prompt.kind} opp={prompt.opp} moved={!prompt.manual} onClose={() => setPrompt(null)} />}
       {conv && <ConvertDeal opp={conv} onClose={() => setConv(null)} />}
     </>
   );

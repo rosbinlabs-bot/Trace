@@ -153,3 +153,24 @@ export function parseLeadRows(rows: any[][], opts: { owners: string[]; locations
   });
   return out;
 }
+
+
+// ---------- Qualified lead -> Discovery opportunity (automatic) ----------
+export function oppFromLead(lead: any, today: string, newId: (p: string) => string) {
+  let contact: any = null; let cid = lead.contactId || '';
+  if (lead.contactName && !cid) {
+    cid = newId('CON');
+    contact = { id: cid, name: lead.contactName, designation: lead.designation || '', email: lead.email || '', phone: lead.phone || '', company: lead.name, leadId: lead.id, createdAt: today };
+  }
+  const opp = { id: newId('OPP'), name: `${lead.name} - Consulting`, company: lead.name, leadId: lead.id, industry: lead.industry || '', stage: 'Discovery', probability: STAGE_PROB.Discovery, monthlyFee: Number(lead.estValue) || 0, months: 12, billing: 'Monthly', owner: lead.owner || '', contactIds: cid ? [cid] : [], createdAt: today };
+  return { contact, opp, contactId: cid };
+}
+
+// ---------- Versioned documents (proposals, MoUs): append-only, newest version is the live one ----------
+export type DocFile = { path: string; name: string; size?: number };
+export function addDocVersion(rec: any, file: DocFile, meta: { at: string; by: string; note?: string }) {
+  const versions = Array.isArray(rec.versions) ? rec.versions : [];
+  const n = versions.length + 1;
+  const v = { n, label: `v${n}`, file, at: meta.at, by: meta.by || '', note: (meta.note || '').trim() };
+  return { ...rec, versions: [...versions, v], file, version: v.label };
+}

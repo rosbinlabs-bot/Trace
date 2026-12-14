@@ -95,6 +95,33 @@ export function StagePicker({ value, options, onChange }: { value: string; optio
   );
 }
 
+export async function uploadCrmFile(file: File) {
+  const r = await db.uploadLibraryDoc('crm-' + S.uid('F'), file);
+  return { path: r.filePath, name: r.fileName, size: r.fileSize } as C.DocFile;
+}
+
+// Every lead marked Qualified gets a Discovery opportunity (and a contact) automatically, once.
+export function useLeadSync() {
+  const leads = useStore(C.CRM_KEYS.leads), opps = useStore(C.CRM_KEYS.opps), contacts = useStore(C.CRM_KEYS.contacts);
+  const done = React.useRef<Set<string>>(new Set());
+  React.useEffect(() => {
+    const todo = leads.list.filter(l => l.stage === 'Qualified' && !l.oppId && !done.current.has(l.id));
+    if (!todo.length) return;
+    const newOpps: any[] = [], newContacts: any[] = [], patch: Record<string, any> = {};
+    for (const l of todo) {
+      done.current.add(l.id);
+      const have = opps.list.find(o => o.leadId === l.id);
+      if (have) { patch[l.id] = { oppId: have.id }; continue; }
+      const r = C.oppFromLead(l, S.TODAY_ISO, S.uid);
+      newOpps.push(r.opp); if (r.contact) newContacts.push(r.contact);
+      patch[l.id] = { oppId: r.opp.id, contactId: r.contactId };
+    }
+    if (newContacts.length) contacts.set(l => [...l, ...newContacts]);
+    if (newOpps.length) opps.set(l => [...l, ...newOpps]);
+    leads.set(l => l.map(x => patch[x.id] ? { ...x, ...patch[x.id] } : x));
+  }, [leads.list]); // eslint-disable-line
+}
+
 export async function openFile(f: any) {
   if (!f?.path) return;
   try { window.open(await db.getLibraryDocDownloadUrl(f.path, f.name), '_blank', 'noopener,noreferrer'); } catch (e: any) { window.alert(e?.message || 'Could not open the file.'); }
@@ -149,7 +176,7 @@ export function CrmList(p: {
   extra?: (rec: any, api: { setRec: (p: any) => void; close: () => void; ctx: any; save: (r?: any) => void }) => React.ReactNode;
   beforeSave?: (rec: any, isNew: boolean, ctx: any) => string | void; afterSave?: (rec: any, isNew: boolean, ctx: any) => void;
   sort?: (a: any, b: any) => number; headerRight?: React.ReactNode; renderBody?: (list: any[], api: any) => React.ReactNode | null; wide?: boolean;
-  openId?: string | null; viewToggle?: React.ReactNode;
+  openId?: string | null; viewToggle?: React.ReactNode; noAdd?: boolean; canDelete?: (rec: any) => boolean;
 }) {
   const store = useStore(p.storeKey);
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
@@ -190,13 +217,13 @@ export function CrmList(p: {
   const shown = all.filter(r => (chip === 'All' || !p.statusKey || r[p.statusKey] === chip) && (!q || p.searchText(r).toLowerCase().includes(q)));
   const counts: any = { All: all.length };
   (p.statuses || []).forEach(s => { counts[s] = all.filter(r => r[p.statusKey!] === s).length; });
-  const api = { setRec, close, ctx, save, openRow, openNew, store };
+  const api = { setRec, close, ctx, save, openRow, openNew, store, isNew };
 
   return (
     <div className="page-crm">
       <div className="flex justify-between items-center mb-4 gap-3">
         <S.SectionTitle sub={p.sub}>{p.title}</S.SectionTitle>
-        <div className="flex items-center gap-2">{p.headerRight}<Btn onClick={openNew}>{p.addLabel}</Btn></div>
+        <div className="flex items-center gap-2">{p.headerRight}{!p.noAdd && <Btn onClick={openNew}>{p.addLabel}</Btn>}</div>
       </div>
       <MiniTiles tiles={p.tiles(all, ctx)} />
       <Toolbar search={search} setSearch={setSearch} chips={p.statuses} chip={chip} setChip={setChip} counts={counts} right={p.viewToggle} />
@@ -222,7 +249,7 @@ export function CrmList(p: {
           footer={<>
             <Btn onClick={() => save()}>{isNew ? 'Add' : 'Save changes'}</Btn><Btn kind="ghost" onClick={close}>Cancel</Btn>
             {err && <span className="text-xs text-red-600 ml-2">{err}</span>}
-            {!isNew && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}
+            {!isNew && (!p.canDelete || p.canDelete(rec)) && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}
           </>}>
           <FormFields fields={p.fields} rec={rec} setRec={setRec} ctx={ctx} />
           {!isNew && p.extra?.(rec, api)}
