@@ -1252,7 +1252,7 @@ export const NAV = [
     { id:'crmmous', label:'MoU' },
     { id:'crmcalendar', label:'CRM Calendar' },
   ]},
-  { group:'Delivery', items:[
+  { group:'PMS', items:[
     { id:'projects', label:'Project Master' },
     { id:'structure', label:'Project Structure' },
     { id:'phases', label:'Phase Management' },
