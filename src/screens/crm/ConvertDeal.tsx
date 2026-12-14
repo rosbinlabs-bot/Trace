@@ -13,7 +13,7 @@ export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; m
   const { projects, setProjects } = React.useContext(S.ProjectsDataContext);
   const { settings } = React.useContext(S.SettingsContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
-  const leads = useStore(C.CRM_KEYS.leads), opps = useStore(C.CRM_KEYS.opps), contacts = useStore(C.CRM_KEYS.contacts), clients = useStore(C.CRM_KEYS.clients), mous = useStore(C.CRM_KEYS.mous);
+  const leads = useStore(C.CRM_KEYS.leads), opps = useStore(C.CRM_KEYS.opps), contacts = useStore(C.CRM_KEYS.contacts), clients = useStore(C.CRM_KEYS.clients), mous = useStore(C.CRM_KEYS.mous), proposals = useStore(C.CRM_KEYS.proposals);
   const lead = leads.list.find(l => l.id === opp.leadId);
   const client0 = clients.list.find(c => c.id === opp.clientId);
   const linkedMou = mou || mous.list.filter(m => m.oppId === opp.id).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
@@ -29,6 +29,15 @@ export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; m
   const set = (p: any) => setF((x: any) => ({ ...x, ...p }));
   const [done, setDone] = React.useState<string>('');
   const blocker = C.pushBlockers(opp, f.mouNo, (projects || []).map((p: any) => p.id)) || (!String(f.clientName || '').trim() ? 'Client name is required.' : !String(f.projectName || '').trim() ? 'Project name is required.' : '');
+
+  const deleteDeal = () => {
+    if ((opp.projectId && (projects || []).some((p: any) => p.id === opp.projectId))) { window.alert(`This deal is already a project (${opp.projectId}) in Project Master. Use "Remove from Project Master" on the deal first.`); return; }
+    const ps = proposals.list.filter(p => p.oppId === opp.id), ms = mous.list.filter(m => m.oppId === opp.id);
+    if (!window.confirm(`Delete the deal "${opp.name}"?${ps.length || ms.length ? ` Its ${ps.length} proposal(s) and ${ms.length} MoU(s) will be deleted too.` : ''} This cannot be undone.`)) return;
+    opps.remove(opp.id); ps.forEach(p => proposals.remove(p.id)); ms.forEach(m => mous.remove(m.id));
+    logActivity({ module: 'CRM', action: `Deleted opportunity "${opp.name}"` });
+    onClose(); onDone?.();
+  };
 
   const confirm = () => {
     if (blocker) return;
@@ -56,7 +65,7 @@ export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; m
 
   return (
     <Modal title="Convert to client & create project" sub={`From opportunity: ${opp.name}`} onClose={onClose}
-      footer={<>{blocker && <span className="text-xs text-red-600 mr-auto">{blocker}</span>}<Btn kind="ghost" onClick={onClose}>Cancel</Btn><Btn disabled={!!blocker} onClick={confirm}>Create client & project</Btn></>}>
+      footer={<><Btn kind="danger" onClick={deleteDeal}>Delete deal</Btn>{blocker ? <span className="text-xs text-red-600 mr-auto ml-3">{blocker}</span> : <span className="mr-auto" />}<Btn kind="ghost" onClick={onClose}>Cancel</Btn><Btn disabled={!!blocker} onClick={confirm}>Create client & project</Btn></>}>
       <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Project</div>
       <div className="grid grid-cols-2 gap-3 mb-4">
         <L t="MoU No. (becomes the project ID) *"><input className={inputCls} value={f.mouNo} onChange={e => set({ mouNo: e.target.value })} /></L>
