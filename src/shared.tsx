@@ -1449,6 +1449,15 @@ export const NAV = [
     { id:'gantt', label:'Gantt Chart' },
     { id:'calendar', label:'Calendar' },
     { id:'onsites', label:'Onsites' },
+    { id:'approvals', label:'Client Approval' },
+    { id:'documents', label:'Document Mgmt' },
+    { id:'doclibrary', label:'Document Library' },
+    { id:'risks', label:'Risk Management' },
+    { id:'issues', label:'Issue Management' },
+    { id:'feedback', label:"Clients' Feedback" },
+    { id:'changes', label:'Change Requests' },
+    { id:'budget', label:'Budget' },
+    { id:'reports', label:'Reports' },
   ]},
   { group:'Staffing', items:[
     { id:'staffdashboard', label:'Dashboard' },
@@ -1465,24 +1474,11 @@ export const NAV = [
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
   ]},
-  { group:'Workflow', items:[
-    { id:'approvals', label:'Client Approval' },
-    { id:'documents', label:'Document Mgmt' },
-    { id:'doclibrary', label:'Document Library' },
-  ]},
-  { group:'Governance', items:[
-    { id:'risks', label:'Risk Management' },
-    { id:'issues', label:'Issue Management' },
-    { id:'feedback', label:"Clients' Feedback" },
-    { id:'changes', label:'Change Requests' },
-    { id:'budget', label:'Budget' },
-  ]},
   { group:'People & Client', items:[
     { id:'team', label:'Team Management' },
     { id:'portal', label:'Client Portal' },
   ]},
   { group:'System', items:[
-    { id:'reports', label:'Reports' },
     { id:'admin', label:'Administration' },
   ]},
 ];
