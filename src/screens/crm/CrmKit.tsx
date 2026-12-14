@@ -181,7 +181,7 @@ export function CrmList(p: {
   extra?: (rec: any, api: { setRec: (p: any) => void; close: () => void; ctx: any; save: (r?: any) => void }) => React.ReactNode;
   beforeSave?: (rec: any, isNew: boolean, ctx: any) => string | void; afterSave?: (rec: any, isNew: boolean, ctx: any) => void;
   sort?: (a: any, b: any) => number; headerRight?: React.ReactNode; renderBody?: (list: any[], api: any) => React.ReactNode | null; wide?: boolean;
-  openId?: string | null; viewToggle?: React.ReactNode; noAdd?: boolean; canDelete?: (rec: any) => boolean; renderForm?: (rec: any, setRec: (p: any) => void, ctx: any, isNew: boolean) => React.ReactNode;
+  openId?: string | null; viewToggle?: React.ReactNode; noAdd?: boolean; canDelete?: (rec: any) => boolean; deleteGuard?: (rec: any) => { block?: string; extra?: string; after?: () => void }; renderForm?: (rec: any, setRec: (p: any) => void, ctx: any, isNew: boolean) => React.ReactNode;
 }) {
   const store = useStore(p.storeKey);
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
@@ -213,8 +213,10 @@ export function CrmList(p: {
     close();
   };
   const del = () => {
-    if (!window.confirm(`Delete this ${p.noun}? This cannot be undone.`)) return;
-    store.remove(rec.id); logActivity({ module: 'CRM', action: `Deleted ${p.noun} "${p.label(rec)}"` }); close();
+    const g = p.deleteGuard?.(rec) || {};
+    if (g.block) { window.alert(g.block); return; }
+    if (!window.confirm(`Delete this ${p.noun}? ${g.extra ? g.extra + ' ' : ''}This cannot be undone.`)) return;
+    store.remove(rec.id); g.after?.(); logActivity({ module: 'CRM', action: `Deleted ${p.noun} "${p.label(rec)}"` }); close();
   };
 
   const q = search.trim().toLowerCase();

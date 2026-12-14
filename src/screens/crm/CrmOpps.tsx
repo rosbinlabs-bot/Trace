@@ -87,7 +87,14 @@ export default function CrmOpps() {
         renderBody={view === 'board' ? board : undefined}
         blank={() => ({ id: S.uid('OPP'), createdAt: S.TODAY_ISO, stage: 'Discovery', probability: C.STAGE_PROB.Discovery, months: 12, billing: 'Monthly', contactIds: [] })}
         afterSave={r => askDoc(r, snap.current[r.id])}
-        canDelete={r => !proposals.list.some(p => p.oppId === r.id) && !mous.list.some(m => m.oppId === r.id)}
+        deleteGuard={r => {
+          if (linked(r)) return { block: `This deal was pushed to onboarding as project ${r.projectId}. Use "Remove from Project Master" first, then delete the deal.` };
+          const ps = proposals.list.filter(p => p.oppId === r.id), ms = mous.list.filter(m => m.oppId === r.id);
+          return {
+            extra: ps.length || ms.length ? `Its ${ps.length} proposal(s) and ${ms.length} MoU(s) will be deleted too.` : '',
+            after: () => { ps.forEach(p => proposals.remove(p.id)); ms.forEach(m => mous.remove(m.id)); },
+          };
+        }}
         beforeSave={(r) => { if (r.stage === 'Won') r.probability = 100; if (r.stage === 'Lost') r.probability = 0; }}
         tiles={list => {
           const open = list.filter(C.openOpp);
