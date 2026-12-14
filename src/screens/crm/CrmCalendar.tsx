@@ -16,6 +16,12 @@ const addMin = (t: string, n: number) => { const [h, m] = (t || '10:00').split('
 const diffMin = (a: string, b: string) => { const f = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; }; return f(b) - f(a); };
 const durText = (m: number) => m <= 0 ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
 const initials = (n: string) => (n || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+// Non-working days: every Sunday, the 2nd Saturday and the 4th Saturday of the month.
+const offDay = (iso: string): string => {
+  const [y, m, d] = iso.split('-').map(Number); const dow = new Date(y, m - 1, d).getDay();
+  if (dow === 0) return 'Sunday'; if (dow === 6) { const n = Math.ceil(d / 7); if (n === 2) return '2nd Saturday'; if (n === 4) return '4th Saturday'; }
+  return '';
+};
 const stripOwn = (e: any) => { const { own, ...r } = e; return r; };
 
 // CRM calendar: your follow-ups and meetings (with start / end time, who is invited and their Yes / No / Maybe replies),
@@ -131,8 +137,9 @@ export default function CrmCalendar() {
           <div key={ym} className="grid grid-cols-7 gap-1">
             {cells.map((d, i) => d ? (
               <button key={d} onClick={() => setSel(d)} style={{ animation: `cell-in .35s ${Math.min(i, 41) * 11}ms both` }}
-                className={`min-h-[84px] text-left rounded-lg border p-1.5 transition-colors ${d === sel ? 'border-brand-400 bg-brand-50/50' : 'border-slate-100 hover:border-slate-300 bg-white'}`}>
-                <div className={`text-xs mb-1 ${d === today ? 'inline-flex w-5 h-5 items-center justify-center rounded-full bg-brand-500 text-white' : 'text-slate-500'}`}>{Number(d.slice(8))}</div>
+                title={offDay(d) ? `Non-working day (${offDay(d)})` : undefined}
+                className={`min-h-[84px] text-left rounded-lg border p-1.5 transition-colors ${offDay(d) ? 'border-red-400 ring-1 ring-red-200 ' : ''}${d === sel ? (offDay(d) ? 'bg-brand-50/50' : 'border-brand-400 bg-brand-50/50') : (offDay(d) ? 'bg-red-50/30' : 'border-slate-100 hover:border-slate-300 bg-white')}`}>
+                <div className="flex items-center justify-between"><div className={`text-xs mb-1 ${d === today ? 'inline-flex w-5 h-5 items-center justify-center rounded-full bg-brand-500 text-white' : offDay(d) ? 'text-red-500' : 'text-slate-500'}`}>{Number(d.slice(8))}</div>{offDay(d) && <span className="text-[9px] text-red-400 -mt-1">Off</span>}</div>
                 {(byDate[d] || []).slice(0, 2).map(e => { const st = e.own ? statusLine(e) : null; return (
                   <div key={e.id} className={`text-[10px] rounded px-1 py-0.5 mb-0.5 truncate ${st ? st.pill : (TONE[e.type] || TONE.Other)} ${st?.strike ? 'line-through' : ''}`}>{e.startTime ? S.fmtClock(e.startTime) + ' ' : ''}{e.title}</div>); })}
                 {(byDate[d] || []).length > 2 && <div className="text-[10px] text-slate-400">+{(byDate[d] || []).length - 2} more</div>}
@@ -141,11 +148,12 @@ export default function CrmCalendar() {
           </div>
           <div className="flex flex-wrap items-center gap-3 mt-3 text-[11px] text-slate-500">
             {Object.values(S.CRM_EVENT_STATUS).map(s => <span key={s.label} className="inline-flex items-center gap-1.5"><span className={`w-2.5 h-2.5 rounded-sm ${s.bar}`} />{s.label}</span>)}
+            <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm border-2 border-red-400" />Non-working day (Sunday, 2nd and 4th Saturday)</span>
             <span className="text-slate-400">Completed, cancelled and rescheduled events are struck through.</span>
           </div>
         </S.Card>
         <S.Card className="p-4 lg:sticky lg:top-4" style={{ animation: 'dash-rise .5s .2s both' }}>
-          <div className="flex items-center justify-between mb-2"><div className="text-sm font-semibold text-slate-800">{fmtDate(sel)}</div>{canEdit && <button onClick={() => openNew(sel)} className="text-xs text-brand-600 hover:underline">+ Add</button>}</div>
+          <div className="flex items-center justify-between mb-2"><div className="text-sm font-semibold text-slate-800">{fmtDate(sel)}{offDay(sel) && <span className="ml-2 text-[10px] font-medium px-1.5 py-0.5 rounded border border-red-300 text-red-600 align-middle">Non-working · {offDay(sel)}</span>}</div>{canEdit && <button onClick={() => openNew(sel)} className="text-xs text-brand-600 hover:underline">+ Add</button>}</div>
           {!dayList.length && <div className="text-xs text-slate-400 py-6 text-center">Nothing on this day.</div>}
           <div className="space-y-2.5">
             {dayList.map((e, i) => {
