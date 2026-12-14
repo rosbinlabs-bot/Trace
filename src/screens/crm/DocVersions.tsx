@@ -60,7 +60,7 @@ export function DocPrompt({ kind, opp, moved, onClose, onDone }: { kind: 'propos
   };
   return (
     <Modal title={moved ? `${opp.name} moved to ${kind === 'proposal' ? 'Proposal' : 'MoU'}: upload the ${label}` : `Upload ${cur ? 'a new version of the' : 'the'} ${label}`}
-      sub={`This will be saved as v${next} with today's date and time. Earlier versions are kept and cannot be deleted.`} onClose={onClose}
+      sub={`This will be saved as v${next} with today's date and time. Earlier versions are kept.`} onClose={onClose}
       footer={<><Btn kind="ghost" onClick={onClose}>{moved ? 'Skip for now' : 'Cancel'}</Btn><Btn onClick={go} disabled={busy}>{busy ? 'Uploading…' : `Upload ${label} v${next}`}</Btn></>}>
       <div className="space-y-3">
         {kind === 'mou' && !cur && (

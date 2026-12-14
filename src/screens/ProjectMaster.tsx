@@ -36,6 +36,18 @@ export default function ProjectMaster(){
     setForm({ _key:S.uid('KEY'), id:'', name:'', client:'', category:'', industry:'', noOfSbu:'', consultingCategory:'', engagement:(settings.engagementTypes&&settings.engagementTypes[0])||'Fixed Scope', start:S.TODAY_ISO, end:S.TODAY_ISO, monthlyFee:0, directCost:0, team:[], guests:[], clients:[], clientLocation:'', clientWebsite:'', clientSoftware:[], status:'Yet to Start', priority:'Medium', billing:'Monthly', billingDueDate:'', completion:0, risk:'Low', margin:0, paymentStatus:'Pending', visitsMonth:0, visitsTotal:0, confirmed:false, extension:null, specialRequest:null, paymentReceipts:[] });
     setIsNew(true); setExtChooser(false); setReqMenuOpen(false);
   };
+  // Only a Super Admin (L1) can delete a project. Billing, phase and monthly-plan data for it go with it.
+  const deleteProject = () => {
+    if (!form || isNew || !S.isSuperAdmin(myEmail, admin)) return;
+    const label = `${form.id || ''}${form.name ? ' - ' + form.name : ''}`;
+    if (!window.confirm(`Delete project "${label}"?\n\nThis PERMANENTLY removes the project together with its invoices, payment history, Phase Management data and Monthly Plan. This cannot be undone.`)) return;
+    const typed = window.prompt(`To confirm, type the MoU No. of this project (${form.id || ''}):`);
+    if (typed === null || typed.trim() !== String(form.id || '').trim()) { if (typed !== null) window.alert('MoU No. did not match. Nothing was deleted.'); return; }
+    setRows(rs => rs.filter(r => r._key !== form._key));
+    setInvoices((is: any[]) => (is || []).filter(i => i.project !== form.id));
+    logActivity({ module:'Project Master', action:`Deleted project "${label}"` });
+    close();
+  };
   const close = () => { setForm(null); setIsNew(false); setExtChooser(false); setReqMenuOpen(false); };
 
   // Deep link from a notification click (shared.tsx's notificationTarget, e.g. "Billing Due Soon") —
@@ -881,6 +893,9 @@ export default function ProjectMaster(){
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                {!isNew && iAmSuperAdmin && (
+                  <button onClick={deleteProject} className="text-sm px-3 py-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 mr-auto">Delete project</button>
+                )}
                 {role==='admin' && form.confirmed && (
                   <button onClick={()=>setF('confirmed', false)} className="text-sm px-3 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">Unlock</button>
                 )}
