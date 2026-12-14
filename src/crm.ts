@@ -9,7 +9,7 @@ export const CRM_KEYS = {
 } as const;
 
 export const LEAD_STAGES = ['New', 'Contacted', 'Qualified', 'Lost'];
-export const OPP_STAGES = ['Discovery', 'Proposal', 'Negotiation', 'MoU', 'Won', 'Lost'];
+export const OPP_STAGES = ['Discovery', 'Proposal', 'Negotiation', 'MoU', 'Won', 'Lost', 'Future prospects'];
 export const PROPOSAL_STATUS = ['Draft', 'Sent', 'Negotiating', 'Accepted', 'Rejected'];
 export const MOU_STATUS = ['Draft', 'Sent', 'Negotiating', 'Signed', 'Expired'];
 export const LEAD_SOURCES = ['Referral', 'Website', 'LinkedIn', 'Event', 'Cold outreach', 'Existing client', 'Other'];
@@ -18,7 +18,7 @@ export const BILLING_TYPES = ['Monthly', 'One Time', 'Phase Wise'];
 
 export const STAGE_TONE: Record<string, string> = {
   New: 'bg-slate-100 text-slate-600', Contacted: 'bg-blue-100 text-blue-700', Qualified: 'bg-emerald-100 text-emerald-700', Lost: 'bg-red-100 text-red-700',
-  Discovery: 'bg-slate-100 text-slate-600', Proposal: 'bg-blue-100 text-blue-700', Negotiation: 'bg-amber-100 text-amber-700', MoU: 'bg-violet-100 text-violet-700', Won: 'bg-emerald-100 text-emerald-700',
+  Discovery: 'bg-slate-100 text-slate-600', Proposal: 'bg-blue-100 text-blue-700', Negotiation: 'bg-amber-100 text-amber-700', MoU: 'bg-violet-100 text-violet-700', Won: 'bg-emerald-100 text-emerald-700', 'Future prospects': 'bg-cyan-100 text-cyan-700',
   Draft: 'bg-slate-100 text-slate-600', Sent: 'bg-blue-100 text-blue-700', Negotiating: 'bg-amber-100 text-amber-700', Accepted: 'bg-emerald-100 text-emerald-700', Rejected: 'bg-red-100 text-red-700',
   Signed: 'bg-emerald-100 text-emerald-700', Expired: 'bg-red-100 text-red-700', Active: 'bg-emerald-100 text-emerald-700', Inactive: 'bg-slate-100 text-slate-500',
 };
@@ -42,10 +42,11 @@ export const addMonths = (iso: string, n: number): string => {
 // Opportunity weighted value for the pipeline total: value x months x probability.
 export const dealValue = (o: any) => (Number(o?.monthlyFee) || 0) * (Number(o?.months) || 0);
 export const weightedValue = (o: any) => Math.round(dealValue(o) * ((Number(o?.probability) || 0) / 100));
-export const openOpp = (o: any) => o && o.stage !== 'Won' && o.stage !== 'Lost';
+// Won, Lost and Future prospects are not part of the live pipeline.
+export const openOpp = (o: any) => o && o.stage !== 'Won' && o.stage !== 'Lost' && o.stage !== 'Future prospects';
 
 // Default win probability per stage (used when a new opportunity is created or its stage is dragged).
-export const STAGE_PROB: Record<string, number> = { Discovery: 15, Proposal: 35, Negotiation: 60, MoU: 85, Won: 100, Lost: 0 };
+export const STAGE_PROB: Record<string, number> = { Discovery: 15, Proposal: 35, Negotiation: 60, MoU: 85, Won: 100, Lost: 0, 'Future prospects': 5 };
 
 // Why a deal cannot be pushed to Project Master yet. Empty string = ready.
 export const pushBlockers = (opp: any, mouNo: any, existingIds: any[]): string => {

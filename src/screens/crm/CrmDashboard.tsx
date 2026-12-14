@@ -102,7 +102,7 @@ export default function CrmDashboard() {
   allLeads.filter(l => (l.stage === 'New' || l.stage === 'Contacted') && l.createdAt && dayDiff(today, l.createdAt) >= 14).forEach(l => attention.push({ text: `Lead ${l.name} has been ${l.stage.toLowerCase()} for ${dayDiff(today, l.createdAt)} days`, go: '/crmleads', tone: 'text-slate-600' }));
 
   const upcoming = C.calendarEvents({ events, opps: allOpps, proposals: allProposals, mous: allMous }).filter(e => e.date && e.date >= today && dayDiff(e.date, today) <= 14 && (!e.own || S.crmEventStatus(e) === 'Upcoming')).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
-  const dealStages = C.OPP_STAGES.filter(s => s !== 'Lost').map(s => { const l = opps.filter(o => o.stage === s); return { l: s, v: sum(l), sub: `${l.length} deal${l.length === 1 ? '' : 's'}` }; });
+  const dealStages = C.OPP_STAGES.filter(s => s !== 'Lost' && s !== 'Future prospects').map(s => { const l = opps.filter(o => o.stage === s); return { l: s, v: sum(l), sub: `${l.length} deal${l.length === 1 ? '' : 's'}` }; });
 
   const sourceRows = count(leads, 'source').slice(0, 7);
   const reachedMou = opps.filter(o => o.stage === 'MoU' || o.stage === 'Won').length;

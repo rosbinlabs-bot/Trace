@@ -105,6 +105,7 @@ export default function CrmOpps() {
           return [
             { l: 'Open deals', v: String(open.length), bar: 'bg-blue-400' },
             { l: 'MoU value', v: fmtMoney(list.filter(o => o.stage === 'MoU').reduce((a, o) => a + C.dealValue(o), 0)), bar: 'bg-violet-400', sub: `${list.filter(o => o.stage === 'MoU').length} deal(s) at MoU stage` },
+            { l: 'Future prospects', v: String(list.filter(o => o.stage === 'Future prospects').length), bar: 'bg-cyan-400', sub: `Potential value ${fmtMoney(list.filter(o => o.stage === 'Future prospects').reduce((a, o) => a + C.dealValue(o), 0))}` },
             { l: 'Won value', v: fmtMoney(list.filter(o => o.stage === 'Won').reduce((a, o) => a + C.dealValue(o), 0)), bar: 'bg-emerald-400', sub: `${list.filter(o => o.stage === 'Won').length} won · ${list.filter(o => o.stage === 'Lost').length} lost` },
           ];
         }}
@@ -119,6 +120,7 @@ export default function CrmOpps() {
           { k: 'startDate', label: 'Planned start', type: 'date' }, { k: 'endDate', label: 'Planned end', type: 'date' },
           { k: 'owner', label: 'Deal owner (Rosbin)', span: 2 },
           { k: 'lostReason', label: 'Why was it lost?', type: 'textarea', show: r => r.stage === 'Lost' },
+          { k: 'revisitOn', label: 'Revisit on', type: 'date', show: r => r.stage === 'Future prospects' },
           { k: 'notes', label: 'Notes', type: 'textarea' },
         ]}
         cols={[

@@ -32,10 +32,10 @@ export function Stepper({ value, steps, onChange }: { value: string; steps: stri
   return (
     <div className="flex items-stretch gap-1">
       {steps.map((st, i) => {
-        const lost = st === 'Lost', on = st === value, past = idx > -1 && i < idx && !lost && value !== 'Lost';
+        const lost = st === 'Lost', future = st === 'Future prospects', on = st === value, past = idx > -1 && i < idx && !lost && value !== 'Lost' && value !== 'Future prospects';
         return (
           <button key={st} type="button" onClick={() => onChange(st)}
-            className={`flex-1 min-w-0 px-2 py-2 rounded-lg text-xs font-medium border transition-all truncate ${on ? (lost ? 'bg-red-500 text-white border-transparent' : 'bg-brand-500 text-white border-transparent shadow-sm') : past ? 'bg-brand-50 text-brand-700 border-brand-100' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}`}>{st}</button>
+            className={`flex-1 min-w-0 px-2 py-2 rounded-lg text-xs font-medium border transition-all truncate ${on ? (lost ? 'bg-red-500 text-white border-transparent' : future ? 'bg-cyan-600 text-white border-transparent' : 'bg-brand-500 text-white border-transparent shadow-sm') : past ? 'bg-brand-50 text-brand-700 border-brand-100' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}`}>{st}</button>
         );
       })}
     </div>
@@ -112,7 +112,7 @@ export function ProductPricing({ rec, setRec, products, mode }: { rec: any; setR
 }
 
 const useProducts = (ctx: any): P.Product[] => (Array.isArray(ctx?.admin?.[P.PRODUCTS_KEY]) ? ctx.admin[P.PRODUCTS_KEY] : []);
-const STAGE_TONE_BTN = (o: string) => o === 'Lost' ? 'bg-red-500 text-white' : 'bg-brand-500 text-white';
+const STAGE_TONE_BTN = (o: string) => o === 'Lost' ? 'bg-red-500 text-white' : o === 'Future prospects' ? 'bg-cyan-600 text-white' : 'bg-brand-500 text-white';
 
 export function LeadForm({ rec, setRec, ctx, owners, locations }: { rec: any; setRec: (p: any) => void; ctx: any; owners: string[]; locations: string[] }) {
   const products = useProducts(ctx);
@@ -162,6 +162,8 @@ export function OppForm({ rec, setRec, ctx, owners }: { rec: any; setRec: (p: an
         <div className="text-[11px] text-slate-400 mt-1.5">Moving to Proposal or MoU asks for the document after you save.</div>
         <Lbl t={`Win probability: ${rec.probability ?? 0}%`} className="mt-3"><input type="range" min={0} max={100} step={5} className="w-full accent-brand-500" value={rec.probability ?? 0} onChange={e => setRec({ probability: Number(e.target.value) })} /></Lbl>
         {rec.stage === 'Lost' && <Lbl t="Why was it lost?" className="mt-3"><textarea rows={2} className={inputCls} value={rec.lostReason || ''} onChange={e => setRec({ lostReason: e.target.value })} /></Lbl>}
+        {rec.stage === 'Future prospects' && <div className="mt-3 rounded-lg border border-cyan-200 bg-cyan-50/50 p-3 text-xs text-cyan-800">A potential client to come back to later. It stays out of the open pipeline and the won/lost numbers.
+          <Lbl t="Revisit on" className="mt-2"><input type="date" className={inputCls} value={rec.revisitOn || ''} onChange={e => setRec({ revisitOn: e.target.value })} /></Lbl></div>}
       </Section>
       <Section title="The deal">
         <div className="grid grid-cols-2 gap-3">
