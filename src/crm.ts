@@ -1,3 +1,4 @@
+import { applyProduct } from './products';
 // CRM module (Super Admin only). Pure data rules, so they can be unit-tested.
 // Storage: one admin_data row per list ('crm:leads', 'crm:opps', ...), each an array of records with an `id`.
 // The app's normal admin_data save already merges concurrent edits by id (see merge.ts).
@@ -156,13 +157,17 @@ export function parseLeadRows(rows: any[][], opts: { owners: string[]; locations
 
 
 // ---------- Qualified lead -> Discovery opportunity (automatic) ----------
-export function oppFromLead(lead: any, today: string, newId: (p: string) => string) {
+export function oppFromLead(lead: any, today: string, newId: (p: string) => string, product?: any) {
   let contact: any = null; let cid = lead.contactId || '';
   if (lead.contactName && !cid) {
     cid = newId('CON');
     contact = { id: cid, name: lead.contactName, designation: lead.designation || '', email: lead.email || '', phone: lead.phone || '', company: lead.name, leadId: lead.id, createdAt: today };
   }
   const opp = { id: newId('OPP'), name: `${lead.name} - Consulting`, company: lead.name, leadId: lead.id, industry: lead.industry || '', stage: 'Discovery', probability: STAGE_PROB.Discovery, monthlyFee: Number(lead.estValue) || 0, months: 12, billing: 'Monthly', owner: lead.owner || '', contactIds: cid ? [cid] : [], createdAt: today };
+  if (product) {
+    const a = applyProduct(product, lead.baseValue);
+    Object.assign(opp, { productId: product.id, productName: product.name, baseValue: lead.baseValue || '', paymentTerms: a.paymentTerms, validityMonths: a.validityMonths, billing: a.billing, months: a.months, monthlyFee: Number(lead.estValue) || a.monthlyFee });
+  }
   return { contact, opp, contactId: cid };
 }
 

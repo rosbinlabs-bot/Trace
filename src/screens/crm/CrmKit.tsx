@@ -103,6 +103,8 @@ export async function uploadCrmFile(file: File) {
 // Every lead marked Qualified gets a Discovery opportunity (and a contact) automatically, once.
 export function useLeadSync() {
   const leads = useStore(C.CRM_KEYS.leads), opps = useStore(C.CRM_KEYS.opps), contacts = useStore(C.CRM_KEYS.contacts);
+  const { admin: adm } = React.useContext(S.AdminDataContext);
+  const productsList: any[] = Array.isArray(adm?.products) ? adm.products : [];
   const done = React.useRef<Set<string>>(new Set());
   React.useEffect(() => {
     const todo = leads.list.filter(l => l.stage === 'Qualified' && !l.oppId && !done.current.has(l.id));
@@ -112,7 +114,7 @@ export function useLeadSync() {
       done.current.add(l.id);
       const have = opps.list.find(o => o.leadId === l.id);
       if (have) { patch[l.id] = { oppId: have.id }; continue; }
-      const r = C.oppFromLead(l, S.TODAY_ISO, S.uid);
+      const r = C.oppFromLead(l, S.TODAY_ISO, S.uid, l.productId ? productsList.find((x: any) => x.id === l.productId) : undefined);
       newOpps.push(r.opp); if (r.contact) newContacts.push(r.contact);
       patch[l.id] = { oppId: r.opp.id, contactId: r.contactId };
     }
@@ -176,7 +178,7 @@ export function CrmList(p: {
   extra?: (rec: any, api: { setRec: (p: any) => void; close: () => void; ctx: any; save: (r?: any) => void }) => React.ReactNode;
   beforeSave?: (rec: any, isNew: boolean, ctx: any) => string | void; afterSave?: (rec: any, isNew: boolean, ctx: any) => void;
   sort?: (a: any, b: any) => number; headerRight?: React.ReactNode; renderBody?: (list: any[], api: any) => React.ReactNode | null; wide?: boolean;
-  openId?: string | null; viewToggle?: React.ReactNode; noAdd?: boolean; canDelete?: (rec: any) => boolean;
+  openId?: string | null; viewToggle?: React.ReactNode; noAdd?: boolean; canDelete?: (rec: any) => boolean; renderForm?: (rec: any, setRec: (p: any) => void, ctx: any, isNew: boolean) => React.ReactNode;
 }) {
   const store = useStore(p.storeKey);
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
@@ -251,7 +253,7 @@ export function CrmList(p: {
             {err && <span className="text-xs text-red-600 ml-2">{err}</span>}
             {!isNew && (!p.canDelete || p.canDelete(rec)) && <Btn kind="danger" className="ml-auto" onClick={del}>Delete</Btn>}
           </>}>
-          <FormFields fields={p.fields} rec={rec} setRec={setRec} ctx={ctx} />
+          {p.renderForm ? p.renderForm(rec, setRec, ctx, isNew) : <FormFields fields={p.fields} rec={rec} setRec={setRec} ctx={ctx} />}
           {!isNew && p.extra?.(rec, api)}
         </Drawer>
       )}

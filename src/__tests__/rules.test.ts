@@ -222,3 +222,22 @@ describe('products catalogue', () => {
     expect(PR.validateProduct(P(), [{ ...P(), id: 'P2', name: 'gst FILING' }])).toMatch(/already exists/);
   });
 });
+
+describe('product pricing applied to deals', () => {
+  const base = PR.blankProduct('P');
+  it('fixed one-time and retainer', () => {
+    expect(PR.applyProduct({ ...base, amount: 50000 })).toMatchObject({ monthlyFee: 50000, months: 1, billing: 'One Time', total: 50000 });
+    expect(PR.applyProduct({ ...base, amount: 30000, model: 'Retainer', billingCycle: 'Quarterly', minMonths: 6 })).toMatchObject({ monthlyFee: 10000, months: 6, billing: 'Monthly', total: 60000 });
+    expect(PR.applyProduct({ ...base, amount: 10000, model: 'Retainer' })).toMatchObject({ months: 12, total: 120000 });
+  });
+  it('% fee needs a base amount', () => {
+    const p = { ...base, pricingType: '% fee', percent: 2, percentBase: 'Funds raised' };
+    expect(PR.applyProduct(p, '')).toMatchObject({ missingBase: true, monthlyFee: 0 });
+    expect(PR.applyProduct(p, 5000000)).toMatchObject({ missingBase: false, monthlyFee: 100000, total: 100000 });
+  });
+  it('lead to opportunity carries the product price', () => {
+    const prod = { ...base, id: 'PRD1', name: 'Retainer A', amount: 20000, model: 'Retainer', minMonths: 6, paymentType: 'Advance' };
+    const r = C.oppFromLead({ id: 'L9', name: 'Z', estValue: 20000, productId: 'PRD1' }, 'd', (p: string) => p + 'x', prod);
+    expect(r.opp).toMatchObject({ productId: 'PRD1', monthlyFee: 20000, months: 6, billing: 'Monthly', paymentTerms: 'Full advance' });
+  });
+});

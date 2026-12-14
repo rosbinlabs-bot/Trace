@@ -44,3 +44,17 @@ export function validateProduct(p: Product, others: Product[]): string {
   if (p.paymentType === 'Part advance') { const x = Number(p.advancePct); if (!(x > 0 && x < 100)) return 'Enter the advance percentage (between 1 and 99).'; }
   return '';
 }
+
+export const cycleMonths = (c?: string) => ({ Monthly: 1, Quarterly: 3, 'Half-yearly': 6, Yearly: 12 } as Record<string, number>)[c || 'Monthly'] || 1;
+
+// What a product works out to as a deal: a monthly fee, a duration in months and a billing type.
+// "% fee" products need a base amount (project value, revenue ...) to work out the fee.
+export function applyProduct(p: Partial<Product>, baseValue?: number | '') {
+  const base = Number(baseValue) || 0;
+  const needsBase = p.pricingType === '% fee';
+  const perCycle = needsBase ? base * (Number(p.percent) || 0) / 100 : Number(p.amount) || 0;
+  let monthlyFee: number, months: number, billing: string;
+  if (p.model === 'Retainer') { monthlyFee = Math.round(perCycle / cycleMonths(p.billingCycle)); months = Number(p.minMonths) > 0 ? Number(p.minMonths) : 12; billing = 'Monthly'; }
+  else { monthlyFee = Math.round(perCycle); months = 1; billing = 'One Time'; }
+  return { monthlyFee, months, billing, total: monthlyFee * months, needsBase, missingBase: needsBase && !base, paymentTerms: paymentSummary(p), validityMonths: Number(p.validityMonths) || 0 };
+}

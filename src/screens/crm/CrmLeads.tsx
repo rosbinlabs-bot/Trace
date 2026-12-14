@@ -2,6 +2,7 @@ import React from 'react';
 import * as S from '../../shared';
 import * as C from '../../crm';
 import { CrmList, StagePicker, useLeadSync, Btn, fmtMoney, fmtDate, useStore } from './CrmKit';
+import { LeadForm } from './Forms';
 import ImportLeads, { downloadLeadTemplate } from './ImportLeads';
 
 export default function CrmLeads() {
@@ -63,6 +64,7 @@ export default function CrmLeads() {
         { h: 'Status', render: r => <StagePicker value={r.stage} options={C.LEAD_STAGES} onChange={v => changeStage(r, v)} /> },
         { h: 'Added', render: r => fmtDate(r.createdAt), cls: 'whitespace-nowrap' },
       ]}
+      wide renderForm={(rec, setRec, ctx) => <LeadForm rec={rec} setRec={setRec} ctx={ctx} owners={owners} locations={locations} />}
       extra={rec => (
         <div className="mt-5 rounded-xl border border-slate-200 p-4 bg-slate-50 text-sm text-slate-600">
           {rec.oppId ? 'This lead is Qualified, so its opportunity is already on the Opportunities page (Discovery stage).'

@@ -4,6 +4,7 @@ import * as S from '../../shared';
 import * as C from '../../crm';
 import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore, useLeadSync } from './CrmKit';
 import { DocPrompt, DocHistory } from './DocVersions';
+import { OppForm } from './Forms';
 import ConvertDeal from './ConvertDeal';
 
 export default function CrmOpps() {
@@ -17,6 +18,8 @@ export default function CrmOpps() {
   const [overStage, setOverStage] = React.useState('');
   const [prompt, setPrompt] = React.useState<any>(null);
   useLeadSync();
+  const { team } = React.useContext(S.TeamDataContext);
+  const ownerNames: string[] = React.useMemo(() => (team || []).filter((m: any) => !m.status || m.status === 'Active').map((m: any) => m.name).filter(Boolean).sort((a: string, b: string) => a.localeCompare(b)), [team]);
   const { projects, setProjects } = React.useContext(S.ProjectsDataContext) as any;
   const { logActivity } = React.useContext(S.ActivityLogContext);
   // A deal counts as pushed only while its project still exists in Project Master.
@@ -94,6 +97,7 @@ export default function CrmOpps() {
             { l: 'Won value', v: fmtMoney(list.filter(o => o.stage === 'Won').reduce((a, o) => a + C.dealValue(o), 0)), bar: 'bg-emerald-400', sub: `${list.filter(o => o.stage === 'Won').length} won · ${list.filter(o => o.stage === 'Lost').length} lost` },
           ];
         }}
+        wide renderForm={(rec, setRec, ctx) => <OppForm rec={rec} setRec={setRec} ctx={ctx} owners={ownerNames} />}
         fields={[
           { k: 'name', label: 'Opportunity name', required: true, span: 2 }, { k: 'company', label: 'Company', required: true }, { k: 'industry', label: 'Industry' },
           { k: 'category', label: 'Consulting category', type: 'select', options: ctx => ((ctx.settings?.consultingCategories?.length ? ctx.settings.consultingCategories : []) as string[]).map(c => ({ v: c, l: c })) },
