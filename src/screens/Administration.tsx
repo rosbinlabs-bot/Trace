@@ -351,8 +351,12 @@ function DeptAccessCard({ canEdit }: { canEdit: boolean }){
   const setEveryone = (d: S.AccessDept, v: boolean) => save(withDepts(m.departments.map(x => x.id === d.id ? { ...x, everyone: v } : x)), `${d.name}: everyone mapped = ${v ? 'yes' : 'no'}`);
   const mapDesig = (d: S.AccessDept, des: string, level: string) => { const cur = { ...(m.designations[d.id] || {}) }; if (level) cur[des] = level; else delete cur[des]; save({ designations: { ...m.designations, [d.id]: cur } }, `${d.name}: designation ${des} ${level ? '= ' + level : 'unmapped'}`); };
   const memberOf = (email: string, deptId: string) => m.members.find(x => x.deptId === deptId && String(x.email || '').toLowerCase() === email.toLowerCase());
+  const isEx = (em: string, deptId: string) => m.excluded.some(x => x.deptId === deptId && String(x.email || '').toLowerCase() === em.toLowerCase());
   const mapUser = (u: any, d: S.AccessDept, on: boolean, level?: string) => { const em = String(u.email || '').toLowerCase(); const rest = m.members.filter(x => !(x.deptId === d.id && String(x.email || '').toLowerCase() === em));
-    save({ members: on ? [...rest, { email: em, deptId: d.id, level: level ?? (memberOf(em, d.id)?.level || '') }] : rest }, `${u.name} ${on ? 'mapped to' : 'removed from'} ${d.name}${on && level ? ' at ' + level : ''}`); };
+    save({ members: on ? [...rest, { email: em, deptId: d.id, level: level ?? (memberOf(em, d.id)?.level || '') }] : rest, excluded: m.excluded.filter(x => !(x.deptId === d.id && String(x.email || '').toLowerCase() === em)) }, `${u.name} ${on ? 'mapped to' : 'removed from'} ${d.name}${on && level ? ' at ' + level : ''}`); };
+  // Take someone out of a department even when they are in it by "everyone", designation or Users department.
+  const takeOut = (u: any, d: S.AccessDept) => { const em = String(u.email || '').toLowerCase();
+    save({ members: m.members.filter(x => !(x.deptId === d.id && String(x.email || '').toLowerCase() === em)), excluded: [...m.excluded.filter(x => !(x.deptId === d.id && String(x.email || '').toLowerCase() === em)), { email: em, deptId: d.id }] }, `${u.name} taken out of ${d.name}`); };
   // Fill from today's access: puts each person into Staffing and Business Development when they can already open it, so turning the switch on removes nobody by surprise.
   const fill = () => { const members: S.DeptMember[] = [...m.members];
     users.forEach(u => { if (S.deptAutoAll(u, admin)) return; const em = String(u.email || '').toLowerCase();
@@ -410,13 +414,14 @@ function DeptAccessCard({ canEdit }: { canEdit: boolean }){
                             {d.kind !== 'pms' && mem && !auto ? <select disabled={!canEdit} value={mem.level} onChange={e => mapUser(u, d, true, e.target.value)} className={chip}><option value="">level…</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{l}{d.levels[l] ? ` · ${d.levels[l]}` : ''}</option>)}</select>
                               : <span className="text-slate-500">{lv ? `${lv}${d.levels[lv] ? ' · ' + d.levels[lv] : ''}` : 'no level'}</span>}
                             <span className="text-[10px] text-slate-400 w-28 text-right">{auto ? 'automatic' : mem ? 'mapped' : via ? 'by designation' : byDept ? 'by department' : d.kind === 'pms' ? 'everyone' : ''}</span>
-                            {canEdit && mem && !auto ? <button onClick={() => mapUser(u, d, false)} title="Remove from this department" className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button> : <span className="w-3.5" />}
+                            {canEdit && !auto ? <button onClick={() => (mem && !via && !byDept && d.kind !== 'pms') ? mapUser(u, d, false) : takeOut(u, d)} title="Remove from this department" className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button> : <span className="w-3.5" />}
                           </div>))}
                         {!rows.length && <div className="text-xs text-slate-400">Nobody yet.</div>}
                       </div>
                       {canEdit && rest.length > 0 && <div className="flex items-center gap-2 mt-2"><span className="text-xs text-slate-500">{d.kind === 'pms' ? 'Give PMS to a person' : 'Add a person'}</span>
                         <select value="" onChange={e => { const u = users.find(x => (x.id || x.email) === e.target.value); if (u) mapUser(u, d, true); }} className={chip}><option value="">Pick…</option>{rest.map(u => <option key={u.id || u.email} value={u.id || u.email}>{u.name} · {u.designation || 'no designation'}</option>)}</select>
                         <span className="text-[11px] text-slate-400">{d.kind === 'pms' ? 'For a Staffing person who is below L2 but must still use PMS.' : 'then choose their level in this department. A person\'s designation (set in Users) is the same everywhere.'}</span></div>}
+                      {m.excluded.some(x => x.deptId === d.id) && <div className="mt-2 text-xs text-slate-500">Taken out: {m.excluded.filter(x => x.deptId === d.id).map(x => { const u = users.find(y => String(y.email || '').toLowerCase() === String(x.email || '').toLowerCase()); return u ? <span key={x.email} className="inline-flex items-center gap-1 mr-2 bg-amber-50 border border-amber-100 rounded-full px-2 py-0.5">{u.name}{canEdit && <button onClick={() => mapUser(u, d, false)} className="text-brand-600 hover:underline">restore</button>}</span> : null; })}</div>}
                     </div>);
                   })()}
                   {d.kind === 'pms' && <div className="text-xs text-slate-400">PMS levels (L1 to L9) and permissions are set in Users and in the permission table above. They are not changed here.</div>}

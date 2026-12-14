@@ -670,11 +670,11 @@ export const DEFAULT_ACCESS_DEPTS = (): AccessDept[] => [
   { id: 'bd', name: 'Business Development', kind: 'bd', levels: {} },
 ];
 export type DeptMember = { email: string; deptId: string; level: string };
-export const deptMapOf = (admin: any): { enabled: boolean; departments: AccessDept[]; designations: Record<string, Record<string, string>>; members: DeptMember[] } => {
+export const deptMapOf = (admin: any): { enabled: boolean; departments: AccessDept[]; designations: Record<string, Record<string, string>>; members: DeptMember[]; excluded: { email: string; deptId: string }[] } => {
   const v = admin?.[DEPT_MAP_KEY]; const base = DEFAULT_ACCESS_DEPTS();
   const saved: AccessDept[] = Array.isArray(v?.departments) ? v.departments : [];
   const departments = [...base.map(b => ({ ...b, ...(saved.find(x => x.id === b.id) || {}), kind: b.kind, levels: { ...(saved.find(x => x.id === b.id)?.levels || b.levels) } })), ...saved.filter(x => !base.some(b => b.id === x.id))];
-  return { enabled: !!v?.enabled, departments, designations: v?.designations && typeof v.designations === 'object' ? v.designations : {}, members: Array.isArray(v?.members) ? v.members : [] };
+  return { enabled: !!v?.enabled, departments, designations: v?.designations && typeof v.designations === 'object' ? v.designations : {}, members: Array.isArray(v?.members) ? v.members : [], excluded: Array.isArray(v?.excluded) ? v.excluded : [] };
 };
 const deptIdOfKind = (kind: string) => kind; // built-in departments use their kind as the id
 // Mapped automatically everywhere: Super Admin, and people at hierarchy level L1.
@@ -702,6 +702,7 @@ export const inDept = (email: string, admin: any, deptId: string): boolean => {
   const u = (admin?.users || []).find((x: any) => (x.email || '').toLowerCase() === (email || '').toLowerCase());
   if (!u || u.status !== 'Active' || u.type === 'Client') return isSuperAdmin(email, admin);
   if (deptAutoAll(u, admin)) return true;
+  if (m.excluded.some(x => x.deptId === deptId && String(x.email || '').toLowerCase() === String(u.email || '').toLowerCase())) return false; // taken out of this department on purpose
   const d = m.departments.find(x => x.id === deptId);
   const em = String(u.email || '').toLowerCase(); const des = String(u.designation || '').trim().toLowerCase();
   const mapped = (id: string) => m.members.some(x => x.deptId === id && String(x.email || '').toLowerCase() === em) || Object.keys(m.designations[id] || {}).some(x => x.trim().toLowerCase() === des) || deptByUserDept(u, m.departments.find(x => x.id === id));

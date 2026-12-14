@@ -241,4 +241,8 @@ describe('Departments & levels mapping', () => {
     expect(SH.inDept('jijin2@x.com', a, 'staffing')).toBe(true); expect(SH.inDept('jijin2@x.com', a, 'pms')).toBe(false); expect(SH.inDept('jijin2@x.com', a, 'bd')).toBe(false);
     expect(SH.inDept('manu@x.com', a, 'bd')).toBe(true); expect(SH.inDept('manu@x.com', a, 'staffing')).toBe(false); expect(SH.inDept('manu@x.com', a, 'pms')).toBe(true);
   });
+  it('a person can be taken out of a department even when "everyone", their designation or their Users department put them in', () => {
+    const a = on({ excluded: [{ email: 'dev@x.com', deptId: 'pms' }, { email: 'jijin@x.com', deptId: 'staffing' }], designations: { staffing: { Staffing: 'L3' } } });
+    expect(SH.inDept('dev@x.com', a, 'pms')).toBe(false); expect(SH.inDept('jijin@x.com', a, 'staffing')).toBe(false); expect(SH.inDept('boss@x.com', a, 'pms')).toBe(true);
+  });
 });
