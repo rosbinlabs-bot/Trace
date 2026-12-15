@@ -61,6 +61,8 @@ export default function MyWork() {
   const [showAll, setShowAll] = React.useState<Record<string, boolean>>({});
   const [deptOpen, setDeptOpen] = React.useState<Record<string, boolean>>({});
   const [reminded, setReminded] = React.useState<Record<string, boolean>>({});
+  const [view, setView] = React.useState('overview');
+  const [ovAllShown, setOvAllShown] = React.useState(false);
 
   const projById = React.useMemo(() => { const m: any = {}; projects.forEach((p: any) => { m[p.id] = p; }); return m; }, [projects]);
   const clientOf = (pid: string) => (projById[pid]?.name || 'Other') as string; // group by project name
@@ -195,6 +197,25 @@ export default function MyWork() {
   };
   const remindAll = () => waiting.filter(w => w.names.length && !reminded[w.id]).forEach(remind);
 
+  // ---------- consolidated overview (for people in two or more departments) ----------
+  const nDept = (pmsIn ? 1 : 0) + (dept.staffing ? 1 : 0) + (dept.crm ? 1 : 0);
+  const multi = nDept >= 2;
+  const tab = multi ? view : 'all';
+  const DEPT_TINT: any = { PMS: 'bg-brand-50 text-brand-700', Staffing: 'bg-violet-50 text-violet-700', CRM: 'bg-sky-50 text-sky-700' };
+  const APPROVAL_RE = /approval|confirmation|acknowledge|review|ready for you/i;
+  type OvItem = { dept: string; pri: string; title: string; sub: string; open: () => void; score: number; approval: boolean };
+  const ovAll: OvItem[] = [];
+  if (pmsIn) {
+    pending.forEach(i => ovAll.push({ dept: 'PMS', pri: i.pri, title: i.raw || i.title, sub: `${i.project} · waiting ${i.days} day${i.days === 1 ? '' : 's'}`, open: () => go(i.nav), score: i.score, approval: true }));
+    overdueTasks.forEach(i => ovAll.push({ dept: 'PMS', pri: i.pri, title: i.title, sub: `${i.project} · ${i.late} day${i.late === 1 ? '' : 's'} late`, open: () => go(i.nav), score: i.score, approval: false }));
+  }
+  ([['Staffing', dept.staffing], ['CRM', dept.crm]] as [string, DW.DeptItem[] | null][]).forEach(([d, list]) => (list || []).forEach(it => ovAll.push({ dept: d, pri: it.pri, title: it.title, sub: `${it.tag} · ${it.sub}`, open: () => navigate(it.to), score: 0, approval: APPROVAL_RE.test(it.title) })));
+  ovAll.sort((a, b) => PRI[b.pri].rank - PRI[a.pri].rank || b.score - a.score);
+  const ovCrit = ovAll.filter(x => x.pri === 'Critical');
+  const ovAppr = ovAll.filter(x => x.approval);
+  const ovOldest = Math.max(0, ...pending.map(i => i.days));
+  const deptCards = ([['PMS', pmsIn], ['Staffing', !!dept.staffing], ['CRM', !!dept.crm]] as [string, boolean][]).filter(x => x[1]).map(([d]) => ({ id: d.toLowerCase(), name: d, n: ovAll.filter(x => x.dept === d).length, crit: ovAll.filter(x => x.dept === d && x.pri === 'Critical').length }));
+
   // ---------- small pieces ----------
   const Card = ({ children, className = '', style }: any) => <div style={style} className={`bento bg-white rounded-2xl border border-slate-200 ${className}`}>{children}</div>;
   const sel = 'text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 outline-none focus:border-brand-400';
@@ -220,7 +241,7 @@ export default function MyWork() {
           <div className="text-sm text-slate-500">{greeting()}{myName ? `, ${myName.split(' ')[0]}` : ''}</div>
           <h1 className="text-2xl font-semibold text-slate-900">My Work</h1>
         </div>
-        {pmsIn && <div className="flex gap-3">
+        {pmsIn && tab !== 'overview' && (tab === 'all' || tab === 'pms') && <div className="flex gap-3">
           <Card className="flex items-center gap-3 px-4 py-2.5">
             <div className="relative"><Ring pct={health} color={healthBand.c} /><div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-slate-800"><Num n={health} /></div></div>
             <div><div className="text-sm font-semibold text-slate-800">Pending health</div><div className="text-xs" style={{ color: healthBand.c }}>{healthBand.t}</div><div className="text-[10px] text-slate-400">Counts approval ageing</div></div>
@@ -232,7 +253,86 @@ export default function MyWork() {
         </div>}
       </div>
 
-      {pmsIn && <>
+      {multi && (
+        <div className="flex flex-wrap gap-2" style={{ animation: 'pop-fade .4s both' }}>
+          {([['overview', 'Overview', ovCrit.length], ...deptCards.map(d => [d.id, d.name, d.crit])] as [string, string, number][]).map(([id, label, crit]) => (
+            <button key={id} onClick={() => setView(id)} className={`text-sm px-3.5 py-1.5 rounded-xl border transition-colors ${view === id ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-slate-600 border-slate-200 hover:border-brand-300'}`}>
+              {label}{crit > 0 && <span className={`ml-2 text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${view === id ? 'bg-white/25 text-white' : 'bg-red-100 text-red-700'}`}>{crit}</span>}
+            </button>))}
+        </div>
+      )}
+
+      {multi && view === 'overview' && (
+        <div className="space-y-5">
+          <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
+            {([['Critical', ovCrit.length, ovCrit.length ? 'text-red-600' : 'text-slate-800', ''], ['Need your approval', ovAppr.length, 'text-slate-800', ''], ['Overdue tasks', overdueTasks.length, overdueTasks.length ? 'text-amber-600' : 'text-slate-800', ''], ['Stuck with approvers', stuckOthers.length, 'text-slate-800', ''], ['Oldest approval wait', ovOldest, ovOldest >= 14 ? 'text-red-600' : 'text-slate-800', ovOldest ? ' d' : '']] as [string, number, string, string][]).map(([l, v, c, u], i) => (
+              <Card key={l} className="px-4 py-3" style={{ animation: `dash-rise .45s ${i * 50}ms both cubic-bezier(.2,.8,.2,1)` }}>
+                <div className="text-xs text-slate-500">{l}</div>
+                <div className={`text-2xl font-semibold tabular-nums ${c}`}><Num n={v} />{u}</div>
+              </Card>))}
+          </div>
+
+          <div className={`grid gap-3 ${deptCards.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+            {deptCards.map((d, i) => (
+              <button key={d.id} onClick={() => setView(d.id)} style={{ animation: `dash-rise .5s ${120 + i * 70}ms both cubic-bezier(.2,.8,.2,1)` }} className="bento text-left bg-white rounded-2xl border border-slate-200 px-4 py-3.5 flex items-center gap-3 hover:border-brand-300 hover:shadow-sm transition-all">
+                <span className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-semibold shrink-0 ${DEPT_TINT[d.name]}`}>{d.name.slice(0, 1)}</span>
+                <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-slate-800">{d.name}</span><span className="block text-xs text-slate-400">{d.n ? `${d.n} item${d.n === 1 ? '' : 's'} to look into` : 'Nothing needs you here'}</span></span>
+                {d.crit > 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold">{d.crit} critical</span>}
+                <span className="text-slate-300">›</span>
+              </button>))}
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
+            <Card className="overflow-hidden" style={{ animation: 'dash-rise .5s .25s both cubic-bezier(.2,.8,.2,1)' }}>
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <div><div className="text-sm font-semibold text-slate-800">Major things to address</div><div className="text-xs text-slate-400">Across all your departments, most urgent first.</div></div>
+                <span className="text-xs text-slate-400">{ovAll.length} item{ovAll.length === 1 ? '' : 's'}</span>
+              </div>
+              {!ovAll.length && <div className="p-10 text-center text-sm text-slate-400">You are all caught up. Nothing needs you right now.</div>}
+              {(ovAllShown ? ovAll : ovAll.slice(0, 10)).map((it, i) => (
+                <button key={i} onClick={it.open} style={{ animation: `dash-row .35s ${Math.min(i, 10) * 40}ms both ease-out` }} className={`group w-full text-left flex items-start gap-3 pl-3 pr-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors border-l-4 ${PRI[it.pri].edge}`}>
+                  <span className={`mt-0.5 text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${PRI[it.pri].c}`}>{it.pri}</span>
+                  <span className="flex-1 min-w-0"><span className="block text-sm text-slate-800">{it.title}</span><span className="block text-xs text-slate-400 truncate">{it.sub}</span></span>
+                  <span className={`mt-0.5 text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${DEPT_TINT[it.dept]}`}>{it.dept}</span>
+                  <span className="text-slate-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition-all mt-1">›</span>
+                </button>))}
+              {ovAll.length > 10 && <button onClick={() => setOvAllShown(v => !v)} className="w-full py-2.5 text-xs text-brand-600 hover:bg-slate-50">{ovAllShown ? 'Show fewer' : `Show all ${ovAll.length}`}</button>}
+            </Card>
+
+            <div className="space-y-4 lg:sticky lg:top-4">
+              <Card className="p-4" style={{ animation: 'dash-rise .5s .3s both' }}>
+                <div className="text-sm font-semibold text-slate-800">Needs your approval</div>
+                <div className="text-xs text-slate-400 mb-2">Waiting for your decision, oldest first.</div>
+                {!ovAppr.length && <div className="text-xs text-slate-400 py-2">Nothing is waiting for your approval.</div>}
+                <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                  {[...ovAppr].sort((a, b) => b.score - a.score || PRI[b.pri].rank - PRI[a.pri].rank).slice(0, 12).map((it, i) => (
+                    <button key={i} onClick={it.open} className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50">
+                      <span className="flex-1 min-w-0"><span className="block text-xs text-slate-800 truncate">{it.title}</span><span className="block text-[11px] text-slate-400 truncate">{it.sub}</span></span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${DEPT_TINT[it.dept]}`}>{it.dept}</span>
+                    </button>))}
+                </div>
+              </Card>
+
+              <Card className="p-4" style={{ animation: 'dash-rise .5s .38s both' }}>
+                <div className="text-sm font-semibold text-slate-800">Alerts</div>
+                <div className="text-xs text-slate-400 mb-2">Critical items and things that are stuck.</div>
+                {!ovCrit.length && !stuckOthers.length && <div className="text-xs text-slate-400 py-2">No alerts right now.</div>}
+                <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                  {ovCrit.slice(0, 8).map((it, i) => (
+                    <button key={i} onClick={it.open} className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50">
+                      <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                      <span className="flex-1 min-w-0"><span className="block text-xs text-slate-800 truncate">{it.title}</span><span className="block text-[11px] text-slate-400 truncate">{it.sub}</span></span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${DEPT_TINT[it.dept]}`}>{it.dept}</span>
+                    </button>))}
+                  {stuckOthers.length > 0 && pmsIn && <button onClick={() => setView('pms')} className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50"><span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" /><span className="flex-1 text-xs text-slate-800">{stuckOthers.length} of your items are stuck with approvers</span><span className="text-[11px] text-brand-600">Remind</span></button>}
+                </div>
+              </Card>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pmsIn && (tab === 'all' || tab === 'pms') && <>
       {/* Start here */}
       <div className="rounded-2xl p-4 text-white" style={{ background: 'linear-gradient(135deg,#3b5bdb 0%,#7048e8 100%)', animation: 'pop-scale .5s .05s both cubic-bezier(.2,.8,.2,1)' }}>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -374,7 +474,7 @@ export default function MyWork() {
 
       </>}
 
-      {([{ id: 'staffing', title: 'Staffing', sub: 'Client reports, approvals, visits, payrolls, billing', list: dept.staffing, tint: 'bg-violet-50 text-violet-700' }, { id: 'crm', title: 'CRM', sub: 'Proposals, MoUs, deals, leads, follow-ups', list: dept.crm, tint: 'bg-sky-50 text-sky-700' }] as { id: string; title: string; sub: string; list: DW.DeptItem[] | null; tint: string }[]).filter(d => d.list).map((d, di) => { const list = d.list as DW.DeptItem[];
+      {([{ id: 'staffing', title: 'Staffing', sub: 'Client reports, approvals, visits, payrolls, billing', list: dept.staffing, tint: 'bg-violet-50 text-violet-700' }, { id: 'crm', title: 'CRM', sub: 'Proposals, MoUs, deals, leads, follow-ups', list: dept.crm, tint: 'bg-sky-50 text-sky-700' }] as { id: string; title: string; sub: string; list: DW.DeptItem[] | null; tint: string }[]).filter(d => d.list && (tab === 'all' || tab === d.id)).map((d, di) => { const list = d.list as DW.DeptItem[];
         const o = deptOpen[d.id] ?? d.list.length > 0; const crit = d.list.filter(i => i.pri === 'Critical').length;
         return (
           <Card key={d.id} className="overflow-hidden" style={{ animation: `dash-rise .5s ${220 + di * 70}ms both cubic-bezier(.2,.8,.2,1)` }}>
