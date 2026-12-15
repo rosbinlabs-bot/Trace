@@ -538,7 +538,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
             </div>
             {!collapsed && (
               <div>
-                <div className="font-semibold text-slate-800 text-sm leading-tight">Trace PMT</div>
+                <div className="font-semibold text-slate-800 text-sm leading-tight">Trace</div>
                 <div className="text-[10px] text-slate-400 leading-tight">Powered By Rosbin Labs</div>
               </div>
             )}
