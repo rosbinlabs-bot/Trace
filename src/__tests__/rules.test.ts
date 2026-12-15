@@ -265,6 +265,28 @@ describe('service details', () => {
   });
 });
 
+describe('product mapping for the BD team', () => {
+  const base = PR.blankProduct('P');
+  const prods = [{ ...base, id: 'a', name: 'Audit Pack' }, { ...base, id: 'b', name: 'Site staff', dept: 'Staffing' }, { ...base, id: 'c', name: 'Old', active: false }];
+  const admin: any = { productMap: { 'bd@x.com': ['a', 'b', 'c'] } };
+  it('reads a person\'s mapped products by lower-case email, empty when none', () => {
+    expect(PR.mappedProductIds(admin, 'BD@x.com')).toEqual(['a', 'b', 'c']);
+    expect(PR.mappedProductIds(admin, 'other@x.com')).toEqual([]);
+    expect(PR.mappedProductIds({}, 'bd@x.com')).toEqual([]);
+  });
+  it('L1 is not limited; others get only their mapped set', () => {
+    expect(PR.allowedProductSet(admin, 'bd@x.com', true)).toBeNull();
+    expect([...(PR.allowedProductSet(admin, 'bd@x.com', false) as Set<string>)]).toEqual(['a', 'b', 'c']);
+    expect([...(PR.allowedProductSet(admin, 'other@x.com', false) as Set<string>)]).toEqual([]);
+  });
+  it('the picker lists active mapped products, plus the one already on the record', () => {
+    expect(PR.pickableProducts(prods, new Set(['a', 'c']), undefined).map(p => p.id)).toEqual(['a']);
+    expect(PR.pickableProducts(prods, new Set(['a']), 'b').map(p => p.id)).toEqual(['a', 'b']);
+    expect(PR.pickableProducts(prods, new Set(), undefined)).toEqual([]);
+    expect(PR.pickableProducts(prods, null, undefined).map(p => p.id)).toEqual(['a', 'b']);
+  });
+});
+
 describe('product pricing applied to deals', () => {
   const base = PR.blankProduct('P');
   it('fixed one-time and retainer', () => {

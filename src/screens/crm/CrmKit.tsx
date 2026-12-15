@@ -209,7 +209,8 @@ export function CrmList(p: {
   const { settings } = React.useContext(S.SettingsContext);
   const { team } = React.useContext(S.TeamDataContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
-  const ctx = { admin, patchAdmin, settings, team };
+  const { email: myEmail } = React.useContext(S.CurrentUserContext) as any;
+  const ctx = { admin, patchAdmin, settings, team, email: myEmail, isL1: S.isL1(myEmail, admin) };
   const [search, setSearch] = React.useState('');
   const [chip, setChip] = React.useState('All');
   const [month, setMonth] = React.useState<string>(S.TODAY_ISO.slice(0, 7)); // 'YYYY-MM' or 'all'

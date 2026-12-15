@@ -52,8 +52,8 @@ export function Hero({ title, sub, right }: { title: string; sub?: string; right
 }
 
 // Pick a product or service; its price is applied to the form automatically.
-export function ProductPricing({ rec, setRec, products, mode }: { rec: any; setRec: (p: any) => void; products: P.Product[]; mode: 'lead' | 'opp' }) {
-  const list = products.filter(p => p.active || p.id === rec.productId);
+export function ProductPricing({ rec, setRec, products, mode, allowed = null }: { rec: any; setRec: (p: any) => void; products: P.Product[]; mode: 'lead' | 'opp'; allowed?: Set<string> | null }) {
+  const list = P.pickableProducts(products, allowed, rec.productId);
   const sel = products.find(p => p.id === rec.productId);
   const feeKey = mode === 'lead' ? 'estValue' : 'monthlyFee';
   const patchFor = (p: P.Product | undefined, base: any) => {
@@ -68,7 +68,7 @@ export function ProductPricing({ rec, setRec, products, mode }: { rec: any; setR
   return (
     <>
       {!list.length
-        ? <div className="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-3">No products yet. Add them in <b>Administration → Products</b>, then pick one here to fill the price automatically. You can still type a fee below.</div>
+        ? <div className="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-3">{allowed && products.some(p => p.active) ? 'No products are mapped to you yet. Ask an administrator to map them in Administration → Roles & Permissions → Product mapping. You can still type a fee below.' : <>No products yet. Add them in <b>Administration → Products</b>, then pick one here to fill the price automatically. You can still type a fee below.</>}</div>
         : <div className="grid grid-cols-2 gap-2">
           {list.map(p => {
             const on = p.id === rec.productId;
@@ -110,6 +110,8 @@ export function ProductPricing({ rec, setRec, products, mode }: { rec: any; setR
   );
 }
 
+// People who are not L1 can pick only the products mapped to them (Administration -> Roles & Permissions -> Product mapping).
+const useAllowed = (ctx: any): Set<string> | null => P.allowedProductSet(ctx?.admin, ctx?.email || '', !!ctx?.isL1);
 const useProducts = (ctx: any): P.Product[] => (Array.isArray(ctx?.admin?.[P.PRODUCTS_KEY]) ? ctx.admin[P.PRODUCTS_KEY] : []);
 const STAGE_TONE_BTN = (o: string) => o === 'Lost' ? 'bg-red-500 text-white' : o === 'Future prospects' ? 'bg-cyan-600 text-white' : 'bg-brand-500 text-white';
 
@@ -137,7 +139,7 @@ export function LeadForm({ rec, setRec, ctx, owners, locations }: { rec: any; se
         </div>
       </Section>
       <Section title="What they need" hint="Pick the product or service. Its price and payment terms are applied for you." accent="bg-emerald-400">
-        <ProductPricing rec={rec} setRec={setRec} products={products} mode="lead" />
+        <ProductPricing rec={rec} setRec={setRec} products={products} mode="lead" allowed={useAllowed(ctx)} />
       </Section>
       <Section title="Where it stands" accent="bg-violet-400">
         <Stepper value={rec.stage || 'New'} steps={C.LEAD_STAGES} onChange={v => setRec({ stage: v })} />
@@ -175,7 +177,7 @@ export function OppForm({ rec, setRec, ctx, owners }: { rec: any; setRec: (p: an
         </div>
       </Section>
       <Section title="Product and price" hint="Pick the product or service. Fee, duration and billing are filled in for you and can be adjusted." accent="bg-emerald-400">
-        <ProductPricing rec={rec} setRec={setRec} products={products} mode="opp" />
+        <ProductPricing rec={rec} setRec={setRec} products={products} mode="opp" allowed={useAllowed(ctx)} />
       </Section>
       <Section title="Timeline" accent="bg-amber-400">
         <div className="grid grid-cols-3 gap-3">

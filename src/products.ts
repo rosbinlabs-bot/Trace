@@ -86,3 +86,17 @@ export function validateService(name: string, existing: string[], isNew: boolean
   if (isNew && existing.some(x => x.trim().toLowerCase() === name.trim().toLowerCase())) return 'A service with this name already exists in this department.';
   return '';
 }
+
+// Product mapping (Administration -> Roles & Permissions -> Product mapping): which products each BD teammate can sell.
+// Stored in admin_data key 'productMap' as { "<email>": ["<product id>", ...] }. L1 and Super Admin are never limited.
+export const PRODUCT_MAP_KEY = 'productMap';
+export const mappedProductIds = (admin: any, email: string): string[] => {
+  const m = admin?.[PRODUCT_MAP_KEY]; const v = m && !Array.isArray(m) ? m[String(email || '').toLowerCase()] : undefined;
+  return Array.isArray(v) ? v : [];
+};
+// null means no limit; otherwise only these product ids can be picked.
+export const allowedProductSet = (admin: any, email: string, unrestricted: boolean): Set<string> | null =>
+  unrestricted ? null : new Set(mappedProductIds(admin, email));
+// What shows in a lead or deal's product picker: active products the person is mapped to, plus the one already chosen on the record.
+export const pickableProducts = (products: Product[], allowed: Set<string> | null, currentId?: string): Product[] =>
+  products.filter(p => p.id === currentId || (p.active && (!allowed || allowed.has(p.id))));

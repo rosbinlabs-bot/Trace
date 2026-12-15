@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import ProductsPanel from './ProductsPanel';
+import ProductMapping from './ProductMapping';
 import * as S from '../shared';
 import * as db from '../db';
 import { DeptSetupCard, DeptTab, PmsPeopleCard, PersonCheckCard } from './DeptRoles';
@@ -211,7 +212,7 @@ function RolesPermissionsPanel(){
       </div>
 
       <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
-        {[['depts','Overview & switch'],['pms','PMS'],...S.deptMapOf(admin).departments.filter(d=>d.kind!=='pms').map(d=>['dept:'+d.id,d.kind==='bd'?`${d.name} (CRM)`:d.name]),['desig','Designations'],['ping','Ping channels'],['fb','Client Feedback']].map(([id,label])=>(
+        {[['depts','Overview & switch'],['pms','PMS'],...S.deptMapOf(admin).departments.filter(d=>d.kind!=='pms').map(d=>['dept:'+d.id,d.kind==='bd'?`${d.name} (CRM)`:d.name]),['desig','Designations'],['prodmap','Product mapping'],['ping','Ping channels'],['fb','Client Feedback']].map(([id,label])=>(
           <button key={id} onClick={()=>setRtab(id)} className={`text-xs px-3.5 py-1.5 rounded-full border transition-colors ${rtab===id?'bg-brand-500 text-white border-brand-500':'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>
         ))}
       </div>
@@ -289,6 +290,7 @@ function RolesPermissionsPanel(){
       {rtab==='depts' && <PersonCheckCard />}
       {rtab==='depts' && <PmsPeopleCard canEdit={canEditRoles} />}
       {rtab.startsWith('dept:') && (()=>{ const did=rtab.slice(5); return <DeptTab key={did} deptId={did} canEdit={canEditRoles} />; })()}
+      {rtab==='prodmap' && <ProductMapping canEdit={canEditRoles} />}
       {rtab==='ping' && <PingAccessCard canEdit={canEditRoles} />}
       {rtab==='fb' && <FeedbackAccessCard canEdit={canEditRoles} />}
     </div>
