@@ -19,6 +19,11 @@ export default function StaffWorkSummary() {
   const [week, setWeek] = React.useState(weeks[0]);
   const [tab, setTab] = React.useState<'mine' | 'team'>(required ? 'mine' : 'team');
   const [openEmail, setOpenEmail] = React.useState('');
+  const [genEmail, setGenEmail] = React.useState('');
+  const genRequired = S.workGeneralRequired(email, admin);
+  const genTeam = React.useMemo(() => S.workGeneralTeam(email, admin), [admin, email]);
+  const genPeople = [...(genRequired ? [me] : []), ...genTeam.filter(e => e !== me)];
+  const genRecOf = (em: string) => records.find(r => r.id === T.workGenId(em, week));
   const records = S.workRecords(admin);
   const recOf = (em: string, w = week) => records.find(r => r.id === T.workId(em, w));
   const allClients: any[] = Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : [];
@@ -46,9 +51,12 @@ export default function StaffWorkSummary() {
   return (
     <div className="page-crm">
       <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-        <S.SectionTitle sub="Every Monday, each Staffing teammate reports on their assigned clients. The reporting person reviews and acknowledges it. L1 is exempt.">Work Summary</S.SectionTitle>
-        <select value={week} onChange={e => setWeek(e.target.value)} className="text-sm border border-slate-200 rounded-xl px-3 py-1.5 bg-white text-slate-700">{weeks.map(w => <option key={w} value={w}>{T.workWeekLabel(w)}{w === weeks[0] ? ' (this week)' : ''}</option>)}</select>
+        <S.SectionTitle sub="Every Monday, each Staffing teammate reports on their assigned clients. L2 and L3 also file one general report. The reporting person reviews and acknowledges it. L1 is exempt.">Work Summary</S.SectionTitle>
+        <div className="flex items-center gap-2">{genRequired && <button type="button" onClick={() => setGenEmail(me)} className="text-sm px-3.5 py-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-medium shadow-sm shadow-brand-200 inline-flex items-center gap-1.5"><span className="text-base leading-none">+</span>General report</button>}
+          <select value={week} onChange={e => setWeek(e.target.value)} className="text-sm border border-slate-200 rounded-xl px-3 py-1.5 bg-white text-slate-700">{weeks.map(w => <option key={w} value={w}>{T.workWeekLabel(w)}{w === weeks[0] ? ' (this week)' : ''}</option>)}</select>
+        </div>
       </div>
+
 
       {duty.pendingWeeks.length > 0 && <div className="mb-3"><Callout tone="bad">Your report is <span className="font-semibold animate-pulse">Pending</span> for {duty.pendingWeeks.map(w => T.workWeekLabel(w)).join(', ')}.{' '}{duty.pendingWeeks.filter(w => w !== week).length > 0 && <button type="button" className="underline font-medium" onClick={() => { setWeek(duty.pendingWeeks[duty.pendingWeeks.length - 1]); setTab('mine'); }}>Go to the oldest one</button>}</Callout></div>}
 
@@ -57,7 +65,9 @@ export default function StaffWorkSummary() {
         {team.length > 0 && <button type="button" onClick={() => setTab('team')} className={`text-sm px-3.5 py-1.5 rounded-full border transition ${tab === 'team' ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>Team reports{duty.toReview.length > 0 && <span className="ml-1.5 text-[11px] px-1.5 rounded-full bg-amber-100 text-amber-700">{duty.toReview.length} to review</span>}</button>}
       </div>
 
-      {people.length === 0 && <S.Card className="p-6 text-sm text-slate-500">There is no Work Summary for you. It applies to Staffing teammates below L1 who have assigned clients, and to the people they report to.</S.Card>}
+      {people.length === 0 && genPeople.length === 0 && <S.Card className="p-6 text-sm text-slate-500">There is no Work Summary for you. It applies to Staffing teammates below L1 who have assigned clients, and to the people they report to.</S.Card>}
+
+      {duty.pendingGeneral.length > 0 && <div className="mb-3"><Callout tone="bad">Your general report is <span className="font-semibold animate-pulse">Pending</span> for {duty.pendingGeneral.map(w => T.workWeekLabel(w)).join(', ')}. Use the General report button.</Callout></div>}
 
       {people.length > 0 && <>
         <MiniTiles tiles={tiles} />
@@ -85,6 +95,24 @@ export default function StaffWorkSummary() {
         </S.Card>
       </>}
 
+      {genPeople.length > 0 && (
+        <S.Card className="overflow-hidden mt-4">
+          <div className="px-4 pt-3 pb-2 flex items-center gap-2"><span className="w-6 h-6 rounded-lg bg-violet-100 text-violet-600 flex items-center justify-center"><Ico n="doc" className="w-3.5 h-3.5" /></span><div><h3 className="text-sm font-semibold text-slate-700">General reports</h3><div className="text-[11px] text-slate-400 -mt-0.5">Overall weekly report from Staffing L2 and L3 · {T.workWeekLabel(week)}</div></div></div>
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead className="bg-slate-50 border-y border-slate-200"><tr><S.Th>Teammate</S.Th><S.Th>Vacancies</S.Th><S.Th>Filled</S.Th><S.Th>Flags</S.Th><S.Th>Reviewer</S.Th><S.Th>Status</S.Th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {genPeople.map(em => { const rec = genRecOf(em); const st = T.workState(rec); const u = (admin?.users || []).find((x: any) => String(x.email).toLowerCase() === em); const rvm = S.workReviewerOf(em, admin);
+                return (
+                  <tr key={em} onClick={() => setGenEmail(em)} className="hover:bg-slate-50 cursor-pointer">
+                    <S.Td><div className="font-medium text-slate-800">{u?.name || userName(admin, em)}{em === me ? ' (you)' : ''}</div><div className="text-[11px] text-slate-400">{u?.designation || ''}</div></S.Td>
+                    <S.Td className="tabular-nums">{st === 'Pending' ? '—' : rec.vacancies}</S.Td><S.Td className="tabular-nums">{st === 'Pending' ? '—' : rec.filled}</S.Td>
+                    <S.Td>{st === 'Pending' ? '—' : (rec.flags || []).length ? <span className="text-xs text-red-600 font-medium">⚑ {rec.flags.length}</span> : <span className="text-xs text-slate-400">None</span>}</S.Td>
+                    <S.Td className="text-xs">{rec?.review?.by || (rvm ? userName(admin, rvm) : 'Any L1')}</S.Td><S.Td><StatePill st={st} /></S.Td>
+                  </tr>); })}
+            </tbody></table></div>
+        </S.Card>)}
+
+      {genEmail && <GeneralDrawer key={genEmail + week} em={genEmail} week={week} rec={genRecOf(genEmail)} onClose={() => setGenEmail('')} upsert={upsert} logActivity={logActivity} admin={admin} me={me} myName={myName} today={today} />}
       {openRec && <ReportDrawer key={openRec.em + week} em={openRec.em} u={openRec.u} week={week} rec={openRec.rec} allClients={allClients} onClose={() => setOpenEmail('')} upsert={upsert} logActivity={logActivity} admin={admin} me={me} myName={myName} today={today} />}
     </div>
   );
@@ -162,6 +190,47 @@ function ReportDrawer({ em, u, week, rec, allClients, onClose, upsert, logActivi
       {st === 'Reviewed' && <Section title="Review" icon="check" tone="emerald"><div className="text-sm text-slate-700">{rec.review.note}</div><div className="text-xs text-slate-400 mt-1">Acknowledged by {rec.review.by} on {fmtDate(rec.review.on)}</div></Section>}
       {canReview && st === 'Submitted' && <Section title="Your review" icon="check" hint="Required before you acknowledge"><textarea rows={3} className={inputCls} placeholder="Comments, follow-ups or decisions on this report" value={note} onChange={e => setNote(e.target.value)} /></Section>}
       {clients.length === 0 && <Callout>No assigned clients for this teammate.</Callout>}
+    </Drawer>
+  );
+}
+
+function GeneralDrawer({ em, week, rec, onClose, upsert, logActivity, admin, me, myName, today }: any) {
+  const isOwner = em === me; const locked = !!rec?.review?.on; const canEdit = isOwner && !locked && S.workGeneralRequired(me, admin);
+  const canReview = S.canReviewWork(me, em, admin); const reviewer = S.workReviewerOf(em, admin);
+  const [f, setF] = React.useState<any>({ vacancies: rec?.vacancies ?? '', filled: rec?.filled ?? '', summary: rec?.summary || '', issues: rec?.issues || '', recommendations: rec?.recommendations || '', keyAccounts: rec?.keyAccounts || '', flags: rec?.flags || [] });
+  const [note, setNote] = React.useState(rec?.review?.note || ''); const [err, setErr] = React.useState('');
+  const st = T.workState(rec); const nm = userName(admin, em); const set = (p: any) => setF((x: any) => ({ ...x, ...p }));
+  const submit = () => { const e = T.workGeneralError(f); if (e) { setErr(e); return; }
+    upsert({ id: T.workGenId(em, week), kind: 'general', email: em, name: myName, week, ...f, vacancies: Number(f.vacancies), filled: Number(f.filled), submittedOn: rec?.submittedOn || today, updatedOn: today, reviewer, review: null });
+    logActivity({ module: 'Staffing', action: `General Work Summary ${T.workWeekLabel(week)}: submitted by ${myName}` }); onClose(); };
+  const acknowledge = () => { if (note.trim().length < T.WORK_MIN_TEXT) { setErr('Add a short review note before you acknowledge.'); return; }
+    upsert({ ...rec, review: { by: myName, byEmail: me, on: today, note: note.trim() } }); logActivity({ module: 'Staffing', action: `General Work Summary ${T.workWeekLabel(week)} of ${nm}: acknowledged` }); onClose(); };
+  const reopen = () => { upsert({ ...rec, review: null }); onClose(); };
+  const ro = !canEdit; const v = ro ? (rec || f) : f;
+  return (
+    <Drawer wide icon="doc" tone={st === 'Reviewed' ? 'emerald' : 'brand'} title={`General Work Summary · ${nm}`} sub={T.workWeekLabel(week)} onClose={onClose}
+      footer={<>{canEdit && <Btn onClick={submit}>{rec?.submittedOn ? 'Update report' : 'Submit report'}</Btn>}{canReview && st === 'Submitted' && <Btn onClick={acknowledge}>Acknowledge</Btn>}
+        {st === 'Reviewed' && (canReview || S.isSuperAdmin(me, admin)) && <Btn kind="ghost" onClick={reopen}>Reopen review</Btn>}<Btn kind="ghost" onClick={onClose}>Close</Btn><ErrChip>{err}</ErrChip></>}>
+      <div className="flex items-center gap-2 flex-wrap mb-3"><StatePill st={st} />{rec?.submittedOn && <span className="text-xs text-slate-500">Submitted on {fmtDate(rec.submittedOn)}</span>}<span className="text-xs text-slate-400 ml-auto">Reviewer: {reviewer ? userName(admin, reviewer) : 'Any L1'}</span></div>
+      {st === 'Pending' && ro && <Callout tone="bad">{nm} has not submitted the general report for this week.</Callout>}
+      {(canEdit || rec?.submittedOn) && <Section title="Overall position" icon="users">
+        <Grid cols={2}>
+          <L t="Total vacancies *"><input type="number" min={0} disabled={ro} className={inputCls + ' tabular-nums'} value={v.vacancies} onChange={e => set({ vacancies: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
+          <L t="Total filled *"><input type="number" min={0} disabled={ro} className={inputCls + ' tabular-nums'} value={v.filled} onChange={e => set({ filled: e.target.value === '' ? '' : Number(e.target.value) })} /></L>
+        </Grid>
+        <div className="mt-3 space-y-3">
+          <L t="Overall summary of the week *"><textarea rows={3} disabled={ro} className={inputCls} value={v.summary} onChange={e => set({ summary: e.target.value })} /></L>
+          <L t="Major issues across sites *" hint={canEdit ? 'Write "None" if there are none.' : undefined}><textarea rows={2} disabled={ro} className={inputCls} value={v.issues} onChange={e => set({ issues: e.target.value })} /></L>
+          <L t="Major recommendations by clients *" hint={canEdit ? 'Write "None" if there are none.' : undefined}><textarea rows={2} disabled={ro} className={inputCls} value={v.recommendations} onChange={e => set({ recommendations: e.target.value })} /></L>
+          <L t="Key accounts needing attention"><textarea rows={2} disabled={ro} className={inputCls} value={v.keyAccounts} onChange={e => set({ keyAccounts: e.target.value })} /></L>
+          <div><div className="text-[12px] font-medium text-slate-600 mb-1">Issue flags</div><div className="flex flex-wrap gap-1.5">
+            {ro ? ((v.flags || []).length ? v.flags.map((x: string) => <span key={x} className={`text-xs px-2.5 py-1 rounded-full border font-semibold ${FLAG_TONE}`}>⚑ {x}</span>) : <span className="text-xs text-slate-400">No flags</span>)
+              : T.WORK_FLAGS.map(x => { const on = f.flags.includes(x); return <button type="button" key={x} onClick={() => set({ flags: on ? f.flags.filter((y: string) => y !== x) : [...f.flags, x] })} className={`text-xs px-2.5 py-1 rounded-full border transition ${on ? FLAG_TONE + ' font-semibold' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}`}>{on ? '⚑ ' : ''}{x}</button>; })}
+          </div></div>
+        </div>
+      </Section>}
+      {st === 'Reviewed' && <Section title="Review" icon="check" tone="emerald"><div className="text-sm text-slate-700">{rec.review.note}</div><div className="text-xs text-slate-400 mt-1">Acknowledged by {rec.review.by} on {fmtDate(rec.review.on)}</div></Section>}
+      {canReview && st === 'Submitted' && <Section title="Your review" icon="check" hint="Required before you acknowledge"><textarea rows={3} className={inputCls} placeholder="Comments, follow-ups or decisions on this report" value={note} onChange={e => setNote(e.target.value)} /></Section>}
     </Drawer>
   );
 }

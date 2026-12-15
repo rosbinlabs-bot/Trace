@@ -498,10 +498,10 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   const [visitDone, setVisitDone] = useState(false);
   const visitSeen = (() => { try { return sessionStorage.getItem(`trace-visitprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
   const showVisitPrompt = visitItems.length > 0 && !visitDone && !visitSeen;
-  const workDuty = role === 'client' || !email ? { pendingWeeks: [] as string[], toReview: [] as any[] } : S.workDuty(email, admin);
+  const workDuty = role === 'client' || !email ? { pendingWeeks: [] as string[], pendingGeneral: [] as string[], toReview: [] as any[] } : S.workDuty(email, admin);
   const [workDone, setWorkDone] = useState(false);
   const workSeen = (() => { try { return sessionStorage.getItem(`trace-workprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
-  const showWorkPrompt = new Date(S.TODAY_ISO + 'T00:00:00Z').getUTCDay() === 1 && (workDuty.pendingWeeks.length > 0 || workDuty.toReview.length > 0) && !workDone && !workSeen && !showVisitPrompt;
+  const showWorkPrompt = new Date(S.TODAY_ISO + 'T00:00:00Z').getUTCDay() === 1 && (workDuty.pendingWeeks.length + workDuty.pendingGeneral.length > 0 || workDuty.toReview.length > 0) && !workDone && !workSeen && !showVisitPrompt;
   const myPendingItems = role === 'client' ? S.clientPendingApprovals(projects, tree) : S.myPendingApprovals(projects, tree, myProfile, admin);
 
   return (
@@ -513,7 +513,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
         : showVisitPrompt
         ? <VisitUpdatePrompt items={visitItems} clients={Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : []} email={email} onDone={() => setVisitDone(true)} />
         : showWorkPrompt
-        ? <WorkSummaryPrompt pending={workDuty.pendingWeeks} review={workDuty.toReview.length} email={email} onDone={() => setWorkDone(true)} />
+        ? <WorkSummaryPrompt pending={[...workDuty.pendingWeeks, ...workDuty.pendingGeneral]} review={workDuty.toReview.length} email={email} onDone={() => setWorkDone(true)} />
         : myPendingItems.length > 0
         ? <PendingApprovalsFlash role={role} items={myPendingItems} />
         : inactivityDays

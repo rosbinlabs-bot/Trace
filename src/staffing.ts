@@ -287,6 +287,13 @@ export const workId = (email: string, week: string) => `${(email || '').toLowerC
 // The Mondays that count as of `today`, newest first (this week plus the 3 before it, never before WORK_START).
 export const workWeeks = (today: string, n = 4): string[] => { const out: string[] = []; let w = lastMonday(today); while (out.length < n && w >= WORK_START) { out.push(w); w = addDays(w, -7); } return out; };
 export const workWeekLabel = (w: string) => `Week of ${w.slice(8)}/${w.slice(5, 7)}/${w.slice(0, 4)}`;
+export const workGenId = (email: string, week: string) => `${workId(email, week)}:general`;
+export const workGeneralError = (r: any): string => {
+  const n = (v: any) => v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0;
+  if (!n(r.vacancies)) return 'Enter the total number of vacancies (0 if none).'; if (!n(r.filled)) return 'Enter the total number filled (0 if none).';
+  for (const [k, l] of [['summary', 'the overall summary'], ['issues', 'the major issues across sites'], ['recommendations', 'the major recommendations']] as const) if (String(r[k] || '').trim().length < WORK_MIN_TEXT) return `Write ${l}, or "None".`;
+  return '';
+};
 export const workBlankRow = (clientId: string, prev?: WorkRow): WorkRow => ({ clientId, keyAccount: !!prev?.keyAccount, vacancies: '', filled: '', issues: '', recommendations: '', flags: [] });
 export const workRowError = (r: WorkRow, name: string): string => {
   const n = (v: any) => v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0;

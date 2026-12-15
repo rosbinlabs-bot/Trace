@@ -327,4 +327,14 @@ describe('Weekly Work Summary', () => {
     expect(S.staffAlertItems(admin, 'sup@x.com', '2026-12-15').some((x: any) => x.message.includes('Work Summary'))).toBe(true);
     expect(DW.staffingWork(admin, '2026-12-15', () => false, false, S.workDuty('sup@x.com', admin, '2026-12-15')).some(i => i.tag === 'Work Summary')).toBe(true);
   });
+  it('general report: for Staffing L2 and L3 only, needs totals and text, pending until submitted, reviewed by the manager or L1', () => {
+    const a: any = { ...admin, designationHierarchyLevel: { ...admin.designationHierarchyLevel, 'Ops Manager': 'L2' }, users: [...admin.users, { email: 'ops@x.com', designation: 'Ops Manager', status: 'Active', type: 'Staff', name: 'Ops' }],
+      staffAccess: { rules: [...admin.staffAccess.rules, { kind: 'designation', name: 'Ops Manager', rights: { clients: 'View' }, push: false, role: 'L2', scope: 'all' }] } };
+    expect(S.workGeneralRequired('ops@x.com', a)).toBe(true); expect(S.workGeneralRequired('inc@x.com', a)).toBe(true); expect(S.workGeneralRequired('sup@x.com', a)).toBe(false); expect(S.workGeneralRequired('boss@x.com', a)).toBe(false);
+    expect(T.workGeneralError({ vacancies: '', filled: 0, summary: 'ok', issues: 'None', recommendations: 'None' })).toMatch(/vacancies/); expect(T.workGeneralError({ vacancies: 3, filled: 1, summary: '', issues: 'None', recommendations: 'None' })).toMatch(/summary/);
+    expect(T.workGeneralError({ vacancies: 3, filled: 1, summary: 'Steady week', issues: 'None', recommendations: 'None' })).toBe('');
+    expect(S.workDuty('ops@x.com', a, '2026-12-15').pendingGeneral).toEqual(['2026-12-14']);
+    const b: any = { ...a, 'staff:worklog': [{ id: T.workGenId('ops@x.com', '2026-12-14'), kind: 'general', email: 'ops@x.com', week: '2026-12-14', submittedOn: '2026-12-14' }] };
+    expect(S.workDuty('ops@x.com', b, '2026-12-15').pendingGeneral).toEqual([]); expect(S.workDuty('boss@x.com', b, '2026-12-15').toReview.length).toBe(1);
+  });
 });

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
-import { staffAlerts as staffAlertsFn, workWeeks, workId, workState, WORK_KEY } from './staffing';
+import { staffAlerts as staffAlertsFn, workWeeks, workId, workGenId, workState, WORK_KEY } from './staffing';
 import { useNavigate } from 'react-router-dom';
 
 
@@ -915,15 +915,24 @@ export const canReviewWork = (me: string, owner: string, admin: any): boolean =>
   if (isSuperAdmin(me, admin)) return true;
   const rv = workReviewerOf(owner, admin); return rv ? rv === m : isL1(me, admin);
 };
+// The general (overall) weekly report is for Staffing L2 and L3 (not L1), whether or not they have assigned clients.
+export const workGeneralRequired = (email: string, admin: any): boolean => {
+  const u = crmUser(email, admin); if (!u || isSuperAdmin(email, admin) || isL1(email, admin)) return false;
+  if (!inDept(email, admin, 'staffing') || !staffAnyAccess(email, admin)) return false;
+  const lvl = deptLevelOf(u, admin, 'staffing') || u.level || designationHierarchyLevel(u.designation, admin) || '';
+  return lvl === 'L2' || lvl === 'L3' || staffRoleIds(email, admin).some(r => r === 'L2' || r === 'L3');
+};
+export const workGeneralTeam = (me: string, admin: any): string[] => ((admin?.users || []) as any[]).filter(u => u.status === 'Active' && u.type !== 'Client' && workGeneralRequired(u.email, admin) && (isSuperAdmin(me, admin) || isL1(me, admin) || workReviewerOf(u.email, admin) === (me || '').toLowerCase())).map(u => String(u.email).toLowerCase());
 export const workRecords = (admin: any): any[] => Array.isArray(admin?.[WORK_KEY]) ? admin[WORK_KEY] : [];
 // Teammates whose weekly report this login has to read: their direct reports, or everyone for L1 / Super Admin.
 export const workTeam = (me: string, admin: any): string[] => ((admin?.users || []) as any[]).filter(u => u.status === 'Active' && u.type !== 'Client' && workRequired(u.email, admin) && (isSuperAdmin(me, admin) || isL1(me, admin) || workReviewerOf(u.email, admin) === (me || '').toLowerCase())).map(u => String(u.email).toLowerCase());
 // What this login has to do about Work Summaries: weeks still to submit, and submitted reports waiting for their review.
-export const workDuty = (email: string, admin: any, today: string = TODAY_ISO): { pendingWeeks: string[]; toReview: any[] } => {
+export const workDuty = (email: string, admin: any, today: string = TODAY_ISO): { pendingWeeks: string[]; pendingGeneral: string[]; toReview: any[] } => {
   const me = (email || '').toLowerCase(); const recs = workRecords(admin);
   const pendingWeeks = workRequired(email, admin) ? workWeeks(today).filter(w => workState(recs.find(r => r.id === workId(me, w))) === 'Pending') : [];
-  const toReview = recs.filter(r => r.submittedOn && !r.review?.on && workRequired(r.email, admin) && canReviewWork(email, r.email, admin));
-  return { pendingWeeks, toReview };
+  const pendingGeneral = workGeneralRequired(email, admin) ? workWeeks(today).filter(w => workState(recs.find(r => r.id === workGenId(me, w))) === 'Pending') : [];
+  const toReview = recs.filter(r => r.submittedOn && !r.review?.on && (r.kind === 'general' ? workGeneralRequired(r.email, admin) : workRequired(r.email, admin)) && canReviewWork(email, r.email, admin));
+  return { pendingWeeks, pendingGeneral, toReview };
 };
 
 // Flash Messages (Administration -> Flash Messages, Super Admin only) -- announcements posted as a
@@ -3031,7 +3040,7 @@ export const staffAlertItems = (admin: any, email: string, today: string = TODAY
   if (!email || !crmUser(email, admin)) return [];
   const can = (sec: string) => staffCan(email, admin, sec, 'View'), edit = (sec: string) => staffCan(email, admin, sec, 'Edit');
   const wd = workDuty(email, admin, today);
-  return staffAlertsFn({ admin, email, today, can, edit, isL1: isL1(email, admin), inCharge: staffIsInCharge(email, admin), roles: staffRoleIds(email, admin), work: { pending: wd.pendingWeeks.length, review: wd.toReview.length } })
+  return staffAlertsFn({ admin, email, today, can, edit, isL1: isL1(email, admin), inCharge: staffIsInCharge(email, admin), roles: staffRoleIds(email, admin), work: { pending: wd.pendingWeeks.length + wd.pendingGeneral.length, review: wd.toReview.length } })
     .map(x => ({ id: x.id, type: 'Staff Alert', when: today, priority: x.priority, local: true, forEmails: [email.toLowerCase()], message: x.message, to: x.to }));
 };
 
