@@ -397,8 +397,8 @@ export const staffClientChannels = (admin: any, email: string): { id: string; na
 export const pingGroupHas = (kind: 'staffing' | 'bd', u: any, admin: any): boolean => {
   if (!u || !u.email || u.type === 'Client' || (u.status && u.status !== 'Active')) return false;
   const d = String(u.designation || '').trim();
+  if (deptMapOf(admin).enabled) return inDept(u.email, admin, kind); // with the department mapping on, only people tagged to the department (HR and Accounts too)
   if (/^hrm\b|^hr\b|human resource/i.test(d) || /^accounts?\b/i.test(d)) return true;
-  if (deptMapOf(admin).enabled) return inDept(u.email, admin, kind);
   if (kind === 'staffing' ? /staffing|key accounts|site supervisor|operations manager/i.test(d) : /^bd\b|\bbd$|business development/i.test(d)) return true;
   const ids = staffRoleIds(u.email, admin);
   if (ids.includes('L1') || ids.includes('HRM') || ids.includes('ACC')) return true;
@@ -423,6 +423,9 @@ export const pingRightUser = (id: string, u: any, admin: any): 'None' | 'View' |
     return c.status === 'Contract ended' ? 'View' : base;
   }
   if (isSuperAdmin(u.email, admin)) return 'Post';
+  // With the department mapping on, a common channel is only for people tagged to its department (Team PMS = PMS, Team Staffing = Staffing, Team BD = Business Development),
+  // whatever the saved channel list says. The list can only narrow it further (View or Post).
+  if (deptMapOf(admin).enabled) { const dept = id === TEAM_CHANNEL_ID ? 'pms' : PING_GROUPS.find(x => x.id === id)?.kind; if (dept && !inDept(u.email, admin, dept)) return 'None'; }
   const rules = pingRulesOf(admin, id);
   if (rules) {
     const des = String(u.designation || '').trim().toLowerCase(), lvl = u.level || designationHierarchyLevel(u.designation, admin) || '', em = String(u.email).toLowerCase();

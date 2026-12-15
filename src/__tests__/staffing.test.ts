@@ -261,4 +261,11 @@ describe('Departments & levels mapping', () => {
     const a: any = on({ members: [{ email: 'mgr@x.com', deptId: 'staffing', level: 'L2' }, { email: 'jijin@x.com', deptId: 'staffing', level: 'L3' }, { email: 'sup@x.com', deptId: 'staffing', level: 'L3' }], levelParent: { staffing: { L3: 'L2' } }, managers: [{ email: 'sup@x.com', deptId: 'staffing', managerEmail: 'jijin@x.com' }] });
     expect(SH.deptManagerOf('jijin@x.com', a, 'staffing')).toEqual({ email: 'mgr@x.com', by: 'level' }); expect(SH.deptManagerOf('sup@x.com', a, 'staffing')).toEqual({ email: 'jijin@x.com', by: 'person' }); expect(SH.deptManagerOf('mgr@x.com', a, 'staffing')).toBe(null);
   });
+  it('Ping common channels follow the department tags when the mapping is on (HR and Accounts too), whatever the saved list says', () => {
+    const a: any = on({ members: [{ email: 'jijin@x.com', deptId: 'staffing', level: 'L3' }], designations: {}, excluded: [{ email: 'dev@x.com', deptId: 'pms' }] });
+    a.pingAccess = { channels: { __staffing__: [{ kind: 'designation', name: 'Mgr', right: 'Post' }, { kind: 'designation', name: 'Dev', right: 'Post' }, { kind: 'designation', name: 'Staffing', right: 'Post' }] } };
+    expect(SH.pingRight('__staffing__', 'jijin@x.com', a)).toBe('Post'); expect(SH.pingRight('__staffing__', 'dev@x.com', a)).toBe('None'); expect(SH.pingRight('__staffing__', 'mgr@x.com', a)).toBe('None');
+    expect(SH.pingRight('__team__', 'dev@x.com', a)).toBe('None'); expect(SH.pingRight('__team__', 'jijin@x.com', a)).toBe('None'); expect(SH.pingRight('__team__', 'mgr@x.com', a)).toBe('Post'); expect(SH.pingRight('__bd__', 'boss@x.com', a)).toBe('Post');
+    expect(SH.pingRight('__team__', 'dev@x.com', { ...a, deptMap: { enabled: false } })).toBe('Post');
+  });
 });

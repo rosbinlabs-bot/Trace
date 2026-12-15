@@ -341,6 +341,7 @@ function PingAccessCard({ canEdit }: { canEdit: boolean }){
     <S.Card className="p-4">
       <div className="font-semibold text-slate-800 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Ping channels: who can see and post</div>
       <div className="text-xs text-slate-400 mt-0.5 mb-3">Pick people by designation, level or name for each channel. “Can post” also lets them read; “View only” lets them read but not write. Super Admin always has full access.</div>
+      <div className={`text-xs rounded-lg px-3 py-2 mb-3 border ${S.deptMapOf(admin).enabled ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>{S.deptMapOf(admin).enabled ? 'Department mapping is ON: Team PMS is only for people tagged to PMS, Team Staffing only for Staffing, Team BD only for Business Development (HR and Accounts too, unless you tag them). The lists below can only narrow this further.' : 'Department mapping is OFF, so these channels still follow the older rules. Turn on “Menu follows department mapping” (Overview & switch tab) to limit each channel to the people tagged to that department.'}</div>
       <div className="space-y-4">
         {S.PING_COMMON.map(ch => { const rules = S.pingRulesOf(admin, ch.id); const members = S.pingMembers(ch.id, admin); return (
           <div key={ch.id} className="rounded-xl border border-slate-200 overflow-hidden">
