@@ -180,8 +180,10 @@ export const Facts = ({ items }: { items: { l: string; v: any; tone?: string }[]
 export const AddLink = ({ onClick, children }: any) => <button type="button" onClick={onClick} className="mt-1 text-xs font-medium text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"><span className="w-4 h-4 rounded-full bg-brand-100 flex items-center justify-center leading-none">+</span>{children}</button>;
 export const XBtn = ({ onClick }: any) => <button type="button" title="Remove" onClick={onClick} className="w-7 h-7 shrink-0 rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 transition">×</button>;
 
+// Every person dropdown in Staffing (visitor, owner, process flow, hiring owner...) lists only Staffing people:
+// tagged to the Staffing department (when the mapping is on) AND able to open at least one Staffing page. Nobody from another department.
 export const useActiveUsers = () => {
   const { admin } = React.useContext(S.AdminDataContext);
-  return ((admin?.users || []) as any[]).filter(u => u.status === 'Active' && u.type !== 'Client');
+  return ((admin?.users || []) as any[]).filter(u => u.status === 'Active' && u.type !== 'Client' && S.inDept(u.email, admin, 'staffing') && S.staffAnyAccess(u.email, admin));
 };
 export const userName = (admin: any, email: string) => ((admin?.users || []) as any[]).find(u => (u.email || '').toLowerCase() === (email || '').toLowerCase())?.name || email || '';
