@@ -228,6 +228,30 @@ describe('products catalogue', () => {
   });
 });
 
+describe('products by department and service', () => {
+  const base = PR.blankProduct('P');
+  it('puts old products under PMS, or Staffing for staffing-type, using the old category as the service', () => {
+    expect(PR.productDept({ ...base, kind: 'Service', category: 'Audit' })).toBe('PMS');
+    expect(PR.productService({ ...base, category: 'Audit' })).toBe('Audit');
+    expect(PR.productDept({ ...base, kind: 'Staffing' })).toBe('Staffing');
+    expect(PR.productService({ ...base, kind: 'Staffing' })).toBe('Contract Staffing');
+    expect(PR.productDept({ ...base, dept: 'HPO' })).toBe('HPO');
+    expect(PR.productService({ ...base, dept: 'HPO' })).toBe('Recruitment Services');
+  });
+  it('lists services: PMS from Project Settings, others from their own list with one default each', () => {
+    expect(PR.servicesFor('PMS', undefined, ['Audit', 'Business Plan'])).toEqual(['Audit', 'Business Plan']);
+    expect(PR.servicesFor('Staffing', undefined, [])).toEqual(['Contract Staffing']);
+    expect(PR.servicesFor('HPO', {}, [])).toEqual(['Recruitment Services']);
+    expect(PR.servicesFor('HPO', { HPO: ['Recruitment Services', 'Executive Search'] }, [])).toEqual(['Recruitment Services', 'Executive Search']);
+    expect(PR.servicesFor('HPO', { HPO: [] }, [])).toEqual([]);
+  });
+  it('keeps kind Staffing only for the Staffing department', () => {
+    expect(PR.kindFor('Staffing', 'Service')).toBe('Staffing');
+    expect(PR.kindFor('HPO', 'Staffing')).toBe('Service');
+    expect(PR.kindFor('PMS', 'Product')).toBe('Product');
+  });
+});
+
 describe('product pricing applied to deals', () => {
   const base = PR.blankProduct('P');
   it('fixed one-time and retainer', () => {

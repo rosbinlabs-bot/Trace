@@ -76,7 +76,7 @@ export function ProductPricing({ rec, setRec, products, mode }: { rec: any; setR
               <button key={p.id} type="button" onClick={() => setRec(on ? patchFor(undefined, '') : patchFor(p, rec.baseValue))}
                 className={`text-left rounded-xl border p-2.5 transition-all ${on ? 'border-brand-400 bg-brand-50/60 ring-2 ring-brand-200' : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm'}`}>
                 <div className="flex items-center gap-1.5"><span className="text-sm font-medium text-slate-800 truncate flex-1">{p.name}</span>{on && <span className="text-brand-600 text-xs">✓</span>}</div>
-                <div className="text-[11px] text-slate-400">{p.kind} · {p.model}</div>
+                <div className="text-[11px] text-slate-400">{P.productDept(p)}{P.productService(p) ? ` · ${P.productService(p)}` : ''} · {p.model}</div>
                 <div className="text-xs text-slate-600 mt-1">{P.priceSummary(p)}</div>
               </button>
             );
@@ -169,7 +169,7 @@ export function OppForm({ rec, setRec, ctx, owners }: { rec: any; setRec: (p: an
           <Lbl t="Opportunity name *" className="col-span-2"><input className={`${inputCls} text-base font-medium`} value={rec.name || ''} onChange={e => setRec({ name: e.target.value })} /></Lbl>
           <Lbl t="Company *"><input className={inputCls} value={rec.company || ''} onChange={e => setRec({ company: e.target.value })} /></Lbl>
           <Lbl t="Industry"><input className={inputCls} value={rec.industry || ''} onChange={e => setRec({ industry: e.target.value })} /></Lbl>
-          <Lbl t="Consulting category"><select className={inputCls} value={rec.category || ''} onChange={e => setRec({ category: e.target.value })}><option value="">—</option>{rec.category && !cats.includes(rec.category) && <option>{rec.category}</option>}{cats.map(c => <option key={c}>{c}</option>)}</select></Lbl>
+          <Lbl t="Service"><select className={inputCls} value={rec.category || ''} onChange={e => setRec({ category: e.target.value })}><option value="">—</option>{rec.category && !cats.includes(rec.category) && <option>{rec.category}</option>}{cats.map(c => <option key={c}>{c}</option>)}</select></Lbl>
           <Lbl t="Engagement type"><select className={inputCls} value={rec.engagement || ''} onChange={e => setRec({ engagement: e.target.value })}><option value="">—</option>{rec.engagement && !engs.includes(rec.engagement) && <option>{rec.engagement}</option>}{engs.map(c => <option key={c}>{c}</option>)}</select></Lbl>
           <Lbl t="Deal owner" className="col-span-2"><select className={inputCls} value={rec.owner || ''} onChange={e => setRec({ owner: e.target.value })}><option value="">—</option>{rec.owner && !owners.includes(rec.owner) && <option>{rec.owner}</option>}{owners.map(o => <option key={o}>{o}</option>)}</select></Lbl>
         </div>

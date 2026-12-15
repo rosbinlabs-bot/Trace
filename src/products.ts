@@ -1,6 +1,11 @@
 // Products & services catalogue (Administration -> Products). Stored in admin_data key 'products'.
 export const PRODUCTS_KEY = 'products';
 export const PRODUCT_KINDS = ['Service', 'Product', 'Staffing'];
+// The three departments that sell. PMS services are the old Project Settings "Consulting Category" list;
+// Staffing and HPO keep their own service lists in admin_data key 'productServices'.
+export const DEPARTMENTS = ['PMS', 'Staffing', 'HPO'];
+export const SERVICES_KEY = 'productServices';
+export const DEFAULT_SERVICES: Record<string, string[]> = { Staffing: ['Contract Staffing'], HPO: ['Recruitment Services'] };
 export const PRICING_TYPES = ['Fixed price', '% fee'];
 export const PERCENT_BASES = ['Project value', 'Revenue achieved', 'Cost saved', 'Funds raised', 'Other'];
 export const MODELS = ['One-time', 'Retainer'];
@@ -9,12 +14,24 @@ export const PAYMENT_TYPES = ['Advance', 'After service', 'Part advance'];
 
 export type Product = {
   id: string; name: string; kind: string; category?: string; description?: string; active: boolean;
+  dept?: string; service?: string; scope?: string; deliverables?: string; exclusions?: string;
   pricingType: string; amount?: number | ''; percent?: number | ''; percentBase?: string;
   model: string; billingCycle?: string; minMonths?: number | '';
   validityMonths?: number | ''; paymentType: string; advancePct?: number | ''; notes?: string;
 };
 
 export const blankProduct = (id: string): Product => ({ id, name: '', kind: 'Service', category: '', description: '', active: true, pricingType: 'Fixed price', amount: '', percent: '', percentBase: 'Project value', model: 'One-time', billingCycle: 'Monthly', minMonths: '', validityMonths: '', paymentType: 'Advance', advancePct: '', notes: '' });
+
+// Older products have no department or service: Staffing-type goes to Staffing, the rest to PMS, with the old category as the service.
+export const productDept = (p: Partial<Product>): string => DEPARTMENTS.includes(p.dept || '') ? (p.dept as string) : (p.kind === 'Staffing' ? 'Staffing' : 'PMS');
+export const productService = (p: Partial<Product>): string => {
+  const s = String(p.service ?? p.category ?? '').trim(); if (s) return s;
+  const d = productDept(p); return d === 'PMS' ? '' : (DEFAULT_SERVICES[d] || [])[0] || '';
+};
+export const servicesFor = (dept: string, stored: any, pmsServices: string[]): string[] =>
+  dept === 'PMS' ? (pmsServices || []) : (stored && Array.isArray(stored[dept]) ? stored[dept] : DEFAULT_SERVICES[dept] || []);
+// Staffing deals are recognised elsewhere by kind === 'Staffing', so keep kind in step with the department.
+export const kindFor = (dept: string, current?: string): string => dept === 'Staffing' ? 'Staffing' : (current && current !== 'Staffing' ? current : 'Service');
 
 const inr = (n: number) => '₹' + Number(n).toLocaleString('en-IN');
 

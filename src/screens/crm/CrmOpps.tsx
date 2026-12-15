@@ -116,7 +116,7 @@ export default function CrmOpps() {
         wide renderForm={(rec, setRec, ctx) => <OppForm rec={rec} setRec={setRec} ctx={ctx} owners={ownerNames} />}
         fields={[
           { k: 'name', label: 'Opportunity name', required: true, span: 2 }, { k: 'company', label: 'Company', required: true }, { k: 'industry', label: 'Industry' },
-          { k: 'category', label: 'Consulting category', type: 'select', options: ctx => ((ctx.settings?.consultingCategories?.length ? ctx.settings.consultingCategories : []) as string[]).map(c => ({ v: c, l: c })) },
+          { k: 'category', label: 'Service', type: 'select', options: ctx => ((ctx.settings?.consultingCategories?.length ? ctx.settings.consultingCategories : []) as string[]).map(c => ({ v: c, l: c })) },
           { k: 'engagement', label: 'Engagement type', type: 'select', options: ctx => ((ctx.settings?.engagementTypes || ['Fixed Scope', 'Retainer']) as string[]).map(c => ({ v: c, l: c })) },
           { k: 'stage', label: 'Stage', type: 'select', options: C.OPP_STAGES }, { k: 'probability', label: 'Win probability (%)', type: 'number' },
           { k: 'monthlyFee', label: 'Monthly fee (₹)', type: 'number' }, { k: 'months', label: 'Duration (months)', type: 'number' },

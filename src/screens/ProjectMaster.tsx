@@ -372,7 +372,7 @@ export default function ProjectMaster(){
         <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 border-b border-slate-200"><tr>
-            <S.Th>MoU No.</S.Th><S.Th>Project</S.Th><S.Th>Consulting Category</S.Th><S.Th>Project Members</S.Th>
+            <S.Th>MoU No.</S.Th><S.Th>Project</S.Th><S.Th>Service</S.Th><S.Th>Project Members</S.Th>
             <S.Th>
               <span className="inline-flex items-center gap-1">
                 Monthly Fee
@@ -479,7 +479,7 @@ export default function ProjectMaster(){
               <S.TierF label="Category" value={form.category} canEdit={canEdit} onChange={v=>setF('category',v)} tiers={CATEGORY_TIERS} />
               <S.IndustryF label="Industry" value={form.industry} canEdit={canEdit} onChange={v=>setF('industry',v)} industries={INDUSTRIES} onAddIndustry={addIndustry} />
               <S.NumF label="No. Of SBU" value={form.noOfSbu} canEdit={canEdit} onChange={v=>setF('noOfSbu',v)} />
-              <S.PeopleF label="Consulting Category" value={form.consultingCategory} canEdit={canEdit} onChange={v=>setF('consultingCategory',v)} people={CONSULTING_CATEGORIES} />
+              <S.PeopleF label="Service" value={form.consultingCategory} canEdit={canEdit} onChange={v=>setF('consultingCategory',v)} people={CONSULTING_CATEGORIES} />
               <S.SelF label="Engagement Type" value={form.engagement} canEdit={canEdit} onChange={v=>setF('engagement',v)} opts={ENGAGEMENTS} />
               <S.DateF label="Start Date" value={form.start} canEdit={canEdit} onChange={v=>setF('start',v)} />
               <S.DateF label="End Date" value={form.end} canEdit={canEdit} onChange={v=>setF('end',v)} />
