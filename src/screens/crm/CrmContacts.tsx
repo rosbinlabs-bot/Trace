@@ -1,4 +1,3 @@
-import React from 'react';
 import * as S from '../../shared';
 import * as C from '../../crm';
 import { CrmList, useStore } from './CrmKit';

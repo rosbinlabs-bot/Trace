@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { MonthNav, Drawer, Btn, ErrChip, Section, Grid, Seg, Callout, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
+import { MonthNav, Drawer, Btn, ErrChip, Section, Grid, Seg, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
 
 export default function StaffDeployment() {
   const { admin } = React.useContext(S.AdminDataContext);

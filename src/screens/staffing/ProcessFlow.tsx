@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { Section, Btn, ErrChip, userName } from './StaffKit';
+import { Section, Btn, userName } from './StaffKit';
 
 const ROLE_TONE: Record<string, string> = { L1: 'bg-violet-100 text-violet-700', L2: 'bg-indigo-100 text-indigo-700', L3: 'bg-sky-100 text-sky-700', L4: 'bg-emerald-100 text-emerald-700', L5: 'bg-amber-100 text-amber-700', BD: 'bg-pink-100 text-pink-700', ACC: 'bg-teal-100 text-teal-700', HRM: 'bg-slate-200 text-slate-700' };
 

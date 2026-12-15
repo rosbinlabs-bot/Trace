@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { MonthNav, Drawer, Modal, Btn, ErrChip, Section, Grid, Seg, Callout, Facts, Ico, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
+import { MonthNav, Drawer, Modal, Btn, ErrChip, Section, Grid, Callout, Facts, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
 
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 

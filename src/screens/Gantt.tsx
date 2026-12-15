@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
+import React, { useState, useMemo } from 'react';
 import * as S from '../shared';
 
 const LABEL_W = 'w-36'; // phase-name column; kept separate from AVATAR_W so both share LABEL_REM below

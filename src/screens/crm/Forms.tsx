@@ -1,5 +1,4 @@
 import React from 'react';
-import * as S from '../../shared';
 import * as C from '../../crm';
 import * as P from '../../products';
 import { inputCls, fmtMoney } from './CrmKit';

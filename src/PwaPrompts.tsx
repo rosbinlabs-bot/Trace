@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as P from './pwa';
 
 // Two small, dismissible banners shown only AFTER sign-in (Shell mounts this), on phones/tablets:

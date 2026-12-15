@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import ProductsPanel from './ProductsPanel';
 import * as S from '../shared';
 import * as db from '../db';

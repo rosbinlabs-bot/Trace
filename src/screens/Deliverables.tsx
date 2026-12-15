@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
+import React, { useState } from 'react';
 import * as S from '../shared';
 
 export default function Deliverables(){

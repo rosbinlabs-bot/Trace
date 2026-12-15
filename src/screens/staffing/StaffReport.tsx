@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as T from '../../staffing';
-import { MonthNav, Drawer, Btn, ErrChip, Section, Callout, Facts, Ico, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
+import { MonthNav, Drawer, Btn, ErrChip, Section, Callout, Facts, MiniTiles, inputCls, fmtDate, L, useStaffStore, useStaffCap, userName } from './StaffKit';
 
 const inr = (n: number) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 const FLAG: any = { bad: 'bg-red-50 border-red-100 text-red-700', warn: 'bg-amber-50 border-amber-100 text-amber-800', ok: 'bg-emerald-50 border-emerald-100 text-emerald-800' };
