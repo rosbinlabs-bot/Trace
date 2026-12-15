@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import * as S from '../shared';
+import * as PW from '../planWindow';
 // jsPDF + jspdf-autotable (~445KB together) are dynamically imported inside exportPdf() below,
 // not statically here -- a static import made this screen's own chunk 445KB even for the vast
 // majority of visits that never click Export PDF. Deferring the fetch to the moment it's actually
@@ -81,6 +82,12 @@ export default function MonthlyPlan(){
   const draftEdit = role === 'admin' || (S.capAtLeast(monthlyPlanCap, 'Edit') && S.isOnProjectTeam(projMeta, myProfile?.name));
   const canEdit = isFinal ? role === 'admin' : isPending ? iAmApprover : draftEdit;
   const readOnly = !canEdit;
+
+  // Monthly status window: a Final plan reopens for STATUS updates only, from the 1st to the 3rd of the next month.
+  // Same people who can edit the plan today; everything else stays frozen. After the 3rd it locks again by itself.
+  const win = PW.statusWindow(monthKey, S.TODAY_ISO);
+  const canStatus = isFinal && win.open && draftEdit;
+  const statusMissed = isFinal && PW.statusMissed(monthKey, S.TODAY_ISO, planData.statusUpdatedAt, activities);
 
   const phases = tree[activeProj] || [];
 
@@ -195,6 +202,12 @@ export default function MonthlyPlan(){
     setNewActivity('');
   };
   const removeActivity = (id: string) => { if (canEdit) { const r = activities.find((x: any) => x.id === id); setPlanData((pd: any) => ({ ...pd, activities: (pd.activities || []).filter((r: any) => r.id !== id) })); logActivity({ module: 'Monthly Plan', action: `Removed activity "${r?.activity || id}"`, project: projMeta.name }); } };
+  const patchStatus = (id: string, status: string) => {
+    if (!canEdit && !canStatus) return;
+    const r = activities.find((x: any) => x.id === id);
+    setPlanData((pd: any) => ({ ...pd, statusUpdatedAt: S.TODAY_ISO, statusUpdatedBy: myProfile?.name || myEmail, activities: (pd.activities || []).map((x: any) => x.id === id ? { ...x, status } : x) }));
+    if (canStatus && !canEdit) logActivity({ module: 'Monthly Plan', action: `Updated status of "${r?.activity || id}" to ${status} in the ${S.monthLabel(monthKey)} plan`, project: projMeta.name });
+  };
   const patchActivity = (id: string, patch: any) => { if (canEdit) setPlanData((pd: any) => ({ ...pd, activities: (pd.activities || []).map((r: any) => r.id === id ? { ...r, ...patch } : r) })); };
 
   const addObjective = () => { if (canEdit && !isFinal) { setPlanData((pd: any) => ({ ...pd, objectives: [...(pd.objectives || []), { id: S.uid('OBJ'), text: '', dueInHouse: '', dueClient: '' }] })); logActivity({ module: 'Monthly Plan', action: 'Added a major objective', project: projMeta.name }); } };
@@ -344,12 +357,12 @@ export default function MonthlyPlan(){
                 ) : r.onsite}
               </td>
               <td style={{ ...cellBase, textAlign: 'center' }}>
-                {canEdit ? (
+                {(canEdit || canStatus) ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'center' }}>
-                    <select aria-label={`Status for ${dateIso}`} className={S.deliveryStatusColor(r.status)} style={{ ...plainField, width: 'auto', textAlign: 'center', borderRadius: 4, padding: '1px 4px' }} value={r.status} onChange={(e) => patchActivity(r.id, { status: e.target.value })}>
+                    <select aria-label={`Status for ${dateIso}`} className={S.deliveryStatusColor(r.status)} style={{ ...plainField, width: 'auto', textAlign: 'center', borderRadius: 4, padding: '1px 4px' }} value={r.status} onChange={(e) => patchStatus(r.id, e.target.value)}>
                       {S.DELIVERY_STATUS_OPTS.map((o) => <option key={o}>{o}</option>)}
                     </select>
-                    <button onClick={() => removeActivity(r.id)} title="Remove" aria-label={`Remove activity for ${dateIso}`} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#999', fontSize: 12, lineHeight: 1 }}>×</button>
+                    {canEdit && <button onClick={() => removeActivity(r.id)} title="Remove" aria-label={`Remove activity for ${dateIso}`} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#999', fontSize: 12, lineHeight: 1 }}>×</button>}
                   </span>
                 ) : <S.Badge cls={S.deliveryStatusColor(r.status)}>{r.status}</S.Badge>}
               </td>
@@ -388,6 +401,7 @@ export default function MonthlyPlan(){
               <div className="text-sm font-medium text-slate-700 w-40 text-center">{S.monthLabel(monthKey)}</div>
               <button onClick={() => shiftMonth(1)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50">›</button>
               {monthKey !== S.monthKeyOf() && <button onClick={() => setMonthKey(S.monthKeyOf())} className="text-xs text-brand-600 hover:text-brand-700 ml-1">This Month</button>}
+              {statusMissed && <S.Badge cls="bg-amber-100 text-amber-700">Status not updated</S.Badge>}
               {confirmStatus !== 'Draft' && (
                 <S.Badge cls={isFinal ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}>
                   {isFinal ? 'Final' : `Pending approval · ${pendingApproverName || S.designationForLevel(pendingLevel || '', admin) || pendingLevel}`}
@@ -410,6 +424,11 @@ export default function MonthlyPlan(){
             </div>
           </div>
 
+          {isFinal && win.open && (
+            <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+              <b>Open for status update until {fmtDDMY(win.closesOn)}.</b> {canStatus ? 'Update the status of each activity. Nothing else in this plan can be changed.' : 'The project team can update the status of each activity. Nothing else can be changed.'} It locks again on its own after that.
+            </div>
+          )}
           <S.Card className="p-5 mb-4">
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
               <div><div className="text-xs text-slate-400">Activities This Month</div><div className="font-medium">{total}</div></div>
