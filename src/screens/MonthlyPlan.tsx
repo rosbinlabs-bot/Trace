@@ -243,6 +243,8 @@ export default function MonthlyPlan(){
   const total = activities.length;
   // Deliverables = activities that come from a Milestone / Sub Task in Phase Management (the rest are added by hand).
   const deliverableCount = activities.filter((r: any) => !!r.sourceId).length;
+  // Onsites = number of different dates in the month that have at least one activity marked Onsite.
+  const onsiteDays = new Set(activities.filter((r: any) => r.onsite === 'Onsite' && r.date).map((r: any) => r.date)).size;
   const doneCount = activities.filter((r: any) => r.status === 'Done').length;
   const pendingCount = activities.filter((r: any) => r.status === 'Pending').length;
 
@@ -409,9 +411,10 @@ export default function MonthlyPlan(){
           </div>
 
           <S.Card className="p-5 mb-4">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
               <div><div className="text-xs text-slate-400">Activities This Month</div><div className="font-medium">{total}</div></div>
               <div><div className="text-xs text-slate-400">Deliverables</div><div className="font-medium">{deliverableCount} of {total}</div></div>
+              <div><div className="text-xs text-slate-400">Onsites</div><div className="font-medium">{onsiteDays} {onsiteDays === 1 ? 'day' : 'days'}</div></div>
               <div><div className="text-xs text-slate-400">Done</div><S.Badge cls={S.deliveryStatusColor('Done')}>{doneCount} of {total}</S.Badge></div>
               <div><div className="text-xs text-slate-400">Pending</div><S.Badge cls={S.deliveryStatusColor('Pending')}>{pendingCount} of {total}</S.Badge></div>
             </div>
