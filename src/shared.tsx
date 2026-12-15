@@ -1617,6 +1617,7 @@ export const NAV = [
     { id:'calendar', label:'Calendar' },
     { id:'onsites', label:'Onsites' },
     { id:'approvals', label:'Client Approval' },
+    { id:'portal', label:'Client Portal' },
     { id:'documents', label:'Document Mgmt' },
     { id:'doclibrary', label:'Document Library' },
     { id:'risks', label:'Risk Management' },
@@ -1641,9 +1642,8 @@ export const NAV = [
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
   ]},
-  { group:'People & Client', items:[
+  { group:'People', items:[
     { id:'team', label:'Team Management' },
-    { id:'portal', label:'Client Portal' },
   ]},
   { group:'System', items:[
     { id:'admin', label:'Administration' },

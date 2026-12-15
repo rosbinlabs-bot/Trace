@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../shared';
 import * as DW from '../deptWork';
+import * as T from '../staffing';
 
 // "My Work": everything waiting on the signed-in person, grouped by project, ranked by priority,
 // with ageing analysis and a plain, rule-based recommended action on every row.
@@ -155,11 +156,18 @@ export default function MyWork() {
   const clearAll = () => { setFClient('All'); setFType('All'); setFPri('All'); setFBucket(null); };
   const isOpen = (name: string, idx: number) => open[name] === undefined ? (idx === 0 || filtering) : open[name];
 
-  // Other departments (Staffing, CRM): shown to the COO (L1) and Super Admin only, limited to the pages they have rights on.
+  // Each person sees only the departments they are tagged to (PMS, Staffing, CRM), limited to the pages they have rights on.
+  // A person who sees only their assigned Staffing clients gets work for those clients only.
+  const pmsIn = !!myEmail && S.inDept(myEmail, admin, 'pms');
   const dept = React.useMemo(() => {
-    if (!myEmail || !S.isL1(myEmail, admin)) return null;
+    if (!myEmail) return { staffing: null as DW.DeptItem[] | null, crm: null as DW.DeptItem[] | null };
     const sCan = (sec: string) => S.staffCan(myEmail, admin, sec, 'View'), cCan = (sec: string) => S.crmCan(myEmail, admin, sec, 'View');
-    return { staffing: DW.staffingWork(admin, S.TODAY_ISO, sCan, S.staffCan(myEmail, admin, 'billing', 'View')), crm: DW.crmWork(admin, S.TODAY_ISO, cCan, myEmail) };
+    let ad: any = admin; const ids = S.staffClientIds(myEmail, admin);
+    if (ids !== null) {
+      const ok = (id: any) => ids.includes(String(id)); const pick = (k: string, f: (r: any) => any) => ({ [k]: (Array.isArray(admin?.[k]) ? admin[k] : []).filter((r: any) => ok(f(r))) });
+      ad = { ...admin, ...pick(T.STAFF_KEYS.clients, r => r.id), ...pick(T.STAFF_KEYS.onboarding, r => r.id), ...pick(T.STAFF_KEYS2.openings, r => r.clientId), ...pick(T.STAFF_KEYS2.visits, r => r.clientId), ...pick(T.STAFF_KEYS2.invoices, r => r.clientId), ...pick(T.STAFF_KEYS2.receipts, r => r.clientId), ...pick(T.STAFF_KEYS2.reports, r => r.clientId), ...pick(T.STAFF_KEYS2.payrolls, r => String(r.id || '').split(':')[0]) };
+    }
+    return { staffing: S.staffAnyAccess(myEmail, admin) ? DW.staffingWork(ad, S.TODAY_ISO, sCan, S.staffCan(myEmail, admin, 'billing', 'View')) : null, crm: S.crmAnyAccess(myEmail, admin) ? DW.crmWork(admin, S.TODAY_ISO, cCan, myEmail) : null };
   }, [admin, myEmail]);
   const go = (n: any) => navigate('/phases', { state: { projectId: n.projectId, phaseId: n.phaseId, msId: n.msId, stId: n.stId } });
 
@@ -212,7 +220,7 @@ export default function MyWork() {
           <div className="text-sm text-slate-500">{greeting()}{myName ? `, ${myName.split(' ')[0]}` : ''}</div>
           <h1 className="text-2xl font-semibold text-slate-900">My Work</h1>
         </div>
-        <div className="flex gap-3">
+        {pmsIn && <div className="flex gap-3">
           <Card className="flex items-center gap-3 px-4 py-2.5">
             <div className="relative"><Ring pct={health} color={healthBand.c} /><div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-slate-800"><Num n={health} /></div></div>
             <div><div className="text-sm font-semibold text-slate-800">Pending health</div><div className="text-xs" style={{ color: healthBand.c }}>{healthBand.t}</div><div className="text-[10px] text-slate-400">Counts approval ageing</div></div>
@@ -221,9 +229,10 @@ export default function MyWork() {
             <div className="relative"><Ring pct={onTrack} color="#3b5bdb" /><div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-slate-800"><Num n={onTrack} /></div></div>
             <div><div className="text-sm font-semibold text-slate-800">On track</div><div className="text-xs text-slate-500">{tasks.length - overdueTasks.length} of {tasks.length} tasks</div><div className="text-[10px] text-slate-400">Not overdue</div></div>
           </Card>
-        </div>
+        </div>}
       </div>
 
+      {pmsIn && <>
       {/* Start here */}
       <div className="rounded-2xl p-4 text-white" style={{ background: 'linear-gradient(135deg,#3b5bdb 0%,#7048e8 100%)', animation: 'pop-scale .5s .05s both cubic-bezier(.2,.8,.2,1)' }}>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -363,7 +372,9 @@ export default function MyWork() {
         </div>
       )}
 
-      {dept && [{ id: 'staffing', title: 'Staffing', sub: 'Client reports, approvals, visits, payrolls, billing', list: dept.staffing, tint: 'bg-violet-50 text-violet-700' }, { id: 'crm', title: 'CRM', sub: 'Proposals, MoUs, deals, leads, follow-ups', list: dept.crm, tint: 'bg-sky-50 text-sky-700' }].map((d, di) => {
+      </>}
+
+      {([{ id: 'staffing', title: 'Staffing', sub: 'Client reports, approvals, visits, payrolls, billing', list: dept.staffing, tint: 'bg-violet-50 text-violet-700' }, { id: 'crm', title: 'CRM', sub: 'Proposals, MoUs, deals, leads, follow-ups', list: dept.crm, tint: 'bg-sky-50 text-sky-700' }] as { id: string; title: string; sub: string; list: DW.DeptItem[] | null; tint: string }[]).filter(d => d.list).map((d, di) => { const list = d.list as DW.DeptItem[];
         const o = deptOpen[d.id] ?? d.list.length > 0; const crit = d.list.filter(i => i.pri === 'Critical').length;
         return (
           <Card key={d.id} className="overflow-hidden" style={{ animation: `dash-rise .5s ${220 + di * 70}ms both cubic-bezier(.2,.8,.2,1)` }}>
@@ -381,6 +392,7 @@ export default function MyWork() {
               </button>))}</div>}
           </Card>);
       })}
+      {!pmsIn && !dept.staffing && !dept.crm && <Card className="p-6 text-sm text-slate-500">You are not tagged to a department yet, so there is nothing to show here. Ask an administrator to map you in Administration → Roles & Permissions.</Card>}
     </div>
   );
 }
