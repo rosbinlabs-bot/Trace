@@ -252,6 +252,19 @@ describe('products by department and service', () => {
   });
 });
 
+describe('service details', () => {
+  it('needs a name, and a new name must be unique in the department (any case)', () => {
+    expect(PR.validateService(' ', [], true)).toMatch(/name/);
+    expect(PR.validateService('audit', ['Audit', 'Business Plan'], true)).toMatch(/already exists/);
+    expect(PR.validateService('Audit', ['Audit'], false)).toBe('');
+    expect(PR.validateService('Executive Search', ['Recruitment Services'], true)).toBe('');
+  });
+  it('keys details by department and name, blank form is active', () => {
+    expect(PR.serviceInfoKey('HPO', 'Recruitment Services')).toBe('HPO|Recruitment Services');
+    expect(PR.blankServiceInfo()).toMatchObject({ active: true, description: '', owner: '' });
+  });
+});
+
 describe('product pricing applied to deals', () => {
   const base = PR.blankProduct('P');
   it('fixed one-time and retainer', () => {

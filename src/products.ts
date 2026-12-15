@@ -5,6 +5,7 @@ export const PRODUCT_KINDS = ['Service', 'Product', 'Staffing'];
 // Staffing and HPO keep their own service lists in admin_data key 'productServices'.
 export const DEPARTMENTS = ['PMS', 'Staffing', 'HPO'];
 export const SERVICES_KEY = 'productServices';
+export const SERVICE_INFO_KEY = 'productServiceInfo'; // details of each service, keyed "Department|Service name"
 export const DEFAULT_SERVICES: Record<string, string[]> = { Staffing: ['Contract Staffing'], HPO: ['Recruitment Services'] };
 export const PRICING_TYPES = ['Fixed price', '% fee'];
 export const PERCENT_BASES = ['Project value', 'Revenue achieved', 'Cost saved', 'Funds raised', 'Other'];
@@ -74,4 +75,14 @@ export function applyProduct(p: Partial<Product>, baseValue?: number | '') {
   if (p.model === 'Retainer') { monthlyFee = Math.round(perCycle / cycleMonths(p.billingCycle)); months = Number(p.minMonths) > 0 ? Number(p.minMonths) : 12; billing = 'Monthly'; }
   else { monthlyFee = Math.round(perCycle); months = 1; billing = 'One Time'; }
   return { monthlyFee, months, billing, total: monthlyFee * months, needsBase, missingBase: needsBase && !base, paymentTerms: paymentSummary(p), validityMonths: Number(p.validityMonths) || 0 };
+}
+
+// A service is a name (kept in the department's service list) plus its details (kept in 'productServiceInfo').
+export type ServiceInfo = { name: string; description: string; targetClients: string; scope: string; deliverables: string; duration: string; owner: string; notes: string; active: boolean };
+export const serviceInfoKey = (dept: string, name: string) => `${dept}|${name}`;
+export const blankServiceInfo = (): Omit<ServiceInfo, 'name'> => ({ description: '', targetClients: '', scope: '', deliverables: '', duration: '', owner: '', notes: '', active: true });
+export function validateService(name: string, existing: string[], isNew: boolean): string {
+  if (!name.trim()) return 'Enter the service name.';
+  if (isNew && existing.some(x => x.trim().toLowerCase() === name.trim().toLowerCase())) return 'A service with this name already exists in this department.';
+  return '';
 }
