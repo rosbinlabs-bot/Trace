@@ -56,10 +56,12 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
   const list = P.pickableProducts(products, allowed, rec.productId);
   const sel = products.find(p => p.id === rec.productId);
   const feeKey = mode === 'lead' ? 'estValue' : 'monthlyFee';
+  // On a lead, estimated revenue only makes sense for PMS products (Staffing and HPO are priced differently). Deals always show it.
+  const showRev = mode === 'opp' || !sel || P.productDept(sel) === 'PMS';
   const patchFor = (p: P.Product | undefined, base: any) => {
     if (!p) return { productId: '', productName: '', paymentTerms: '', baseValue: '' };
     const a = P.applyProduct(p, base);
-    const out: any = { productId: p.id, productName: p.name, baseValue: base ?? '', paymentTerms: a.paymentTerms, validityMonths: a.validityMonths, [feeKey]: a.missingBase ? '' : a.monthlyFee };
+    const out: any = { productId: p.id, productName: p.name, baseValue: base ?? '', paymentTerms: a.paymentTerms, validityMonths: a.validityMonths, [feeKey]: a.missingBase || (mode === 'lead' && P.productDept(p) !== 'PMS') ? '' : a.monthlyFee };
     if (mode === 'opp') Object.assign(out, { months: a.months, billing: a.billing });
     return out;
   };
@@ -87,7 +89,7 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
           <input type="number" min={0} className={inputCls} value={rec.baseValue ?? ''} onChange={e => setRec(patchFor(sel, e.target.value === '' ? '' : Number(e.target.value)))} />
         </Lbl>
       )}
-      <div className="grid grid-cols-3 gap-2 mt-3">
+      {showRev && <div className="grid grid-cols-3 gap-2 mt-3">
         <Lbl t={mode === 'lead' ? 'Fee per month (₹)' : 'Fee per month (₹)'} className={mode === 'lead' ? 'col-span-3' : ''}>
           <input type="number" min={0} className={inputCls} value={rec[feeKey] ?? ''} onChange={e => setRec({ [feeKey]: e.target.value === '' ? '' : Number(e.target.value) })} />
         </Lbl>
@@ -95,8 +97,8 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
           <Lbl t="Months"><input type="number" min={1} className={inputCls} value={rec.months ?? ''} onChange={e => setRec({ months: e.target.value === '' ? '' : Number(e.target.value) })} /></Lbl>
           <Lbl t="Billing"><select className={inputCls} value={rec.billing || 'Monthly'} onChange={e => setRec({ billing: e.target.value })}>{C.BILLING_TYPES.map(b => <option key={b}>{b}</option>)}</select></Lbl>
         </>}
-      </div>
-      <div className="mt-3 rounded-xl bg-gradient-to-r from-slate-800 to-slate-700 text-white px-4 py-3 flex items-center gap-4">
+      </div>}
+      {showRev ? <div className="mt-3 rounded-xl bg-gradient-to-r from-slate-800 to-slate-700 text-white px-4 py-3 flex items-center gap-4">
         <div className="flex-1 min-w-0">
           <div className="text-[10px] uppercase tracking-wider text-slate-300">{mode === 'opp' ? 'Deal value' : 'Estimated value'}</div>
           <div className="text-xl font-semibold tabular-nums">{fmtMoney(total)}</div>
@@ -106,6 +108,7 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
           {a?.missingBase && <div className="text-amber-300">Enter the amount to price it</div>}
         </div>
       </div>
+      : <div className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-500">Estimated revenue is not captured on a {sel ? P.productDept(sel) : ''} lead. It is priced when the lead becomes a deal.{a?.paymentTerms ? <div className="mt-1">{a.paymentTerms}</div> : null}</div>}
     </>
   );
 }
