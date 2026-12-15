@@ -15,6 +15,7 @@ const AUTO_ANIM_PATHS = ['/admin', '/approvals', '/budget', '/changes', '/delive
 import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 import PingLauncher from './PingLauncher';
+import * as ST from './staffing';
 
 // Every screen below is only needed once a session exists AND the person navigates to it, so each is
 // its own lazily-fetched chunk instead of being bundled into the one script every visitor has to
@@ -270,6 +271,27 @@ function PendingApprovalsFlash({ role, items }: { role: string; items: any[] }) 
   );
 }
 
+// Asked once per browser session: Staffing visits whose date has passed with no update (not completed, rescheduled or cancelled with a remark yet).
+function VisitUpdatePrompt({ items, clients, email, onDone }: { items: any[]; clients: any[]; email: string; onDone: () => void }) {
+  const navigate = useNavigate();
+  const close = (go?: boolean) => { try { sessionStorage.setItem(`trace-visitprompt:${email.toLowerCase()}:${S.TODAY_ISO}`, '1'); } catch { /* private mode */ } onDone(); if (go) navigate('/staffvisits'); };
+  const name = (id: string) => clients.find((c: any) => c.id === id)?.name || 'Client';
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[100] p-4">
+      <S.Card className="max-w-md w-full p-5 shadow-2xl">
+        <div className="flex items-center gap-2.5 mb-1">
+          <span className="w-9 h-9 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0"><S.Icon name="calendar" className="w-4 h-4" /></span>
+          <div className="font-semibold text-slate-800">Update your client visits</div>
+          <S.Badge cls="bg-red-100 text-red-700 ml-auto">{items.length}</S.Badge>
+        </div>
+        <div className="text-xs text-slate-500 mb-3">The date has passed for {items.length === 1 ? 'this visit' : 'these visits'} and nothing is recorded yet. Mark each one completed, rescheduled or cancelled, with a proper remark. Until then {items.length === 1 ? 'it shows' : 'they show'} as Pending in red.</div>
+        <div className="max-h-[40vh] overflow-y-auto space-y-1.5 mb-4">{items.map((v: any) => <div key={v.id} className="flex items-center justify-between gap-2 text-sm rounded-lg px-3 py-2 border bg-red-50 border-red-200"><span className="truncate text-slate-700">{name(v.clientId)}</span><span className="text-xs text-red-600 font-medium whitespace-nowrap animate-pulse">{S.TODAY_ISO > v.date ? `${ST.daysBetween(v.date, S.TODAY_ISO)}d late` : 'due'} · {v.date}</span></div>)}</div>
+        <div className="flex gap-2"><button onClick={() => close(true)} className="flex-1 bg-brand-600 hover:bg-brand-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium transition-colors">Update now</button><button onClick={() => close()} className="px-4 py-2.5 text-sm rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">Later</button></div>
+      </S.Card>
+    </div>
+  );
+}
+
 // One-time "you've been away" welcome-back notice -- shown when App.tsx's session-start effect finds
 // the account's last login was more than S.INACTIVITY_NOTICE_DAYS days ago. Same shape/precedence slot
 // as FlashMessageGate/PendingApprovalsFlash above (Shell renders exactly one of the three at a time),
@@ -451,6 +473,10 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   const eventItems = role === 'client' || !S.notifSetting(admin, 'CRM Event Reminder', 'teammates', 'inApp') ? [] : S.crmEventReminders(admin, email);
   const [evtFlashDone, setEvtFlashDone] = useState(false);
   const evtFlashSeenToday = (() => { try { return localStorage.getItem(`trace-evtflash:${email.toLowerCase()}`) === S.TODAY_ISO; } catch { return false; } })();
+  const visitItems = role === 'client' || !email || !S.staffCan(email, admin, 'visits', 'View') ? [] : ST.reportsPending(Array.isArray(admin?.['staff:visits']) ? admin['staff:visits'] : [], email, S.TODAY_ISO);
+  const [visitDone, setVisitDone] = useState(false);
+  const visitSeen = (() => { try { return sessionStorage.getItem(`trace-visitprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
+  const showVisitPrompt = visitItems.length > 0 && !visitDone && !visitSeen;
   const myPendingItems = role === 'client' ? S.clientPendingApprovals(projects, tree) : S.myPendingApprovals(projects, tree, myProfile, admin);
 
   return (
@@ -459,6 +485,8 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
         ? <FlashMessageGate admin={admin} myProfile={myProfile} patchAdmin={patchAdmin} role={role} />
         : eventItems.length > 0 && !evtFlashDone && !evtFlashSeenToday
         ? <EventReminderFlash items={eventItems} email={email} onDone={() => setEvtFlashDone(true)} />
+        : showVisitPrompt
+        ? <VisitUpdatePrompt items={visitItems} clients={Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : []} email={email} onDone={() => setVisitDone(true)} />
         : myPendingItems.length > 0
         ? <PendingApprovalsFlash role={role} items={myPendingItems} />
         : inactivityDays
@@ -467,7 +495,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
       <GlobalSearch role={role} />
       <IdleGuard days={7} onSignOut={onSignOut} />
       {/* Daily "Have you made onsite?" check-in -- teammates only, and only once no announcement / approvals / welcome-back pop-up is up. */}
-      {role !== 'client' && announcementQueue.length === 0 && myPendingItems.length === 0 && !inactivityDays && <OnsitePrompt />}
+      {role !== 'client' && announcementQueue.length === 0 && !showVisitPrompt && myPendingItems.length === 0 && !inactivityDays && <OnsitePrompt />}
       {/* Install-app + enable-notifications banners; only ever mounted post-login (Shell is the signed-in shell). */}
       <PwaPrompts email={email} />
       <div className="flex h-screen overflow-hidden bg-slate-100">

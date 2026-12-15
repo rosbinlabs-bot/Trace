@@ -48,27 +48,27 @@ export default function StaffVisits() {
     if (!isNew && !canPlan) { visits.upsert(rec); closeRec(); return; }
     visits.upsert({ ...rec, month: T.monthOf(rec.date) }); logActivity({ module: 'Staffing', action: `${isNew ? 'Planned' : 'Updated'} a visit to ${cn(rec.clientId)} on ${fmtDate(rec.date)}` }); closeRec();
   };
-  const delVisit = () => { if (!window.confirm('Delete this visit?')) return; visits.remove(rec.id); closeRec(); };
+  const delVisit = () => { if (!l1) return; if (!window.confirm('Delete this visit?')) return; visits.remove(rec.id); closeRec(); };
 
   const openReport = (v: any) => {
     const c = clients.list.find(x => x.id === v.clientId);
-    setReport({ visit: v, r: v.report || { count: T.deptTotal(c, 'deployed'), openings: openings.list.filter(o => o.clientId === v.clientId && T.openingLive(o)).reduce((a, o) => a + T.openingLeft(o), 0), issues: '', actions: '', satisfaction: '', contactMet: '', nextAction: '' } });
+    setReport({ visit: v, r: v.report || { count: T.deptTotal(c, 'deployed'), openings: openings.list.filter(o => o.clientId === v.clientId && T.openingLive(o)).reduce((a, o) => a + T.openingLeft(o), 0), issues: '', actions: '', satisfaction: '', contactMet: '', nextAction: '', remarks: '' } });
     setErr('');
   };
   const saveReport = () => {
     const bad = T.reportError(report.r); if (bad) { setErr(bad); return; }
-    visits.upsert({ ...report.visit, status: 'Completed', report: { ...report.r, count: Number(report.r.count), openings: Number(report.r.openings), reportedOn: today, by: me } });
+    visits.upsert({ ...report.visit, status: 'Completed', report: { ...report.r, count: Number(report.r.count), openings: Number(report.r.openings), reportedOn: today, by: me }, log: [...(report.visit.log || []), T.statusEntry(report.visit.status, 'Completed', report.r.remarks, me, today)] });
     logActivity({ module: 'Staffing', action: `Visit report for ${cn(report.visit.clientId)}: ${report.r.satisfaction}` }); setReport(null); setErr('');
   };
   const doMove = () => {
-    if (!move.date) return; if (move.date <= today && move.date === move.visit.date) return;
+    if (!move.date || !T.remarkOk(move.remark)) return; if (move.date <= today && move.date === move.visit.date) return;
     const nv = { ...move.visit, id: S.uid('VIS'), date: move.date, month: T.monthOf(move.date), status: 'Planned', report: null, movedFrom: move.visit.id, createdAt: today };
-    visits.set(l => [...l.map(x => x.id === move.visit.id ? { ...x, status: 'Rescheduled', movedTo: move.date } : x), nv]);
+    visits.set(l => [...l.map(x => x.id === move.visit.id ? { ...x, status: 'Rescheduled', movedTo: move.date, log: [...(x.log || []), T.statusEntry(x.status, 'Rescheduled', move.remark, me, today)] } : x), { ...nv, log: [{ ...T.statusEntry('', 'Planned', `Moved from ${fmtDate(move.visit.date)}: ${move.remark}`, me, today) }] }]);
     logActivity({ module: 'Staffing', action: `Visit to ${cn(move.visit.clientId)} moved from ${fmtDate(move.visit.date)} to ${fmtDate(move.date)}` }); setMove(null); closeRec();
   };
   const doCancel = () => {
-    if (!String(ask.why || '').trim()) return;
-    visits.upsert({ ...ask.visit, status: 'Cancelled', cancelReason: ask.why.trim() }); logActivity({ module: 'Staffing', action: `Cancelled visit to ${cn(ask.visit.clientId)} (${ask.why.trim()})` }); setAsk(null); closeRec();
+    if (!T.remarkOk(ask.why)) return;
+    visits.upsert({ ...ask.visit, status: 'Cancelled', cancelReason: ask.why.trim(), log: [...(ask.visit.log || []), T.statusEntry(ask.visit.status, 'Cancelled', ask.why, me, today)] }); logActivity({ module: 'Staffing', action: `Cancelled visit to ${cn(ask.visit.clientId)} (${ask.why.trim()})` }); setAsk(null); closeRec();
   };
 
   // month grid (Monday first)
@@ -77,6 +77,7 @@ export default function StaffVisits() {
   const stageTone = stage === 'frozen' ? 'bg-emerald-100 text-emerald-700' : stage === 'confirmed' ? 'bg-violet-100 text-violet-700' : late ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700';
   const stageText = stage === 'frozen' ? `Frozen${plan?.frozenBy ? ` by ${plan.frozenBy}` : ''}` : stage === 'confirmed' ? `With L1 for confirmation (confirmed by ${plan?.confirmedBy || 'in-charge'})` : late ? 'Draft, late (was due on the 5th)' : `Draft, due on the 5th (${fmtDate(T.planDueDate(month))})`;
   const rcan = (v: any) => cap.edit && v.status === 'Planned' && v.date <= today;
+  const canAct = (v: any) => cap.edit && v.status === 'Planned' && (canPlan || v.date < today); // a visit whose date has passed can always be updated by someone who can edit
 
   return (
     <div className="page-crm">
@@ -107,10 +108,10 @@ export default function StaffVisits() {
           {cells.map((d, i) => d ? (
             <div key={i} onClick={() => canPlan && openNew(d)} className={`min-h-[78px] rounded-lg border p-1 ${T.offDay(d) ? 'border-red-200 bg-red-50/30' : 'border-slate-200'} ${canPlan ? 'cursor-pointer hover:bg-slate-50' : ''} ${d === today ? 'ring-1 ring-brand-400' : ''}`}>
               <div className="flex items-center justify-between"><span className={`text-[11px] ${T.offDay(d) ? 'text-red-300' : 'text-slate-500'}`}>{Number(d.slice(8))}</span>{T.offDay(d) && <span className="text-[9px] text-red-300">Off</span>}</div>
-              {mv.filter(v => v.date === d).map(v => <button key={v.id} onClick={e => { e.stopPropagation(); openVisit(v); }} className={`block w-full text-left truncate text-[11px] rounded px-1 py-0.5 mt-0.5 ${T.VISIT_TONE[v.status]}`} title={`${cn(v.clientId)} · ${v.status}`}>{cn(v.clientId)}</button>)}
+              {mv.filter(v => v.date === d).map(v => <button key={v.id} onClick={e => { e.stopPropagation(); openVisit(v); }} className={`block w-full text-left truncate text-[11px] rounded px-1 py-0.5 mt-0.5 ${T.VISIT_TONE[T.visitStatus(v, today)]}`} title={`${cn(v.clientId)} · ${T.visitStatus(v, today)}`}>{cn(v.clientId)}</button>)}
             </div>) : <div key={i} />)}
         </div>
-        <div className="flex flex-wrap gap-3 text-[11px] text-slate-500 mt-2">{T.VISIT_STATUSES.map(s => <span key={s} className="flex items-center gap-1"><span className={`w-2.5 h-2.5 rounded ${T.VISIT_TONE[s].split(' ').slice(0, 1)}`} />{s}</span>)}<span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded border border-red-200" />Non-working day</span></div>
+        <div className="flex flex-wrap gap-3 text-[11px] text-slate-500 mt-2">{[['Planned', 'Upcoming'], ['Completed', 'Completed'], ['Rescheduled', 'Rescheduled'], ['Cancelled', 'Cancelled'], ['Pending', 'Pending (no update yet)']].map(([s, label]) => <span key={s} className="flex items-center gap-1"><span className={`w-2.5 h-2.5 rounded ${T.VISIT_TONE[s].split(' ').slice(0, 1)}`} />{label}</span>)}<span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded border border-red-200" />Non-working day</span></div>
       </S.Card>
       <S.Card className="overflow-hidden"><div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -119,9 +120,9 @@ export default function StaffVisits() {
             {mv.map(v => (
               <tr key={v.id} onClick={() => openVisit(v)} className="hover:bg-slate-50 cursor-pointer align-top">
                 <S.Td>{fmtDate(v.date)}</S.Td><S.Td className="font-medium text-slate-800">{cn(v.clientId)}</S.Td><S.Td>{userName(admin, v.visitor) || '—'}</S.Td>
-                <S.Td><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${T.VISIT_TONE[v.status].replace('line-through', '')}`}>{v.status}</span></S.Td>
+                <S.Td><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${T.VISIT_TONE[T.visitStatus(v, today)].replace('line-through', '')}`}>{T.visitStatus(v, today) === 'Planned' ? 'Upcoming' : T.visitStatus(v, today)}</span></S.Td>
                 <S.Td>{v.report?.satisfaction ? <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${T.SAT_TONE[v.report.satisfaction]}`}>{v.report.satisfaction}</span> : '—'}</S.Td>
-                <S.Td className="text-xs text-slate-500 max-w-xs truncate">{v.report ? `${v.report.count} deployed · ${v.report.openings} openings · ${v.report.issues}` : v.status === 'Planned' && v.date < today ? <span className="text-red-600">Report pending</span> : '—'}</S.Td>
+                <S.Td className="text-xs text-slate-500 max-w-xs truncate">{v.report ? `${v.report.count} deployed · ${v.report.openings} openings · ${v.report.issues}` : v.status === 'Planned' && v.date < today ? <span className="text-red-600 font-semibold animate-pulse">Pending: update needed</span> : '—'}</S.Td>
                 <S.Td onClick={(e: any) => e.stopPropagation()}>{rcan(v) && <button onClick={e => { e.stopPropagation(); openReport(v); }} className="text-xs text-brand-600 hover:underline whitespace-nowrap">Fill report</button>}</S.Td>
               </tr>))}
           </tbody>
@@ -130,12 +131,12 @@ export default function StaffVisits() {
       </div></S.Card>
 
       {rec && (
-        <Drawer icon="calendar" tone={rec.status === 'Completed' ? 'emerald' : rec.status === 'Cancelled' ? 'rose' : 'brand'} title={isNew ? 'Add visit' : `Visit to ${cn(rec.clientId)}`} sub={isNew ? 'Plan a client visit for the month.' : `${fmtDate(rec.date)} · ${rec.status}`} onClose={closeRec}
+        <Drawer icon="calendar" tone={rec.status === 'Completed' ? 'emerald' : rec.status === 'Cancelled' ? 'rose' : 'brand'} title={isNew ? 'Add visit' : `Visit to ${cn(rec.clientId)}`} sub={isNew ? 'Plan a client visit for the month.' : `${fmtDate(rec.date)} · ${T.visitStatus(rec, today) === 'Planned' ? 'Upcoming' : T.visitStatus(rec, today)}`} onClose={closeRec}
           footer={<>{(isNew || canPlan) && rec.status === 'Planned' && <Btn onClick={saveVisit}>{isNew ? 'Add visit' : 'Save'}</Btn>}
-            {!isNew && canPlan && rec.status === 'Planned' && <><Btn kind="ghost" onClick={() => setMove({ visit: rec, date: rec.date })}>Reschedule</Btn><Btn kind="ghost" onClick={() => setAsk({ visit: rec, why: '' })}>Cancel visit</Btn></>}
+            {!isNew && canAct(rec) && <><Btn kind="ghost" onClick={() => setMove({ visit: rec, date: rec.date, remark: '' })}>Reschedule</Btn><Btn kind="ghost" onClick={() => setAsk({ visit: rec, why: '' })}>Cancel visit</Btn></>}
             {!isNew && rcan(rec) && <Btn kind="ghost" onClick={() => { const v = rec; closeRec(); openReport(v); }}>Fill report</Btn>}
             <Btn kind="ghost" onClick={closeRec}>Close</Btn><ErrChip>{err}</ErrChip>
-            {!isNew && cap.del && canPlan && <Btn kind="danger" className="ml-auto" onClick={delVisit}>Delete</Btn>}</>}>
+            {!isNew && l1 && cap.edit && <Btn kind="danger" className="ml-auto" onClick={delVisit}>Delete</Btn>}</>}>
           <fieldset disabled={!(isNew || (canPlan && rec.status === 'Planned'))} className="min-w-0 border-0 p-0 m-0">
             <Section title="Visit" icon="pin">
               <Grid>
@@ -147,8 +148,10 @@ export default function StaffVisits() {
               {rec.date && T.offDay(rec.date) && <div className="mt-3"><Callout tone="warn">This date is marked as a non-working day.</Callout></div>}
             </Section>
           </fieldset>
+          {!isNew && T.visitStatus(rec, today) === 'Pending' && <Callout tone="bad"><span className="font-semibold animate-pulse">Pending.</span> The visit date has passed. Complete it (Fill report), reschedule it or cancel it, each with a proper remark.</Callout>}
           {rec.cancelReason && <Callout tone="bad">Cancelled: {rec.cancelReason}</Callout>}
           {rec.movedTo && <Callout tone="warn">Moved to {fmtDate(rec.movedTo)}</Callout>}
+          {!!(rec.log || []).length && <Section title="Status history" icon="note"><div className="space-y-1.5 text-sm text-slate-700">{(rec.log || []).map((e: any, i: number) => <div key={i}><span className="text-xs text-slate-400">{fmtDate(e.on)} · {e.by} · {e.from ? `${e.from} → ` : ''}{e.to}</span><div>{e.remark}</div></div>)}</div></Section>}
           {rec.report && <Section title="Visit report" icon="note" tone="emerald" right={<span className={`px-2 py-0.5 rounded-full text-xs font-medium ${T.SAT_TONE[rec.report.satisfaction]}`}>{rec.report.satisfaction}</span>}>
             <Facts items={[{ l: 'Latest count', v: rec.report.count }, { l: 'Openings listed', v: rec.report.openings }, { l: 'Reported on', v: fmtDate(rec.report.reportedOn) }, { l: 'By', v: rec.report.by }]} />
             <div className="space-y-2 text-sm text-slate-700">
@@ -180,12 +183,13 @@ export default function StaffVisits() {
               <L t="Actions taken *" span><textarea rows={3} className={inputCls} value={report.r.actions} onChange={e => setReport({ ...report, r: { ...report.r, actions: e.target.value } })} /></L>
               <L t="Client person met"><input className={inputCls} value={report.r.contactMet} onChange={e => setReport({ ...report, r: { ...report.r, contactMet: e.target.value } })} /></L>
               <L t="Next action"><input className={inputCls} value={report.r.nextAction} onChange={e => setReport({ ...report, r: { ...report.r, nextAction: e.target.value } })} /></L>
+              <L t={`Remarks for completing this visit * (at least ${T.MIN_REMARK} characters)`} span><textarea rows={2} className={inputCls} value={report.r.remarks || ''} onChange={e => setReport({ ...report, r: { ...report.r, remarks: e.target.value } })} /></L>
             </Grid>
           </Section>
         </Modal>
       )}
-      {move && <Modal icon="calendar" tone="amber" title="Reschedule visit" sub={`${cn(move.visit.clientId)} · now ${fmtDate(move.visit.date)}`} onClose={() => setMove(null)} footer={<><Btn kind="ghost" onClick={() => setMove(null)}>Cancel</Btn><Btn disabled={!move.date || move.date === move.visit.date} onClick={doMove}>Move visit</Btn></>}><L t="New date"><input type="date" className={inputCls} value={move.date} onChange={e => setMove({ ...move, date: e.target.value })} /></L></Modal>}
-      {ask && <Modal icon="flag" tone="rose" title="Cancel visit" sub={cn(ask.visit.clientId)} onClose={() => setAsk(null)} footer={<><Btn kind="ghost" onClick={() => setAsk(null)}>Back</Btn><Btn kind="danger" disabled={!String(ask.why).trim()} onClick={doCancel}>Cancel visit</Btn></>}><L t="Reason (required)"><textarea rows={3} className={inputCls} value={ask.why} onChange={e => setAsk({ ...ask, why: e.target.value })} /></L></Modal>}
+      {move && <Modal icon="calendar" tone="amber" title="Reschedule visit" sub={`${cn(move.visit.clientId)} · now ${fmtDate(move.visit.date)}`} onClose={() => setMove(null)} footer={<><Btn kind="ghost" onClick={() => setMove(null)}>Cancel</Btn><Btn disabled={!move.date || move.date === move.visit.date || !T.remarkOk(move.remark)} onClick={doMove}>Move visit</Btn></>}><L t="New date"><input type="date" className={inputCls} value={move.date} onChange={e => setMove({ ...move, date: e.target.value })} /></L><div className="mt-3"><L t={`Remarks (required, at least ${T.MIN_REMARK} characters)`}><textarea rows={3} className={inputCls} value={move.remark || ''} onChange={e => setMove({ ...move, remark: e.target.value })} placeholder="Why is the visit being rescheduled?" /></L></div></Modal>}
+      {ask && <Modal icon="flag" tone="rose" title="Cancel visit" sub={cn(ask.visit.clientId)} onClose={() => setAsk(null)} footer={<><Btn kind="ghost" onClick={() => setAsk(null)}>Back</Btn><Btn kind="danger" disabled={!T.remarkOk(ask.why)} onClick={doCancel}>Cancel visit</Btn></>}><L t={`Remarks (required, at least ${T.MIN_REMARK} characters)`}><textarea rows={3} className={inputCls} value={ask.why} onChange={e => setAsk({ ...ask, why: e.target.value })} /></L></Modal>}
     </div>
   );
 }

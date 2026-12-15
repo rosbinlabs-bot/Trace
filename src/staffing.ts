@@ -142,7 +142,12 @@ export const movesIn = (moves: any[], clientId: string, month: string, type?: st
 export const VISIT_STATUSES = ['Planned', 'Completed', 'Rescheduled', 'Cancelled'];
 export const SATISFACTION = ['Green', 'Amber', 'Red'];
 export const SAT_TONE: Record<string, string> = { Green: 'bg-emerald-100 text-emerald-700', Amber: 'bg-amber-100 text-amber-700', Red: 'bg-red-100 text-red-700' };
-export const VISIT_TONE: Record<string, string> = { Planned: 'bg-blue-100 text-blue-700', Completed: 'bg-emerald-100 text-emerald-700 line-through', Rescheduled: 'bg-amber-100 text-amber-700 line-through', Cancelled: 'bg-red-100 text-red-700 line-through' };
+export const VISIT_TONE: Record<string, string> = { Planned: 'bg-blue-100 text-blue-700', Completed: 'bg-emerald-100 text-emerald-700 line-through', Rescheduled: 'bg-yellow-100 text-yellow-800', Cancelled: 'bg-red-100 text-red-700 line-through', Pending: 'bg-red-100 text-red-700 font-semibold animate-pulse' };
+// A Planned visit whose date has passed without an update is shown as Pending (red, blinking) until it is completed, rescheduled or cancelled with a remark.
+export const visitStatus = (v: any, today: string): string => (v?.status === 'Planned' && v.date && v.date < today ? 'Pending' : (v?.status || 'Planned'));
+export const MIN_REMARK = 10;
+export const remarkOk = (s: any): boolean => String(s || '').trim().length >= MIN_REMARK;
+export const statusEntry = (from: string, to: string, remark: string, by: string, on: string) => ({ on, by, from, to, remark: String(remark || '').trim() });
 export const planStage = (p: any): 'draft' | 'confirmed' | 'frozen' => p?.frozenOn ? 'frozen' : p?.confirmedOn ? 'confirmed' : 'draft';
 // Active clients with no planned or completed visit in the month.
 export const clientsWithoutVisit = (clients: any[], visits: any[], month: string) =>
@@ -162,6 +167,7 @@ export const reportError = (r: any): string => {
   if (r.openings === '' || r.openings === undefined || !(Number(r.openings) >= 0)) return 'Enter the number of openings listed.';
   if (!String(r.issues || '').trim()) return 'Write the major issues and concerns (or "None").';
   if (!String(r.actions || '').trim()) return 'Write the actions taken (or "None").';
+  if (!remarkOk(r.remarks)) return `Write proper remarks for completing the visit (at least ${MIN_REMARK} characters).`;
   return '';
 };
 export const reportsPending = (visits: any[], email: string, today: string) => visits.filter(v => v.status === 'Planned' && v.visitor && v.visitor.toLowerCase() === (email || '').toLowerCase() && v.date < today);

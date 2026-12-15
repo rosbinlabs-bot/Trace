@@ -268,4 +268,20 @@ describe('Departments & levels mapping', () => {
     expect(SH.pingRight('__team__', 'dev@x.com', a)).toBe('None'); expect(SH.pingRight('__team__', 'jijin@x.com', a)).toBe('None'); expect(SH.pingRight('__team__', 'mgr@x.com', a)).toBe('Post'); expect(SH.pingRight('__bd__', 'boss@x.com', a)).toBe('Post');
     expect(SH.pingRight('__team__', 'dev@x.com', { ...a, deptMap: { enabled: false } })).toBe('Post');
   });
+
+describe('Visit calendar status rules', () => {
+  const v = (status: string, date: string) => ({ status, date });
+  it('an overdue Planned visit shows as Pending; others keep their status', () => {
+    expect(T.visitStatus(v('Planned', '2026-12-10'), '2026-12-15')).toBe('Pending'); expect(T.visitStatus(v('Planned', '2026-12-15'), '2026-12-15')).toBe('Planned');
+    expect(T.visitStatus(v('Completed', '2026-12-10'), '2026-12-15')).toBe('Completed'); expect(T.visitStatus(v('Cancelled', '2026-12-10'), '2026-12-15')).toBe('Cancelled');
+  });
+  it('colours: upcoming blue, completed green struck, cancelled red struck, rescheduled yellow, pending red blinking', () => {
+    expect(T.VISIT_TONE.Planned).toMatch(/blue/); expect(T.VISIT_TONE.Completed).toMatch(/emerald.*line-through/); expect(T.VISIT_TONE.Cancelled).toMatch(/red.*line-through/);
+    expect(T.VISIT_TONE.Rescheduled).toMatch(/yellow/); expect(T.VISIT_TONE.Rescheduled).not.toMatch(/line-through/); expect(T.VISIT_TONE.Pending).toMatch(/red.*animate-pulse/);
+  });
+  it('a status change needs a proper remark', () => {
+    expect(T.remarkOk('')).toBe(false); expect(T.remarkOk('ok')).toBe(false); expect(T.remarkOk('   short   ')).toBe(false); expect(T.remarkOk('Client asked to move it to next week')).toBe(true);
+    const r = { satisfaction: 'Green', count: 5, openings: 1, issues: 'None', actions: 'None', remarks: '' }; expect(T.reportError(r)).toMatch(/remarks/i); expect(T.reportError({ ...r, remarks: 'Visit done, all fine at site' })).toBe('');
+  });
+});
 });
