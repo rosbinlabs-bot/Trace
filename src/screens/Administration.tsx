@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
 import ProductsPanel from './ProductsPanel';
 import * as S from '../shared';
 import * as db from '../db';
-import { DeptSetupCard, DeptTab, PmsPeopleCard } from './DeptRoles';
+import { DeptSetupCard, DeptTab, PmsPeopleCard, PersonCheckCard } from './DeptRoles';
 
 function TagListSetting({ title, hint, field, placeholder, settings, setSettings, canEdit=true }: any){
   const { logActivity } = React.useContext(S.ActivityLogContext);
@@ -286,6 +286,7 @@ function RolesPermissionsPanel(){
       )}
 
       {rtab==='depts' && <DeptSetupCard canEdit={canEditRoles} />}
+      {rtab==='depts' && <PersonCheckCard />}
       {rtab==='depts' && <PmsPeopleCard canEdit={canEditRoles} />}
       {rtab.startsWith('dept:') && (()=>{ const did=rtab.slice(5); return <DeptTab key={did} deptId={did} canEdit={canEditRoles} />; })()}
       {rtab==='ping' && <PingAccessCard canEdit={canEditRoles} />}

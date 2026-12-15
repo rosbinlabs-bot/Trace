@@ -307,3 +307,40 @@ export function PmsPeopleCard({ canEdit }: { canEdit: boolean }) {
   const d = m.departments.find(x => x.kind === 'pms');
   return d ? <DeptPeoplePane d={d} canEdit={canEdit} /> : null;
 }
+
+// "Check a person": for one person, shows what they get today (live) and what they would get with the mapping on, with the reason for each department and each Ping channel.
+export function PersonCheckCard() {
+  const { admin, m, users, viewAdmin } = useDept(false);
+  const [who, setWho] = useState('');
+  const u = users.find(x => (x.id || x.email) === who);
+  const why = (d: S.AccessDept): string => {
+    if (!u) return '';
+    if (S.isSuperAdmin(u.email, admin)) return 'Super Admin: always in';
+    if (m.excluded.some(x => x.deptId === d.id && lc(x.email) === lc(u.email))) return 'taken out of this department';
+    const mem = m.members.find(x => x.deptId === d.id && lc(x.email) === lc(u.email)); if (mem) return `mapped by you${mem.level ? ' at ' + mem.level : ''}`;
+    if (Object.keys(m.designations[d.id] || {}).some(x => lc(x.trim()) === lc(String(u.designation || '').trim()))) return 'by designation';
+    if (S.deptByUserDept(u, d)) return 'by Department set in Users';
+    if (d.kind === 'pms') {
+      if (d.everyone === false) return 'not mapped, and "Everyone is mapped to PMS" is off';
+      const sid = m.departments.find(x => x.kind === 'staffing')?.id || 'staffing';
+      const inStaff = S.inDept(u.email, viewAdmin, sid) && !S.isSuperAdmin(u.email, admin);
+      if (inStaff && !['L1', 'L2'].includes(S.deptLevelOf(u, viewAdmin, sid) || u.level || S.designationHierarchyLevel(u.designation, admin) || '')) return 'in Staffing below L2, so PMS is closed';
+      return 'everyone is mapped to PMS';
+    }
+    return 'not mapped';
+  };
+  const yes = (v: boolean) => <span className={`text-xs px-2 py-0.5 rounded-full ${v ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{v ? 'Yes' : 'No'}</span>;
+  const chans: [string, string][] = [['__team__', 'Team PMS'], ['__staffing__', 'Team Staffing'], ['__bd__', 'Team BD']];
+  return (
+    <S.Card className="p-4">
+      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="search" className="w-4 h-4 text-slate-400"/> Check a person</div>
+      <div className="text-xs text-slate-400 mb-3">Pick someone to see what they get right now, what they would get once the mapping is on, and why. If "right now" shows Yes where "with mapping on" shows No, the switch is still off.</div>
+      <select value={who} onChange={e => setWho(e.target.value)} className={chip}><option value="">Pick a person…</option>{users.map(x => <option key={x.id || x.email} value={x.id || x.email}>{x.name} · {x.designation || 'no designation'}</option>)}</select>
+      {u && <table className="w-full text-sm mt-3"><thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Area</S.Th><S.Th>Right now</S.Th><S.Th>With mapping on</S.Th><S.Th>Why</S.Th></tr></thead>
+        <tbody className="divide-y divide-slate-100">
+          {m.departments.map(d => <tr key={d.id}><S.Td className="font-medium">{d.name} menu</S.Td><S.Td>{yes(S.inDept(u.email, admin, d.id))}</S.Td><S.Td>{yes(S.inDept(u.email, viewAdmin, d.id))}</S.Td><S.Td className="text-xs text-slate-500">{why(d)}</S.Td></tr>)}
+          {chans.map(([id, name]) => <tr key={id}><S.Td className="font-medium">Ping: {name}</S.Td><S.Td>{yes(S.pingRight(id, u.email, admin) !== 'None')}</S.Td><S.Td>{yes(S.pingRight(id, u.email, viewAdmin) !== 'None')}</S.Td><S.Td className="text-xs text-slate-500">{id === '__team__' ? 'follows PMS' : id === '__staffing__' ? 'follows Staffing' : 'follows Business Development'}</S.Td></tr>)}
+        </tbody></table>}
+    </S.Card>
+  );
+}
