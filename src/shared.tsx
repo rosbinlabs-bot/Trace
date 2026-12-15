@@ -725,11 +725,16 @@ export const inDept = (email: string, admin: any, deptId: string): boolean => {
 };
 // The designations that belong to a department: the list saved for it, or (until one is saved) the ones already mapped to a level, used in its permissions table, or held by its mapped people.
 export const deptDesignations = (admin: any, d: AccessDept): string[] => {
-  const m = deptMapOf(admin); const saved = m.desigList[d.id]; if (Array.isArray(saved)) return saved;
+  const m = deptMapOf(admin); const saved = m.desigList[d.id];
   const out: string[] = []; const add = (n: any) => { const x = String(n || '').trim(); if (x && !out.some(y => y.toLowerCase() === x.toLowerCase())) out.push(x); };
-  Object.keys(m.designations[d.id] || {}).forEach(add);
-  if (d.kind === 'staffing') staffRules(admin).filter(r => r.kind === 'designation').forEach(r => add(r.name));
-  if (d.kind === 'bd') crmRules(admin).filter(r => r.kind === 'designation').forEach(r => add(r.name));
+  if (Array.isArray(saved)) saved.forEach(add);
+  else {
+    Object.keys(m.designations[d.id] || {}).forEach(add);
+    if (d.kind === 'staffing') staffRules(admin).filter(r => r.kind === 'designation').forEach(r => add(r.name));
+    if (d.kind === 'bd') crmRules(admin).filter(r => r.kind === 'designation').forEach(r => add(r.name));
+  }
+  // People mapped to the department by name bring their designation in, so it always has a row in the permissions table.
+  m.members.filter(x => x.deptId === d.id).forEach(x => add((admin?.users || []).find((u: any) => String(u.email || '').toLowerCase() === String(x.email || '').toLowerCase())?.designation));
   return out;
 };
 export const deptOverrideOf = (u: any, admin: any, deptId: string): DeptOverride | undefined => {
