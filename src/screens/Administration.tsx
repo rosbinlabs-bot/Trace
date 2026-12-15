@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
 import ProductsPanel from './ProductsPanel';
 import * as S from '../shared';
 import * as db from '../db';
-import { DeptSetupCard, DeptTab } from './DeptRoles';
+import { DeptSetupCard, DeptTab, PmsPeopleCard } from './DeptRoles';
 
 function TagListSetting({ title, hint, field, placeholder, settings, setSettings, canEdit=true }: any){
   const { logActivity } = React.useContext(S.ActivityLogContext);
@@ -255,7 +255,6 @@ function RolesPermissionsPanel(){
       </S.Card>
       )}
 
-      {rtab==='pms' && <DeptTab deptId="pms" canEdit={canEditRoles} perm={null} />}
       {rtab==='pms' && (
       <S.Card className="p-4 overflow-x-auto">
         <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Capability Matrix</div>
@@ -287,7 +286,8 @@ function RolesPermissionsPanel(){
       )}
 
       {rtab==='depts' && <DeptSetupCard canEdit={canEditRoles} />}
-      {rtab.startsWith('dept:') && (()=>{ const did=rtab.slice(5); const dk=S.deptMapOf(admin).departments.find(x=>x.id===did)?.kind; return <DeptTab key={did} deptId={did} canEdit={canEditRoles} perm={dk==='staffing'?<StaffAccessCard canEdit={canEditRoles}/>:dk==='bd'?<CrmAccessCard canEdit={canEditRoles}/>:null} />; })()}
+      {rtab==='depts' && <PmsPeopleCard canEdit={canEditRoles} />}
+      {rtab.startsWith('dept:') && (()=>{ const did=rtab.slice(5); return <DeptTab key={did} deptId={did} canEdit={canEditRoles} />; })()}
       {rtab==='ping' && <PingAccessCard canEdit={canEditRoles} />}
       {rtab==='fb' && <FeedbackAccessCard canEdit={canEditRoles} />}
     </div>
@@ -319,135 +319,6 @@ function DeptOverviewCard(){
           {!shown.length && <tr><S.Td className="text-xs text-slate-400" colSpan={2 + m.departments.length}>No one matches.</S.Td></tr>}
         </tbody>
       </table>
-    </S.Card>
-  );
-}
-
-// CRM roles & permissions (Roles & Permissions tab): pick the designations (and hierarchy levels) that may use CRM and
-// what each can do in every CRM section. Super Admin always has full rights. Reading and saving are enforced in the
-// database too; deleting a single record is enforced in the app.
-function CrmAccessCard({ canEdit }: { canEdit: boolean }){
-  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
-  const { logActivity } = React.useContext(S.ActivityLogContext);
-  const rules = S.crmRules(admin);
-  const names: string[] = Array.from(new Set([...S.designationsList(admin), ...S.DEFAULT_CRM_ACCESS.designations, ...rules.filter(r => r.kind === 'designation').map(r => r.name)]));
-  const save = (next: S.CrmRule[], what: string) => { patchAdmin(S.CRM_ACCESS_KEY, { rules: next }); logActivity({ module: 'Administration', action: `CRM roles & permissions: ${what}` }); };
-  const has = (kind: string, name: string) => rules.some(r => r.kind === kind && r.name.toLowerCase() === name.toLowerCase());
-  const toggle = (kind: 'designation' | 'level', name: string) => has(kind, name)
-    ? save(rules.filter(r => !(r.kind === kind && r.name.toLowerCase() === name.toLowerCase())), `removed ${kind} ${name}`)
-    : save([...rules, { kind, name, rights: S.crmRuleRights('View'), push: false }], `added ${kind} ${name} (view only)`);
-  const setRight = (r: S.CrmRule, section: string, right: string) => save(rules.map(x => x === r ? { ...x, rights: { ...x.rights, [section]: right } } : x), `${r.name}: ${section} = ${right}`);
-  const setAll = (r: S.CrmRule, right: string) => { if (!right) return; save(rules.map(x => x === r ? { ...x, rights: S.crmRuleRights(right) } : x), `${r.name}: all sections = ${right}`); };
-  const setPush = (r: S.CrmRule, v: boolean) => save(rules.map(x => x === r ? { ...x, push: v } : x), `${r.name}: push to onboarding = ${v ? 'yes' : 'no'}`);
-  const chip = (on: boolean) => `text-xs px-3 py-1.5 rounded-full border transition-colors disabled:opacity-60 ${on ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
-  const sel = 'text-xs font-medium rounded-full px-2 py-1 border-0 disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-brand-400';
-  const tone = (r: string) => r === 'Full' ? 'bg-emerald-100 text-emerald-700' : r === 'Edit' ? 'bg-sky-100 text-sky-700' : r === 'View' ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-400';
-  return (
-    <S.Card className="p-4 overflow-x-auto">
-      <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> CRM roles &amp; permissions</div>
-      <div className="text-xs text-slate-400 mb-3">Choose who can use CRM and what they can do in each part of it. Super Admin always has full rights.  Levels mean whatever you decide: nothing is automatic.</div>
-      <div className="grid sm:grid-cols-4 gap-2 mb-4 text-[11px] text-slate-500">
-        <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">None</b><br/>Cannot see that part. It is hidden from the menu.</div>
-        <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">View</b><br/>Can open and read. Cannot add, change or delete.</div>
-        <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">Edit</b><br/>View, plus add, change, move stages and upload files.</div>
-        <div className="rounded-lg bg-slate-50 p-2"><b className="text-slate-700">Full</b><br/>Edit, plus delete records.</div>
-      </div>
-      <div className="text-xs font-medium text-slate-600 mb-1.5">1. Designations that can access CRM <span className="text-slate-400 font-normal">(tick as many as you like)</span></div>
-      <div className="flex flex-wrap gap-2 mb-4">
-        {names.map(n => <button key={n} disabled={!canEdit} onClick={() => toggle('designation', n)} className={chip(has('designation', n))}>{has('designation', n) ? '✓ ' : ''}{n}</button>)}
-      </div>
-      <div className="text-xs font-medium text-slate-600 mb-1.5">2. Hierarchy levels that can access CRM <span className="text-slate-400 font-normal">(everyone at that level, whatever their designation)</span></div>
-      <div className="flex flex-wrap gap-2 mb-4">
-        {S.HIERARCHY_LEVELS.map((l: string) => <button key={l} disabled={!canEdit} onClick={() => toggle('level', l)} className={chip(has('level', l))}>{has('level', l) ? '✓ ' : ''}{l}</button>)}
-      </div>
-      <div className="text-xs font-medium text-slate-600 mb-1.5">3. What each can do</div>
-      <table className="w-full text-sm min-w-[980px]">
-        <thead className="bg-slate-50 border-b border-slate-200">
-          <tr><S.Th>Who</S.Th><S.Th>Set all</S.Th>{S.CRM_SECTIONS.map(x => <S.Th key={x.id}>{x.label}</S.Th>)}<S.Th>Push to onboarding</S.Th></tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          <tr className="bg-slate-50/60">
-            <S.Td className="font-medium whitespace-nowrap">Super Admin<div className="text-[10px] font-normal text-slate-400">always</div></S.Td><S.Td>—</S.Td>
-            {S.CRM_SECTIONS.map(x => <S.Td key={x.id}><span className={`text-xs font-medium rounded-full px-2 py-1 ${tone('Full')}`}>Full</span></S.Td>)}
-            <S.Td><span className="text-xs text-emerald-700">Yes</span></S.Td>
-          </tr>
-          {rules.map(r => (
-            <tr key={r.kind + r.name} >
-              <S.Td className="font-medium whitespace-nowrap">{r.name}<div className="text-[10px] font-normal text-slate-400">{r.kind === 'level' ? 'level' : 'designation'}</div></S.Td>
-              <S.Td><select disabled={!canEdit} value="" onChange={e => setAll(r, e.target.value)} className="text-xs border border-slate-200 rounded-lg px-1.5 py-1 disabled:opacity-60"><option value="">—</option>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></S.Td>
-              {S.CRM_SECTIONS.map(x => { const v = r.rights?.[x.id] || 'None'; return (
-                <S.Td key={x.id}><select disabled={!canEdit} value={v} onChange={e => setRight(r, x.id, e.target.value)} className={`${sel} ${tone(v)}`}>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></S.Td>
-              ); })}
-              <S.Td><label className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" disabled={!canEdit} checked={!!r.push} onChange={e => setPush(r, e.target.checked)} /> Allowed</label></S.Td>
-            </tr>
-          ))}
-          {!rules.length && <tr><S.Td colSpan={11} className="text-center text-xs text-slate-400 py-6">Nobody but Super Admin can use CRM. Tick a designation or level above.</S.Td></tr>}
-        </tbody>
-      </table>
-      <div className="text-[11px] text-slate-400 mt-3">If someone matches a designation and a level, they get the higher right in each part. Push to onboarding also needs Edit on Opportunities, Clients and Contacts. The database also checks View and Edit; deleting a single record is checked in the app.</div>
-    </S.Card>
-  );
-}
-
-// Staffing roles & permissions (Roles & Permissions tab). A row's "role" is only a preset of responsibilities; levels and who sits at them are set by hand.
-// Each row below says WHO (a designation or hierarchy level), their staffing ROLE, whether they see ALL clients or only ASSIGNED ones,
-// what they can do on every page, and their DUTIES. Super Admin always has full rights. View/Edit is enforced in the database;
-// the assigned-clients limit and deleting a single record are enforced in the app.
-function StaffAccessCard({ canEdit }: { canEdit: boolean }){
-  const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
-  const { logActivity } = React.useContext(S.ActivityLogContext);
-  const rules = S.staffRules(admin);
-  const designations: string[] = Array.from(new Set([...S.designationsList(admin), ...rules.filter(r => r.kind === 'designation').map(r => r.name)]));
-  const saved = Array.isArray((admin as any)?.[S.STAFF_ACCESS_KEY]?.rules);
-  const save = (next: S.CrmRule[], what: string) => { patchAdmin(S.STAFF_ACCESS_KEY, { rules: next }); logActivity({ module: 'Administration', action: `Staffing roles & permissions: ${what}` }); };
-  const upd = (i: number, p: Partial<S.CrmRule>, what: string) => save(rules.map((x, j) => j === i ? { ...x, ...p } : x), what);
-  const setRight = (i: number, section: string, right: string) => upd(i, { rights: { ...rules[i].rights, [section]: right } }, `${rules[i].name}: ${section} = ${right}`);
-  const setAll = (i: number, right: string) => right && upd(i, { rights: S.staffRuleRights(right) }, `${rules[i].name}: all pages = ${right}`);
-  const toggleDuty = (i: number, d: string) => { const cur = rules[i].duties || []; upd(i, { duties: cur.includes(d) ? cur.filter(x => x !== d) : [...cur, d] }, `${rules[i].name}: duty ${d}`); };
-  const setRole = (i: number, role: string) => upd(i, { role, duties: S.STAFF_ROLE_DUTIES[role] || [], push: role === 'L3', scope: role === 'L4' || role === 'L5' ? 'assigned' : 'all' }, `${rules[i].name}: role = ${role}`);
-  const remove = (i: number) => save(rules.filter((_, j) => j !== i), `removed ${rules[i].name}`);
-  const addRow = () => save([...rules, { kind: 'designation', name: designations.find(d => !rules.some(r => r.name === d)) || '', role: '', scope: 'all', push: false, duties: [], rights: S.staffRuleRights('View') }], 'added a row (view only)');
-  const recommended = () => { if (saved && !window.confirm('Replace the current Staffing rows with the recommended setup? You can change anything afterwards.')) return; save(S.STAFF_RECOMMENDED(), 'applied the recommended setup'); };
-  const sel = 'text-xs font-medium rounded-full px-2 py-1 border-0 disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-brand-400';
-  const tone = (r: string) => r === 'Full' ? 'bg-emerald-100 text-emerald-700' : r === 'Edit' ? 'bg-sky-100 text-sky-700' : r === 'View' ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-400';
-  const field = 'text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white disabled:opacity-60';
-  const roleTone: Record<string, string> = { L1: 'bg-violet-100 text-violet-700', L2: 'bg-indigo-100 text-indigo-700', L3: 'bg-sky-100 text-sky-700', L4: 'bg-emerald-100 text-emerald-700', L5: 'bg-amber-100 text-amber-700', BD: 'bg-pink-100 text-pink-700', ACC: 'bg-teal-100 text-teal-700', HRM: 'bg-slate-200 text-slate-700' };
-  return (
-    <S.Card className="p-4">
-      <div className="flex items-start justify-between gap-3 flex-wrap mb-1">
-        <div><div className="font-semibold text-slate-800 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Staffing roles &amp; permissions</div>
-          <div className="text-xs text-slate-400 mt-0.5">Who can use Staffing, which clients they see, what they can do on each page and what they are responsible for. Super Admin always has full rights.  Levels mean whatever you decide: nothing is automatic.</div></div>
-        {canEdit && <div className="flex gap-2"><button onClick={recommended} className="text-xs px-3 py-1.5 rounded-lg bg-brand-500 text-white hover:bg-brand-600">Use recommended setup</button><button onClick={addRow} className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50">+ Add a row</button></div>}
-      </div>
-
-      {!saved && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mb-3">The table has not been saved yet, so only the default rows apply. Click “Use recommended setup” to create the rows for every role, then adjust.</div>}
-
-      <div className="space-y-3">
-        {rules.map((r, i) => { const role = S.STAFF_ROLES.find(x => x.id === r.role); return (
-          <div key={i} className={`rounded-xl border border-slate-200 bg-white overflow-hidden `}>
-            <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100">
-              <select disabled={!canEdit} value={r.role || ''} onChange={e => setRole(i, e.target.value)} className={`${field} font-medium ${r.role ? roleTone[r.role] : ''}`}><option value="">Responsibility preset…</option>{S.STAFF_ROLES.map(x => <option key={x.id} value={x.id}>{x.label} (preset)</option>)}</select>
-              <span className="text-[11px] text-slate-400">applies to</span>
-              <select disabled={!canEdit} value={r.kind} onChange={e => upd(i, { kind: e.target.value as any, name: e.target.value === 'level' ? 'L1' : (designations[0] || '') }, `${r.name}: match by ${e.target.value}`)} className={field}><option value="designation">designation</option><option value="level">hierarchy level</option></select>
-              {r.kind === 'level'
-                ? <select disabled={!canEdit} value={r.name} onChange={e => upd(i, { name: e.target.value }, `now applies to ${e.target.value}`)} className={field}>{S.HIERARCHY_LEVELS.map((l: string) => <option key={l}>{l}</option>)}</select>
-                : <select disabled={!canEdit} value={r.name} onChange={e => upd(i, { name: e.target.value }, `now applies to ${e.target.value}`)} className={field}>{!designations.includes(r.name) && <option value={r.name}>{r.name || 'Pick a designation'} (not in your designation list)</option>}{designations.map(d => <option key={d}>{d}</option>)}</select>}
-              <span className="text-[11px] text-slate-400 ml-2">sees</span>
-              <select disabled={!canEdit} value={r.scope || 'all'} onChange={e => upd(i, { scope: e.target.value as any }, `${r.name}: scope = ${e.target.value}`)} className={field}><option value="all">all clients</option><option value="assigned">only assigned clients</option></select>
-              <span className="ml-auto flex items-center gap-2"><select disabled={!canEdit} value="" onChange={e => setAll(i, e.target.value)} className={field}><option value="">Set all pages…</option>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select>{canEdit && <button onClick={() => remove(i)} className="text-xs text-slate-400 hover:text-red-600">Remove</button>}</span>
-            </div>
-            <div className="px-3 py-3">
-              {role && <div className="text-[11px] text-slate-400 mb-2">{role.what}</div>}
-              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2 mb-3">{S.STAFF_SECTIONS.map(x => { const v = r.rights?.[x.id] || 'None'; return <label key={x.id} className="block"><span className="block text-[10.5px] text-slate-400 mb-0.5">{x.label}</span><select disabled={!canEdit} value={v} onChange={e => setRight(i, x.id, e.target.value)} className={`${sel} ${tone(v)} w-full`}>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></label>; })}</div>
-              <div className="text-[10.5px] text-slate-400 mb-1">Responsibilities (used as the default on each client's process flow)</div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5">{S.STAFF_DUTIES.map(d => <label key={d.id} className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" disabled={!canEdit} checked={(r.duties || []).includes(d.id)} onChange={() => toggleDuty(i, d.id)} />{d.label}</label>)}</div>
-              {(r.role === 'L3' || r.push) && <div className="text-[11px] text-sky-700 mt-2">In-charge: confirms the visit schedule and reviews statutory filings.</div>}
-              {(r.scope === 'assigned') && <div className="text-[11px] text-amber-700 mt-1">Sees only clients where they are the account owner or are named on the client's process flow.</div>}
-            </div>
-          </div>); })}
-        {!rules.length && <div className="text-center text-xs text-slate-400 py-6">Nobody but Super Admin can use Staffing. Use the recommended setup or add a row.</div>}
-      </div>
-      <div className="text-[11px] text-slate-400 mt-3 leading-relaxed">If someone matches more than one row they get the higher right on each page. Rights: None hides the page; View reads; Edit adds and changes; Full also deletes. Margin is shown only to L1 and the Accounts designation. Client Report remarks: each of L4, L3 and L2 writes their own part and L1 acknowledges. The database enforces View and Edit; “only assigned clients” and deleting one record are enforced in the app. Add the designation names (Site Supervisor, Key Accounts Officer, Staffing In-charge, Operations Manager, HRM) under Designations if they are missing.</div>
     </S.Card>
   );
 }

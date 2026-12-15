@@ -674,11 +674,11 @@ export type DeptMember = { email: string; deptId: string; level: string };
 // (levelParent: which level reports to which, per department; managers: a named 'reports to' person, which wins over the level rule).
 export type DeptOverride = { email: string; deptId: string; rights: Record<string, string>; push?: boolean };
 export type DeptManager = { email: string; deptId: string; managerEmail: string };
-export const deptMapOf = (admin: any): { enabled: boolean; departments: AccessDept[]; designations: Record<string, Record<string, string>>; members: DeptMember[]; excluded: { email: string; deptId: string }[]; overrides: DeptOverride[]; levelParent: Record<string, Record<string, string>>; managers: DeptManager[] } => {
+export const deptMapOf = (admin: any): { enabled: boolean; departments: AccessDept[]; designations: Record<string, Record<string, string>>; members: DeptMember[]; excluded: { email: string; deptId: string }[]; desigList: Record<string, string[]>; overrides: DeptOverride[]; levelParent: Record<string, Record<string, string>>; managers: DeptManager[] } => {
   const v = admin?.[DEPT_MAP_KEY]; const base = DEFAULT_ACCESS_DEPTS();
   const saved: AccessDept[] = Array.isArray(v?.departments) ? v.departments : [];
   const departments = [...base.map(b => ({ ...b, ...(saved.find(x => x.id === b.id) || {}), kind: b.kind, levels: { ...(saved.find(x => x.id === b.id)?.levels || b.levels) } })), ...saved.filter(x => !base.some(b => b.id === x.id))];
-  return { enabled: !!v?.enabled, departments, designations: v?.designations && typeof v.designations === 'object' ? v.designations : {}, members: Array.isArray(v?.members) ? v.members : [], excluded: Array.isArray(v?.excluded) ? v.excluded : [], overrides: Array.isArray(v?.overrides) ? v.overrides : [], levelParent: v?.levelParent && typeof v.levelParent === 'object' ? v.levelParent : {}, managers: Array.isArray(v?.managers) ? v.managers : [] };
+  return { enabled: !!v?.enabled, departments, designations: v?.designations && typeof v.designations === 'object' ? v.designations : {}, members: Array.isArray(v?.members) ? v.members : [], excluded: Array.isArray(v?.excluded) ? v.excluded : [], desigList: v?.desigList && typeof v.desigList === 'object' ? v.desigList : {}, overrides: Array.isArray(v?.overrides) ? v.overrides : [], levelParent: v?.levelParent && typeof v.levelParent === 'object' ? v.levelParent : {}, managers: Array.isArray(v?.managers) ? v.managers : [] };
 };
 const deptIdOfKind = (kind: string) => kind; // built-in departments use their kind as the id
 // Mapped automatically everywhere: Super Admin only. Everyone else (including L1 and L2) is mapped by hand, so L1 does not have to mean COO.
@@ -719,6 +719,15 @@ export const inDept = (email: string, admin: any, deptId: string): boolean => {
     return true;
   }
   return mapped(deptId);
+};
+// The designations that belong to a department: the list saved for it, or (until one is saved) the ones already mapped to a level, used in its permissions table, or held by its mapped people.
+export const deptDesignations = (admin: any, d: AccessDept): string[] => {
+  const m = deptMapOf(admin); const saved = m.desigList[d.id]; if (Array.isArray(saved)) return saved;
+  const out: string[] = []; const add = (n: any) => { const x = String(n || '').trim(); if (x && !out.some(y => y.toLowerCase() === x.toLowerCase())) out.push(x); };
+  Object.keys(m.designations[d.id] || {}).forEach(add);
+  if (d.kind === 'staffing') staffRules(admin).filter(r => r.kind === 'designation').forEach(r => add(r.name));
+  if (d.kind === 'bd') crmRules(admin).filter(r => r.kind === 'designation').forEach(r => add(r.name));
+  return out;
 };
 export const deptOverrideOf = (u: any, admin: any, deptId: string): DeptOverride | undefined => {
   const m = deptMapOf(admin); if (!m.enabled || !u) return undefined;
