@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import * as S from '../shared';
 import * as DW from '../deptWork';
 import * as T from '../staffing';
+import * as PD from '../planDuty';
 
 // "My Work": everything waiting on the signed-in person, grouped by project, ranked by priority,
 // with ageing analysis and a plain, rule-based recommended action on every row.
@@ -51,6 +52,7 @@ export default function MyWork() {
   const projects = React.useMemo(() => S.liveProjects(scoped).filter((p: any) => !S.isProjectInactive(p)), [scoped]);
   const { admin } = React.useContext(S.AdminDataContext);
   const { profile: me, email: myEmail } = React.useContext(S.CurrentUserContext) as any;
+  const { plan: monthlyPlan } = React.useContext(S.MonthlyPlanDataContext);
   const myName = me?.name;
 
   const [fClient, setFClient] = React.useState('All');
@@ -171,6 +173,7 @@ export default function MyWork() {
     }
     return { staffing: S.staffAnyAccess(myEmail, admin) ? DW.staffingWork(ad, S.TODAY_ISO, sCan, S.staffCan(myEmail, admin, 'billing', 'View'), S.workDuty(myEmail, admin)) : null, crm: S.crmAnyAccess(myEmail, admin) ? DW.crmWork(admin, S.TODAY_ISO, cCan, myEmail) : null };
   }, [admin, myEmail]);
+  const planItems = React.useMemo(() => (pmsIn && myEmail ? PD.planDuties(admin, projects, monthlyPlan, myEmail) : []), [pmsIn, myEmail, admin, projects, monthlyPlan]);
   const go = (n: any) => navigate('/phases', { state: { projectId: n.projectId, phaseId: n.phaseId, msId: n.msId, stId: n.stId } });
 
   // ---------- start-here suggestions ----------
@@ -209,6 +212,7 @@ export default function MyWork() {
     pending.forEach(i => ovAll.push({ dept: 'PMS', pri: i.pri, title: i.raw || i.title, sub: `${i.project} · waiting ${i.days} day${i.days === 1 ? '' : 's'}`, open: () => go(i.nav), score: i.score, approval: true }));
     overdueTasks.forEach(i => ovAll.push({ dept: 'PMS', pri: i.pri, title: i.title, sub: `${i.project} · ${i.late} day${i.late === 1 ? '' : 's'} late`, open: () => go(i.nav), score: i.score, approval: false }));
   }
+  planItems.forEach(x => ovAll.push({ dept: 'PMS', pri: x.pri, title: x.title, sub: `${x.project} · ${x.sub}`, open: () => navigate(x.to), score: 5, approval: false }));
   ([['Staffing', dept.staffing], ['CRM', dept.crm]] as [string, DW.DeptItem[] | null][]).forEach(([d, list]) => (list || []).forEach(it => ovAll.push({ dept: d, pri: it.pri, title: it.title, sub: `${it.tag} · ${it.sub}`, open: () => navigate(it.to), score: 0, approval: APPROVAL_RE.test(it.title) })));
   ovAll.sort((a, b) => PRI[b.pri].rank - PRI[a.pri].rank || b.score - a.score);
   const ovCrit = ovAll.filter(x => x.pri === 'Critical');
@@ -359,6 +363,17 @@ export default function MyWork() {
       </Card>
       {(deptOpen.pms ?? true) && (
         <div className="space-y-5 pl-3 border-l-2 border-brand-100">
+      {planItems.length > 0 && (
+        <Card className="overflow-hidden" style={{ animation: 'dash-rise .45s .1s both cubic-bezier(.2,.8,.2,1)' }}>
+          <div className="px-4 py-3 border-b border-slate-100"><div className="text-sm font-semibold text-slate-800">Monthly plans</div><div className="text-xs text-slate-400">Plans to finalize, and plans the system had to freeze.</div></div>
+          {planItems.map((x, i) => (
+            <button key={x.id} onClick={() => navigate(x.to)} style={{ animation: `dash-row .35s ${Math.min(i, 10) * 40}ms both ease-out` }} className={`group w-full text-left flex items-start gap-3 pl-3 pr-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors border-l-4 ${PRI[x.pri].edge}`}>
+              <span className={`mt-0.5 text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${PRI[x.pri].c}`}>{x.kind === 'auto' ? 'Auto-frozen' : x.kind === 'missing' ? 'Not prepared' : x.pri === 'High' ? 'Last day' : 'Reminder'}</span>
+              <span className="flex-1 min-w-0"><span className="block text-sm text-slate-800">{x.title}</span><span className="block text-xs text-slate-400">{x.sub}</span></span>
+              <span className="text-slate-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition-all mt-1">›</span>
+            </button>))}
+        </Card>
+      )}
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2" style={{ animation: 'pop-fade .5s .3s both' }}>
         <select className={sel} value={fClient} onChange={e => setFClient(e.target.value)}><option value="All">All projects</option>{clientNames.map(c => <option key={c}>{c}</option>)}</select>

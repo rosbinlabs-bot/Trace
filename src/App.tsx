@@ -16,6 +16,7 @@ import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 import PingLauncher from './PingLauncher';
 import * as ST from './staffing';
+import * as PD from './planDuty';
 
 // Every screen below is only needed once a session exists AND the person navigates to it, so each is
 // its own lazily-fetched chunk instead of being bundled into the one script every visitor has to
@@ -295,6 +296,34 @@ function VisitUpdatePrompt({ items, clients, email, onDone }: { items: any[]; cl
 }
 
 // Monday reminder (once per browser session each day): this week's Work Summary is due, or reports are waiting for the person's review.
+// Monthly Plan: from the 4th, a plan for the month that is still not finalized is confirmed and frozen by the system.
+// There is no server job, so it runs the first time someone with rights on that project opens Trace on or after the 4th.
+function PlanAutoFreeze() {
+  const { plan, setPlan } = React.useContext(S.MonthlyPlanDataContext);
+  const { projects } = React.useContext(S.ProjectsDataContext);
+  const { role } = React.useContext(S.RoleContext);
+  const { admin } = React.useContext(S.AdminDataContext);
+  const { profile } = React.useContext(S.CurrentUserContext) as any;
+  const { logActivity } = React.useContext(S.ActivityLogContext);
+  const done = React.useRef<Set<string>>(new Set());
+  React.useEffect(() => {
+    if (role === 'client') return;
+    const mk = S.monthKeyOf();
+    const live = S.liveProjects(projects).filter((p: any) => !S.isProjectInactive(p) && (role === 'admin' || S.isOnProjectTeam(p, profile?.name)));
+    const ids = PD.autoFreezeTargets(live, plan, S.TODAY_ISO).filter(id => !done.current.has(`${id}:${mk}`));
+    if (!ids.length) return;
+    ids.forEach(id => done.current.add(`${id}:${mk}`));
+    const owners: Record<string, string[]> = {}; live.forEach((p: any) => { owners[p.id] = PD.planOwners(p, admin).map(o => o.name); });
+    setPlan((pl: any) => {
+      let next = pl;
+      ids.forEach(id => { const cur = next?.[id]?.[mk]; if (!cur || cur.confirmStatus === 'Final' || !PD.planHasContent(cur)) return; next = { ...next, [id]: { ...(next[id] || {}), [mk]: PD.freezeBySystem(cur, S.TODAY_ISO, owners[id] || []) } }; });
+      return next;
+    });
+    ids.forEach(id => { const p = live.find((x: any) => x.id === id); logActivity({ module: 'Monthly Plan', action: `Froze the ${S.monthLabel(mk)} plan automatically (not confirmed by ${(owners[id] || []).join(', ') || 'the team'})`, project: p?.name }); });
+  }, [plan, projects, role, admin, profile?.name]);
+  return null;
+}
+
 function WorkSummaryPrompt({ pending, review, email, onDone }: { pending: string[]; review: number; email: string; onDone: () => void }) {
   const navigate = useNavigate();
   const close = (go?: boolean) => { try { sessionStorage.setItem(`trace-workprompt:${email.toLowerCase()}:${S.TODAY_ISO}`, '1'); } catch { /* private mode */ } onDone(); if (go) navigate('/staffworksummary'); };
@@ -525,6 +554,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
       {role !== 'client' && announcementQueue.length === 0 && !showVisitPrompt && !showWorkPrompt && myPendingItems.length === 0 && !inactivityDays && <OnsitePrompt />}
       {/* Install-app + enable-notifications banners; only ever mounted post-login (Shell is the signed-in shell). */}
       <PwaPrompts email={email} />
+      <PlanAutoFreeze />
       <div className="flex h-screen overflow-hidden bg-slate-100">
         {/* Sidebar -- hidden on a phone-width staff session (isMobileStaff): a fixed-width side rail
             has nowhere to go on a narrow screen, so mobile gets the bottom tab bar (below <main>)
@@ -1595,7 +1625,7 @@ export default function App() {
   // regardless since their branch never reaches this list at all).
   const isAdminAudience = (n: any) => n.audience === 'admins';
   const notifGroup: S.NotifGroup = role === 'client' ? 'clients' : 'teammates';
-  const visibleNotifications = (role === 'client' ? [] : S.crmEventReminders(admin, myEmail).concat(S.crmEventConfirmItems(admin, myEmail), S.staffAlertItems(admin, myEmail))).concat((role === 'client'
+  const visibleNotifications = (role === 'client' ? [] : S.crmEventReminders(admin, myEmail).concat(S.crmEventConfirmItems(admin, myEmail), S.staffAlertItems(admin, myEmail), PD.planAlertItems(admin, visibleProjects, monthlyPlan, myEmail))).concat((role === 'client'
     ? notifications.filter((n: any) => n.projectId === myProfile?.project && !String(n.type || '').startsWith('Project Termina'))
     : isProjectScoped
       // isProjectScoped is only ever true for non-admin staff roles (see its own definition below),

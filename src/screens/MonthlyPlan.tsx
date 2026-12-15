@@ -236,7 +236,7 @@ export default function MonthlyPlan(){
   // confirmed/approved again to freeze it) and leaves an audit trail on the plan plus in the activity log.
   const unfreezePlan = () => {
     if (!iAmSuperAdmin || !isFinal) return;
-    setPlanData((pd: any) => ({ ...pd, confirmStatus: 'Draft', pendingLevel: undefined, approvedBy: '', approvedAt: '', unfrozenBy: myProfile?.name || myEmail, unfrozenAt: S.TODAY_ISO }));
+    setPlanData((pd: any) => ({ ...pd, confirmStatus: 'Draft', pendingLevel: undefined, approvedBy: '', approvedAt: '', autoFrozen: false, unfrozenBy: myProfile?.name || myEmail, unfrozenAt: S.TODAY_ISO }));
     logActivity({ module: 'Monthly Plan', action: `Unfroze the ${S.monthLabel(monthKey)} plan (reopened for editing)`, project: projMeta.name });
     setConfirmUnfreeze(false);
   };
@@ -401,6 +401,7 @@ export default function MonthlyPlan(){
               <div className="text-sm font-medium text-slate-700 w-40 text-center">{S.monthLabel(monthKey)}</div>
               <button onClick={() => shiftMonth(1)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50">›</button>
               {monthKey !== S.monthKeyOf() && <button onClick={() => setMonthKey(S.monthKeyOf())} className="text-xs text-brand-600 hover:text-brand-700 ml-1">This Month</button>}
+              {isFinal && planData.autoFrozen && <S.Badge cls="bg-slate-100 text-slate-600">Frozen by system</S.Badge>}
               {statusMissed && <S.Badge cls="bg-amber-100 text-amber-700">Status not updated</S.Badge>}
               {confirmStatus !== 'Draft' && (
                 <S.Badge cls={isFinal ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}>

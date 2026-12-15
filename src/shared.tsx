@@ -2051,6 +2051,7 @@ export const computeProjectInsights = (project: any, phases: any[], risks: any[]
 // Pastel icon badge per notification type, shown in the Dashboard's Project Activity feed.
 export const NOTIF_TONE = {
   'Staff Alert':                { icon:'staffclients', bg:'bg-blue-50',    text:'text-blue-500'    },
+  'Plan Alert':                 { icon:'staffclients', bg:'bg-amber-50',   text:'text-amber-500'   },
   'Milestone Completed':        { icon:'phases',       bg:'bg-emerald-50', text:'text-emerald-500' },
   'Sub Task Completed':         { icon:'checkcircle',  bg:'bg-emerald-50', text:'text-emerald-500' },
   'Pending Review':             { icon:'clock',         bg:'bg-amber-50',   text:'text-amber-500'   },
@@ -2101,7 +2102,7 @@ export const notificationTarget = (n: any, role: string) => {
   if ((n.type==='Calendar Reminder' || n.type==='Calendar Cancelled') && (n.eventId || n.date)) {
     return { to:'/calendar', state:{ openId:n.eventId, date:n.date } };
   }
-  if (role!=='client' && n.type==='Staff Alert' && n.to) return { to:n.to, state:{} };
+  if (role!=='client' && (n.type==='Staff Alert' || n.type==='Plan Alert') && n.to) return { to:n.to, state:{} };
   if (role!=='client' && String(n.type||'').startsWith('CRM Event')) return { to:'/crmcalendar', state:{ date:n.eventDate || n.date, openId:n.eventId } };
   if (n.type==='Billing Due Soon' && n.projectId) return { to:'/projects', state:{ projectId:n.projectId } };
   // Ping @mentions (Communication.tsx's notifyProject) -- lands on that project's channel, opens the
