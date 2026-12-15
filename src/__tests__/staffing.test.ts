@@ -285,3 +285,46 @@ describe('Visit calendar status rules', () => {
   });
 });
 });
+
+describe('Weekly Work Summary', () => {
+  const rules = [{ kind: 'designation', name: 'Site Supervisor', rights: { clients: 'View', visits: 'Edit' }, push: false, role: 'L5', scope: 'assigned' }];
+  const admin: any = {
+    designationHierarchyLevel: { Boss: 'L1', 'Site Supervisor': 'L5', 'Staffing In-charge': 'L3' },
+    users: [
+      { email: 'boss@x.com', designation: 'Boss', status: 'Active', type: 'Staff', name: 'Boss' }, { email: 'sup@x.com', designation: 'Site Supervisor', status: 'Active', type: 'Staff', name: 'Sup' },
+      { email: 'inc@x.com', designation: 'Staffing In-charge', status: 'Active', type: 'Staff', name: 'Inc' }, { email: 'dev@x.com', designation: 'Dev', status: 'Active', type: 'Staff', name: 'Dev' },
+    ],
+    staffAccess: { rules: [...rules, { kind: 'designation', name: 'Staffing In-charge', rights: { clients: 'Edit', visits: 'Edit' }, push: true, role: 'L3', scope: 'all' }] },
+    'staff:clients': [{ id: 'c1', name: 'Acme', status: 'Active', ownerEmail: 'sup@x.com' }, { id: 'c2', name: 'Beta', status: 'Active', ownerEmail: 'inc@x.com', flow: [{ role: 'L5', people: ['sup@x.com'] }] }],
+  };
+  it('weeks are Mondays, newest first, never before the start date', () => {
+    expect(T.workWeeks('2026-12-15')).toEqual(['2026-12-14']); expect(T.workWeeks('2026-12-30')).toEqual(['2026-12-28', '2026-12-21', '2026-12-14']);
+    expect(T.workWeeks('2027-02-10', 3)).toEqual(['2027-02-08', '2027-02-01', '2027-01-25']);
+  });
+  it('a report needs vacancies, filled, issues and recommendations for every assigned client ("None" is fine)', () => {
+    const cl = [{ id: 'c1', name: 'Acme' }, { id: 'c2', name: 'Beta' }]; const ok = { ...T.workBlankRow('c1'), vacancies: 4, filled: 2, issues: 'None', recommendations: 'None' };
+    expect(T.workError([], cl)).toMatch(/Acme/); expect(T.workError([T.workBlankRow('c1')], [cl[0]])).toMatch(/vacancies/); expect(T.workError([{ ...ok, issues: '' }], [cl[0]])).toMatch(/issues/);
+    expect(T.workError([ok], cl)).toMatch(/Beta/); expect(T.workError([ok, { ...ok, clientId: 'c2', vacancies: 0, filled: 0 }], cl)).toBe('');
+  });
+  it('state: Pending until submitted, then Submitted, then Reviewed; totals add up with key-account flags', () => {
+    expect(T.workState(undefined)).toBe('Pending'); expect(T.workState({ submittedOn: '2026-12-14' })).toBe('Submitted'); expect(T.workState({ submittedOn: '2026-12-14', review: { on: '2026-12-15' } })).toBe('Reviewed');
+    const t = T.workTotals([{ ...T.workBlankRow('a'), keyAccount: true, vacancies: 5, filled: 3, flags: ['Attrition'] }, { ...T.workBlankRow('b'), vacancies: 2, filled: 2, flags: [] }] as any);
+    expect(t).toEqual({ vacancies: 7, filled: 5, flagged: 1, keyFlagged: 1, keyAccounts: 1 });
+  });
+  it('required for Staffing teammates below L1 with assigned clients; L1 and Super Admin are exempt', () => {
+    expect(S.workRequired('sup@x.com', admin)).toBe(true); expect(S.workRequired('inc@x.com', admin)).toBe(true); expect(S.workRequired('boss@x.com', admin)).toBe(false); expect(S.workRequired('dev@x.com', admin)).toBe(false);
+    expect(S.workClients('sup@x.com', admin).map((c: any) => c.id)).toEqual(['c1', 'c2']);
+  });
+  it('reviewer is the reporting manager, otherwise any L1; never the owner', () => {
+    const a: any = { ...admin, deptMap: { enabled: true, members: [{ email: 'sup@x.com', deptId: 'staffing', level: 'L5' }, { email: 'inc@x.com', deptId: 'staffing', level: 'L3' }], managers: [{ deptId: 'staffing', email: 'sup@x.com', managerEmail: 'inc@x.com' }] } };
+    expect(S.workReviewerOf('sup@x.com', a)).toBe('inc@x.com'); expect(S.canReviewWork('inc@x.com', 'sup@x.com', a)).toBe(true); expect(S.canReviewWork('boss@x.com', 'sup@x.com', a)).toBe(false); expect(S.canReviewWork('sup@x.com', 'sup@x.com', a)).toBe(false);
+    expect(S.workReviewerOf('inc@x.com', a)).toBe(''); expect(S.canReviewWork('boss@x.com', 'inc@x.com', a)).toBe(true);
+  });
+  it('duty: pending weeks for the teammate, submitted reports to review for the reviewer, shown in the bell and My Work', () => {
+    const a: any = { ...admin, 'staff:worklog': [{ id: 'sup@x.com:2026-12-14', email: 'sup@x.com', week: '2026-12-14', submittedOn: '2026-12-14', rows: [] }] };
+    expect(S.workDuty('sup@x.com', admin, '2026-12-15').pendingWeeks).toEqual(['2026-12-14']); expect(S.workDuty('sup@x.com', a, '2026-12-15').pendingWeeks).toEqual([]);
+    expect(S.workDuty('boss@x.com', a, '2026-12-15').toReview.length).toBe(1); expect(S.workDuty('boss@x.com', admin, '2026-12-15').pendingWeeks).toEqual([]);
+    expect(S.staffAlertItems(admin, 'sup@x.com', '2026-12-15').some((x: any) => x.message.includes('Work Summary'))).toBe(true);
+    expect(DW.staffingWork(admin, '2026-12-15', () => false, false, S.workDuty('sup@x.com', admin, '2026-12-15')).some(i => i.tag === 'Work Summary')).toBe(true);
+  });
+});

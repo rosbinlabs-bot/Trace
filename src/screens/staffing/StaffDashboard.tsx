@@ -95,6 +95,7 @@ const HBar = ({ label, value, max, color, right, sub }: any) => (
 export default function StaffDashboard() {
   const { admin } = React.useContext(S.AdminDataContext);
   const { email } = React.useContext(S.CurrentUserContext) as any;
+  const wd = S.workDuty(email, admin);
   const nav = useNavigate();
   const today = S.TODAY_ISO; const month = T.monthOf(today);
   const [fy, setFy] = React.useState(T.fyStartOf(today));
@@ -169,6 +170,15 @@ export default function StaffDashboard() {
         <select value={fy} onChange={e => setFy(Number(e.target.value))} className="text-sm border border-slate-200 rounded-xl px-3 py-1.5 bg-white text-slate-700">{fyList.map(y => <option key={y} value={y}>{T.fyLabel(y)} · Apr {y} to Mar {y + 1}</option>)}</select>
       </div>
 
+      {(wd.pendingWeeks.length > 0 || wd.toReview.length > 0) && (
+        <button type="button" onClick={() => nav('/staffworksummary')} className="w-full text-left mb-3 rounded-2xl border border-red-200 bg-red-50/70 px-4 py-2.5 flex items-center gap-3 hover:bg-red-50 transition">
+          <span className="w-8 h-8 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0"><Ico n="doc" className="w-4 h-4" /></span>
+          <div className="min-w-0 text-sm text-slate-700">
+            {wd.pendingWeeks.length > 0 && <div><span className="font-semibold text-red-600 animate-pulse">Pending work report</span> for {wd.pendingWeeks.map(w => T.workWeekLabel(w)).slice(0, 2).join(', ')}{wd.pendingWeeks.length > 2 ? ` and ${wd.pendingWeeks.length - 2} more` : ''}. Update it for your assigned clients.</div>}
+            {wd.toReview.length > 0 && <div className="text-xs text-slate-500">{wd.toReview.length} teammate report{wd.toReview.length === 1 ? ' is' : 's are'} waiting for your review.</div>}
+          </div>
+          <span className="ml-auto text-xs font-medium text-brand-600 shrink-0">Open</span>
+        </button>)}
       <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 mb-4">
         <Kpi i={0} icon="building" tone="brand" label="Active clients" value={active.length} sub={`${clients.length} in all · ${statusCount('Onboarding')} onboarding`} onClick={() => nav('/staffclients')} />
         <Kpi i={1} icon="users" tone={fill >= 95 ? 'green' : fill >= 80 ? 'amber' : 'red'} label="People deployed" value={`${dep} / ${req}`} sub={req ? `${Math.round(fill)}% of the contract need` : 'No requirement set'} visual={<Ring pct={fill} color={fill >= 95 ? C.green : fill >= 80 ? C.amber : C.red} />} onClick={() => nav('/staffdeployment')} />

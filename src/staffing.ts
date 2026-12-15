@@ -232,12 +232,14 @@ export const receiptError = (r: any, inv: any, outstanding: number): string => {
 
 // ---- Bell reminders for the signed-in person ----
 // `can(section)` says whether this login may view a page; `isL1`/`inCharge` are the approver roles.
-export const staffAlerts = (a: { admin: any; email: string; today: string; can: (s: string) => boolean; edit: (s: string) => boolean; isL1: boolean; inCharge: boolean; roles?: string[] }): { id: string; message: string; to: string; priority: string }[] => {
+export const staffAlerts = (a: { admin: any; email: string; today: string; can: (s: string) => boolean; edit: (s: string) => boolean; isL1: boolean; inCharge: boolean; roles?: string[]; work?: { pending: number; review: number } }): { id: string; message: string; to: string; priority: string }[] => {
   const { admin, email, today } = a; const me = (email || '').toLowerCase(); const out: any[] = [];
   const L = (k: string): any[] => Array.isArray(admin?.[k]) ? admin[k] : [];
   const clients = L(STAFF_KEYS.clients); const mine = (c: any) => (c.ownerEmail || '').toLowerCase() === me;
   const resp = (c: any, duty: string) => { const named = normalizeFlow(c?.flow).filter(f => f.duties[duty] && f.people.length); return named.length ? named.some(f => f.people.some((p: string) => (p || '').toLowerCase() === me)) : mine(c); };
   const push = (kind: string, message: string, to: string, priority = 'normal') => out.push({ id: `STAFF-${kind}-${today}`, message, to, priority });
+  if (a.work?.pending) push('work', `Your Work Summary is pending for ${a.work.pending} week${a.work.pending === 1 ? '' : 's'}. Update it for your assigned clients.`, '/staffworksummary', 'high');
+  if (a.work?.review) push('workrev', `${a.work.review} Work Summar${a.work.review === 1 ? 'y is' : 'ies are'} waiting for your review.`, '/staffworksummary', 'high');
   if (a.can('clients')) {
     const due = clients.filter(c => countsDue(c, today) && (resp(c, 'deployments') || a.inCharge));
     if (due.length && a.edit('clients')) push('counts', `Update this week's deployed counts for ${due.length} client${due.length === 1 ? '' : 's'}: ${due.slice(0, 3).map(c => c.name).join(', ')}${due.length > 3 ? '…' : ''}.`, '/staffclients', 'high');
@@ -273,6 +275,37 @@ export const staffAlerts = (a: { admin: any; email: string; today: string; can: 
   }
   return out;
 };
+
+// ---- Weekly Work Summary (each Staffing teammate below L1 reports on their assigned clients every Monday) ----
+// Stored in admin_data 'staff:worklog': one record per teammate per week, id "<email>:<monday>".
+export const WORK_KEY = 'staff:worklog';
+export const WORK_START = '2026-12-14'; // first Monday that counts; nothing earlier is ever shown as pending
+export const WORK_FLAGS = ['Attrition', 'Payment delay', 'Compliance', 'Client escalation', 'Safety at site', 'Other'];
+export const WORK_MIN_TEXT = 3; // "None" is a fine answer; blank is not
+export type WorkRow = { clientId: string; keyAccount: boolean; vacancies: number | ''; filled: number | ''; issues: string; recommendations: string; flags: string[] };
+export const workId = (email: string, week: string) => `${(email || '').toLowerCase()}:${week}`;
+// The Mondays that count as of `today`, newest first (this week plus the 3 before it, never before WORK_START).
+export const workWeeks = (today: string, n = 4): string[] => { const out: string[] = []; let w = lastMonday(today); while (out.length < n && w >= WORK_START) { out.push(w); w = addDays(w, -7); } return out; };
+export const workWeekLabel = (w: string) => `Week of ${w.slice(8)}/${w.slice(5, 7)}/${w.slice(0, 4)}`;
+export const workBlankRow = (clientId: string, prev?: WorkRow): WorkRow => ({ clientId, keyAccount: !!prev?.keyAccount, vacancies: '', filled: '', issues: '', recommendations: '', flags: [] });
+export const workRowError = (r: WorkRow, name: string): string => {
+  const n = (v: any) => v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0;
+  if (!n(r.vacancies)) return `${name}: enter the number of vacancies (0 if none).`;
+  if (!n(r.filled)) return `${name}: enter how many were filled (0 if none).`;
+  if (String(r.issues || '').trim().length < WORK_MIN_TEXT) return `${name}: write the major issues at the site, or "None".`;
+  if (String(r.recommendations || '').trim().length < WORK_MIN_TEXT) return `${name}: write the major recommendations from the client, or "None".`;
+  return '';
+};
+export const workError = (rows: WorkRow[], clients: { id: string; name: string }[]): string => {
+  for (const c of clients) { const r = rows.find(x => x.clientId === c.id); if (!r) return `${c.name}: add this client's update.`; const e = workRowError(r, c.name); if (e) return e; }
+  return '';
+};
+// 'Pending' (red, blinking): nothing submitted. 'Submitted': waiting for the reviewer. 'Reviewed': acknowledged.
+export const workState = (rec: any): 'Pending' | 'Submitted' | 'Reviewed' => !rec?.submittedOn ? 'Pending' : rec.review?.on ? 'Reviewed' : 'Submitted';
+export const workTotals = (rows: WorkRow[]) => ({
+  vacancies: rows.reduce((a, r) => a + (Number(r.vacancies) || 0), 0), filled: rows.reduce((a, r) => a + (Number(r.filled) || 0), 0),
+  flagged: rows.filter(r => (r.flags || []).length).length, keyFlagged: rows.filter(r => r.keyAccount && (r.flags || []).length).length, keyAccounts: rows.filter(r => r.keyAccount).length,
+});
 
 // ---- Month filter helpers ----
 export const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0')}`; };

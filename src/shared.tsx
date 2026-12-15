@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useContext, useRef } from 'react';
-import { staffAlerts as staffAlertsFn } from './staffing';
+import { staffAlerts as staffAlertsFn, workWeeks, workId, workState, WORK_KEY } from './staffing';
 import { useNavigate } from 'react-router-dom';
 
 
@@ -790,7 +790,7 @@ export const STAFF_SECTIONS: { id: string; label: string; key: string; nav: stri
   { id: 'billing', label: 'Billing & Receipts', key: 'staff:invoices', nav: 'staffbilling' },
   { id: 'report', label: 'Client Report', key: 'staff:reports', nav: 'staffreport' },
 ];
-const STAFF_KEY_SECTION: Record<string, string> = { 'staff:config': 'onboarding', 'staff:visitplans': 'visits', 'staff:receipts': 'billing' };
+const STAFF_KEY_SECTION: Record<string, string> = { 'staff:config': 'onboarding', 'staff:visitplans': 'visits', 'staff:receipts': 'billing', 'staff:worklog': 'clients' };
 // ---- Staffing hierarchy (bottom to top): Site Supervisor L5 -> Key Accounts Officer L4 -> Staffing In-charge L3 -> Operations Manager L2 -> COO L1.
 // BD, Accounts and HRM are the other departments involved. A roles-table row can carry one of these roles, a scope and the duties.
 export const STAFF_ROLES: { id: string; label: string; short: string; what: string }[] = [
@@ -898,6 +898,32 @@ export const staffResponsible = (c: any, duty: string, email: string): boolean =
   const e = (email || '').toLowerCase(); const named = (c?.flow || []).filter((f: any) => f.duties?.[duty] && (f.people || []).length);
   if (named.length) return named.some((f: any) => f.people.some((p: string) => (p || '').toLowerCase() === e));
   return (c?.ownerEmail || '').toLowerCase() === e;
+};
+
+
+// ---- Weekly Work Summary (Staffing -> Work Summary) ----
+// Every Staffing teammate below L1 who has assigned clients reports each Monday. L1 and Super Admin are exempt.
+export const workClients = (email: string, admin: any): any[] => (Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : []).filter((c: any) => (c.status === 'Active' || c.status === 'On hold') && staffAssigned(c, email));
+export const workRequired = (email: string, admin: any): boolean => {
+  if (!email || !crmUser(email, admin) || isSuperAdmin(email, admin) || isL1(email, admin)) return false;
+  return inDept(email, admin, 'staffing') && staffAnyAccess(email, admin) && workClients(email, admin).length > 0;
+};
+// The reviewer is the person's reporting manager in Staffing; '' means no manager is set, so any L1 reviews it.
+export const workReviewerOf = (email: string, admin: any): string => deptManagerOf(email, admin, 'staffing')?.email || '';
+export const canReviewWork = (me: string, owner: string, admin: any): boolean => {
+  const m = (me || '').toLowerCase(); if (!m || m === (owner || '').toLowerCase()) return false;
+  if (isSuperAdmin(me, admin)) return true;
+  const rv = workReviewerOf(owner, admin); return rv ? rv === m : isL1(me, admin);
+};
+export const workRecords = (admin: any): any[] => Array.isArray(admin?.[WORK_KEY]) ? admin[WORK_KEY] : [];
+// Teammates whose weekly report this login has to read: their direct reports, or everyone for L1 / Super Admin.
+export const workTeam = (me: string, admin: any): string[] => ((admin?.users || []) as any[]).filter(u => u.status === 'Active' && u.type !== 'Client' && workRequired(u.email, admin) && (isSuperAdmin(me, admin) || isL1(me, admin) || workReviewerOf(u.email, admin) === (me || '').toLowerCase())).map(u => String(u.email).toLowerCase());
+// What this login has to do about Work Summaries: weeks still to submit, and submitted reports waiting for their review.
+export const workDuty = (email: string, admin: any, today: string = TODAY_ISO): { pendingWeeks: string[]; toReview: any[] } => {
+  const me = (email || '').toLowerCase(); const recs = workRecords(admin);
+  const pendingWeeks = workRequired(email, admin) ? workWeeks(today).filter(w => workState(recs.find(r => r.id === workId(me, w))) === 'Pending') : [];
+  const toReview = recs.filter(r => r.submittedOn && !r.review?.on && workRequired(r.email, admin) && canReviewWork(email, r.email, admin));
+  return { pendingWeeks, toReview };
 };
 
 // Flash Messages (Administration -> Flash Messages, Super Admin only) -- announcements posted as a
@@ -1546,6 +1572,7 @@ export const ICON_PATHS = {
   crmcalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   staffdashboard: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
   staffreports: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+  staffworksummary: '<path d="M5 4h14v16H5z"/><path d="M8.5 9l1.5 1.5L13 7.5M8.5 15l1.5 1.5 3-3M15 10h1.5M15 16h1.5"/>',
   staffreport: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6M10 8h2"/>',
   staffclients: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M17 14.2c2.3.3 4 2.3 4 4.8"/>',
   staffhiring: '<circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.4 2.7-6 6-6s6 2.6 6 6"/><path d="M19 6v6M16 9h6"/>',
@@ -1642,6 +1669,7 @@ export const NAV = [
     { id:'staffpayrolls', label:'Payrolls' },
     { id:'staffbilling', label:'Billing & Receipts' },
     { id:'staffreport', label:'Client Report' },
+    { id:'staffworksummary', label:'Work Summary' },
     { id:'staffreports', label:'Reports' },
   ]},
   { group:'Collaboration', items:[
@@ -1723,6 +1751,7 @@ export const NAV_MODULE: any = {
   crmcalendar: null,
   staffdashboard: null,
   staffreport: null,
+  staffworksummary: null,
   staffreports: null,
   staffclients: null,
   staffonboarding: null,
@@ -3001,7 +3030,8 @@ export const crmEventConfirmItems = (admin: any, email: string, now: Date = new 
 export const staffAlertItems = (admin: any, email: string, today: string = TODAY_ISO): any[] => {
   if (!email || !crmUser(email, admin)) return [];
   const can = (sec: string) => staffCan(email, admin, sec, 'View'), edit = (sec: string) => staffCan(email, admin, sec, 'Edit');
-  return staffAlertsFn({ admin, email, today, can, edit, isL1: isL1(email, admin), inCharge: staffIsInCharge(email, admin), roles: staffRoleIds(email, admin) })
+  const wd = workDuty(email, admin, today);
+  return staffAlertsFn({ admin, email, today, can, edit, isL1: isL1(email, admin), inCharge: staffIsInCharge(email, admin), roles: staffRoleIds(email, admin), work: { pending: wd.pendingWeeks.length, review: wd.toReview.length } })
     .map(x => ({ id: x.id, type: 'Staff Alert', when: today, priority: x.priority, local: true, forEmails: [email.toLowerCase()], message: x.message, to: x.to }));
 };
 

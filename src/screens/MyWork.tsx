@@ -167,7 +167,7 @@ export default function MyWork() {
       const ok = (id: any) => ids.includes(String(id)); const pick = (k: string, f: (r: any) => any) => ({ [k]: (Array.isArray(admin?.[k]) ? admin[k] : []).filter((r: any) => ok(f(r))) });
       ad = { ...admin, ...pick(T.STAFF_KEYS.clients, r => r.id), ...pick(T.STAFF_KEYS.onboarding, r => r.id), ...pick(T.STAFF_KEYS2.openings, r => r.clientId), ...pick(T.STAFF_KEYS2.visits, r => r.clientId), ...pick(T.STAFF_KEYS2.invoices, r => r.clientId), ...pick(T.STAFF_KEYS2.receipts, r => r.clientId), ...pick(T.STAFF_KEYS2.reports, r => r.clientId), ...pick(T.STAFF_KEYS2.payrolls, r => String(r.id || '').split(':')[0]) };
     }
-    return { staffing: S.staffAnyAccess(myEmail, admin) ? DW.staffingWork(ad, S.TODAY_ISO, sCan, S.staffCan(myEmail, admin, 'billing', 'View')) : null, crm: S.crmAnyAccess(myEmail, admin) ? DW.crmWork(admin, S.TODAY_ISO, cCan, myEmail) : null };
+    return { staffing: S.staffAnyAccess(myEmail, admin) ? DW.staffingWork(ad, S.TODAY_ISO, sCan, S.staffCan(myEmail, admin, 'billing', 'View'), S.workDuty(myEmail, admin)) : null, crm: S.crmAnyAccess(myEmail, admin) ? DW.crmWork(admin, S.TODAY_ISO, cCan, myEmail) : null };
   }, [admin, myEmail]);
   const go = (n: any) => navigate('/phases', { state: { projectId: n.projectId, phaseId: n.phaseId, msId: n.msId, stId: n.stId } });
 

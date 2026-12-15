@@ -12,8 +12,10 @@ const L = (admin: any, k: string): any[] => Array.isArray(admin?.[k]) ? admin[k]
 const dayDiff = (a: string, b: string) => T.daysBetween(a, b);
 
 // Staffing: client reports to acknowledge, onboarding approvals, visit schedule and red clients, openings, payrolls and statutory filings, overdue invoices.
-export const staffingWork = (admin: any, today: string, can: (section: string) => boolean, money: boolean): DeptItem[] => {
-  const out: DeptItem[] = []; const clients = L(admin, T.STAFF_KEYS.clients); const active = clients.filter(c => c.status === 'Active');
+export const staffingWork = (admin: any, today: string, can: (section: string) => boolean, money: boolean, work?: { pendingWeeks: string[]; toReview: any[] }): DeptItem[] => {
+  const out: DeptItem[] = [];
+  (work?.pendingWeeks || []).forEach(w => out.push({ id: `work-${w}`, pri: w < T.lastMonday(today) ? 'Critical' : 'High', tag: 'Work Summary', title: `Pending work report: ${T.workWeekLabel(w)}`, sub: 'Update vacancies, filled, site issues, client recommendations and flags for your assigned clients.', to: '/staffworksummary' }));
+  if (work?.toReview?.length) out.push({ id: 'work-review', pri: 'High', tag: 'Work Summary', title: `${plural(work.toReview.length, 'work summary')} waiting for your review`, sub: [...new Set(work.toReview.map((r: any) => r.name || r.email))].slice(0, 4).join(', '), to: '/staffworksummary' }); const clients = L(admin, T.STAFF_KEYS.clients); const active = clients.filter(c => c.status === 'Active');
   const name = (id: string) => (clients.find(c => c.id === id) || {}).name || 'a client';
   const prev = T.addMonth(T.monthOf(today), -1);
   if (can('report')) {

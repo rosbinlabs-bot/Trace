@@ -74,6 +74,7 @@ const importScreen = {
   staffpayrolls: () => import('./screens/staffing/StaffPayrolls'),
   staffbilling: () => import('./screens/staffing/StaffBilling'),
   staffreport: () => import('./screens/staffing/StaffReport'),
+  staffworksummary: () => import('./screens/staffing/StaffWorkSummary'),
 };
 const SuperAdminPanel = lazy(() => import('./screens/SuperAdminPanel'));
 const Dashboard = lazy(importScreen.dashboard);
@@ -118,6 +119,7 @@ const StaffVisits = lazy(importScreen.staffvisits);
 const StaffPayrolls = lazy(importScreen.staffpayrolls);
 const StaffBilling = lazy(importScreen.staffbilling);
 const StaffReport = lazy(importScreen.staffreport);
+const StaffWorkSummary = lazy(importScreen.staffworksummary);
 
 const THEME_STORAGE_KEY = 'rosbinTrace.theme.v1';
 const loadTheme = (): 'light' | 'dark' => {
@@ -292,6 +294,25 @@ function VisitUpdatePrompt({ items, clients, email, onDone }: { items: any[]; cl
   );
 }
 
+// Monday reminder (once per browser session each day): this week's Work Summary is due, or reports are waiting for the person's review.
+function WorkSummaryPrompt({ pending, review, email, onDone }: { pending: string[]; review: number; email: string; onDone: () => void }) {
+  const navigate = useNavigate();
+  const close = (go?: boolean) => { try { sessionStorage.setItem(`trace-workprompt:${email.toLowerCase()}:${S.TODAY_ISO}`, '1'); } catch { /* private mode */ } onDone(); if (go) navigate('/staffworksummary'); };
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[100] p-4">
+      <S.Card className="max-w-md w-full p-5 shadow-2xl">
+        <div className="flex items-center gap-2.5 mb-1">
+          <span className="w-9 h-9 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center shrink-0"><S.Icon name="staffworksummary" className="w-4 h-4" /></span>
+          <div className="font-semibold text-slate-800">It is Monday: Work Summary</div>
+        </div>
+        {pending.length > 0 && <div className="text-sm text-slate-600 mt-2">Please update your Work Summary for your assigned clients: vacancies, filled, site issues, client recommendations and flags. Until you do, it shows as <span className="font-semibold text-red-600">Pending</span>.</div>}
+        {review > 0 && <div className="text-sm text-slate-600 mt-2">{review} teammate report{review === 1 ? ' is' : 's are'} waiting for you to review and acknowledge.</div>}
+        <div className="flex gap-2 mt-4"><button onClick={() => close(true)} className="flex-1 bg-brand-600 hover:bg-brand-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium transition-colors">Open Work Summary</button><button onClick={() => close()} className="px-4 py-2.5 text-sm rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">Later</button></div>
+      </S.Card>
+    </div>
+  );
+}
+
 // One-time "you've been away" welcome-back notice -- shown when App.tsx's session-start effect finds
 // the account's last login was more than S.INACTIVITY_NOTICE_DAYS days ago. Same shape/precedence slot
 // as FlashMessageGate/PendingApprovalsFlash above (Shell renders exactly one of the three at a time),
@@ -422,7 +443,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // On mobile (isMobileStaff), swap to S.MOBILE_NAV instead -- the redirect effect just below is what
   // actually stops a typed/bookmarked URL from reaching a desktop-only screen, same role the <Gate>
   // route guards play for capability restrictions.
-  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'PMS' && !S.inDept(email, admin, 'pms')) return false; if (g.group === 'Staffing') { if (i.id === 'staffdashboard' || i.id === 'staffreports') return role !== 'client' && S.staffAnyAccess(email, admin); const sec = S.STAFF_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.staffCan(email, admin, sec.id, 'View'); } if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
+  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'PMS' && !S.inDept(email, admin, 'pms')) return false; if (g.group === 'Staffing') { if (i.id === 'staffdashboard' || i.id === 'staffreports' || i.id === 'staffworksummary') return role !== 'client' && S.staffAnyAccess(email, admin); const sec = S.STAFF_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.staffCan(email, admin, sec.id, 'View'); } if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
   // Super Admin gets a 5th mobile tab (Budget) the rest of staff don't -- S.mobileNavFor picks the
   // right base list before the usual capability filter runs on top of it.
   const isSuperAdminAcct = role !== 'client' && S.isSuperAdmin(email, admin);
@@ -477,6 +498,10 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   const [visitDone, setVisitDone] = useState(false);
   const visitSeen = (() => { try { return sessionStorage.getItem(`trace-visitprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
   const showVisitPrompt = visitItems.length > 0 && !visitDone && !visitSeen;
+  const workDuty = role === 'client' || !email ? { pendingWeeks: [] as string[], toReview: [] as any[] } : S.workDuty(email, admin);
+  const [workDone, setWorkDone] = useState(false);
+  const workSeen = (() => { try { return sessionStorage.getItem(`trace-workprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
+  const showWorkPrompt = new Date(S.TODAY_ISO + 'T00:00:00Z').getUTCDay() === 1 && (workDuty.pendingWeeks.length > 0 || workDuty.toReview.length > 0) && !workDone && !workSeen && !showVisitPrompt;
   const myPendingItems = role === 'client' ? S.clientPendingApprovals(projects, tree) : S.myPendingApprovals(projects, tree, myProfile, admin);
 
   return (
@@ -487,6 +512,8 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
         ? <EventReminderFlash items={eventItems} email={email} onDone={() => setEvtFlashDone(true)} />
         : showVisitPrompt
         ? <VisitUpdatePrompt items={visitItems} clients={Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : []} email={email} onDone={() => setVisitDone(true)} />
+        : showWorkPrompt
+        ? <WorkSummaryPrompt pending={workDuty.pendingWeeks} review={workDuty.toReview.length} email={email} onDone={() => setWorkDone(true)} />
         : myPendingItems.length > 0
         ? <PendingApprovalsFlash role={role} items={myPendingItems} />
         : inactivityDays
@@ -495,7 +522,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
       <GlobalSearch role={role} />
       <IdleGuard days={7} onSignOut={onSignOut} />
       {/* Daily "Have you made onsite?" check-in -- teammates only, and only once no announcement / approvals / welcome-back pop-up is up. */}
-      {role !== 'client' && announcementQueue.length === 0 && !showVisitPrompt && myPendingItems.length === 0 && !inactivityDays && <OnsitePrompt />}
+      {role !== 'client' && announcementQueue.length === 0 && !showVisitPrompt && !showWorkPrompt && myPendingItems.length === 0 && !inactivityDays && <OnsitePrompt />}
       {/* Install-app + enable-notifications banners; only ever mounted post-login (Shell is the signed-in shell). */}
       <PwaPrompts email={email} />
       <div className="flex h-screen overflow-hidden bg-slate-100">
@@ -689,6 +716,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/staffvisits" element={<StaffGate section="visits" admin={admin} email={email}><StaffVisits /></StaffGate>} />
                   <Route path="/staffpayrolls" element={<StaffGate section="payrolls" admin={admin} email={email}><StaffPayrolls /></StaffGate>} />
                   <Route path="/staffbilling" element={<StaffGate section="billing" admin={admin} email={email}><StaffBilling /></StaffGate>} />
+                  <Route path="/staffworksummary" element={role !== 'client' && S.staffAnyAccess(email, admin) ? <StaffWorkSummary /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/staffreport" element={<StaffGate section="report" admin={admin} email={email}><StaffReport /></StaffGate>} />
                   <Route path="/projects" element={<Gate module={S.NAV_MODULE.projects} admin={admin} email={email}><ProjectMaster /></Gate>} />
                   <Route path="/structure" element={<Gate module={S.NAV_MODULE.structure} admin={admin} email={email}><ProjectStructure /></Gate>} />
