@@ -138,13 +138,13 @@ export default function CrmOpps() {
           { h: 'Onboarding', render: r => linked(r) ? <span className="text-emerald-600 text-xs">Project {r.projectId}</span> : staffed(r) ? <span className="text-emerald-600 text-xs">In Staffing</span> : r.stage === 'Won' && canPush ? <button onClick={e => { e.stopPropagation(); setConv(r); }} className="text-xs font-medium bg-brand-500 text-white rounded-lg px-2.5 py-1 hover:bg-brand-600 whitespace-nowrap">{pushWord(r)}</button> : <span className="text-slate-300">—</span> },
         ]}
         extra={(rec, api) => {
-          const linked = (rec.contactIds || []).map((id: string) => contacts.list.find(c => c.id === id)).filter(Boolean);
+          const linkedContacts = (rec.contactIds || []).map((id: string) => contacts.list.find(c => c.id === id)).filter(Boolean);
           const free = contacts.list.filter(c => !(rec.contactIds || []).includes(c.id));
           return (
             <div className="mt-5 space-y-4">
               <div><div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Contacts on this deal</div>
-                {linked.map((c: any) => <div key={c.id} className="flex items-center text-sm text-slate-700 py-0.5"><span className="flex-1 truncate">{c.name}{c.designation ? ` · ${c.designation}` : ''}</span><button className="text-xs text-slate-400 hover:text-red-600" onClick={() => api.setRec({ contactIds: rec.contactIds.filter((x: string) => x !== c.id) })}>Remove</button></div>)}
-                {!linked.length && <div className="text-xs text-slate-400 mb-1">None yet.</div>}
+                {linkedContacts.map((c: any) => <div key={c.id} className="flex items-center text-sm text-slate-700 py-0.5"><span className="flex-1 truncate">{c.name}{c.designation ? ` · ${c.designation}` : ''}</span><button className="text-xs text-slate-400 hover:text-red-600" onClick={() => api.setRec({ contactIds: rec.contactIds.filter((x: string) => x !== c.id) })}>Remove</button></div>)}
+                {!linkedContacts.length && <div className="text-xs text-slate-400 mb-1">None yet.</div>}
                 <select className="mt-1 text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white" value="" onChange={e => e.target.value && api.setRec({ contactIds: [...(rec.contactIds || []), e.target.value] })}>
                   <option value="">+ Add a contact…</option>{free.map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` · ${c.company}` : ''}</option>)}
                 </select>
