@@ -74,6 +74,7 @@ export default function CrmDashboard() {
   const { admin: adminData } = React.useContext(S.AdminDataContext) as any;
   useLeadSync();
   const allLeads = useStore(C.CRM_KEYS.leads).list, allOpps = useStore(C.CRM_KEYS.opps).list, allProposals = useStore(C.CRM_KEYS.proposals).list, allMous = useStore(C.CRM_KEYS.mous).list, events = useStore(C.CRM_KEYS.events).list;
+  const [funnelView, setFunnelView] = React.useState<'total' | 'now'>('total');
   const [month, setMonth] = React.useState('');   // '' = all time, else 'YYYY-MM'
   const monthOf = (r: any) => String(r.createdAt || '').slice(0, 7);
   const months = React.useMemo(() => {
@@ -133,8 +134,12 @@ export default function CrmDashboard() {
       ]} />
 
       <div className="grid lg:grid-cols-5 gap-3 mb-3">
-        <Panel i={0} className="lg:col-span-3" title="Sales funnel" sub="From first contact to a won deal"><Funnel rows={[
-          { l: 'Leads', v: leads.length, color: '#8eb2ff' }, { l: 'Qualified', v: qualified, color: '#5b8bff' }, { l: 'Deals', v: opps.length, color: '#3b5bdb' }, { l: 'Reached MoU', v: reachedMou, color: '#324bbd' }, { l: 'Won', v: won.length, color: '#28399a' }]} /></Panel>
+        <Panel i={0} className="lg:col-span-3" title="Sales funnel" sub={funnelView === 'total' ? 'Cumulative: everything that reached each step' : 'Where things stand right now'}
+          right={<div className="flex rounded-lg border border-slate-200 overflow-hidden text-[11px]">{([['total', 'Cumulative'], ['now', 'Right now']] as const).map(([k, t]) => <button key={k} onClick={() => setFunnelView(k)} className={`px-2.5 py-1 ${funnelView === k ? 'bg-slate-800 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>{t}</button>)}</div>}>
+          <Funnel rows={funnelView === 'total' ? [
+            { l: 'Leads', v: leads.length, color: '#8eb2ff' }, { l: 'Qualified', v: qualified, color: '#5b8bff' }, { l: 'Deals', v: opps.length, color: '#3b5bdb' }, { l: 'Reached MoU', v: reachedMou, color: '#324bbd' }, { l: 'Won', v: won.length, color: '#28399a' }] : [
+            { l: 'Open leads', v: leads.filter(l => l.stage === 'New' || l.stage === 'Contacted').length, color: '#8eb2ff' }, { l: 'Deals in progress', v: open.filter(o => o.stage !== 'MoU').length, color: '#3b5bdb' }, { l: 'At MoU', v: mouDeals.length, color: '#324bbd' }, { l: 'Won', v: won.length, color: '#28399a' }]} />
+        </Panel>
         <Panel i={1} className="lg:col-span-2" title="Lead stages" sub="Where your leads stand today"><Donut centre="leads" rows={C.LEAD_STAGES.map(s => ({ l: s, v: leads.filter(l => l.stage === s).length })).filter(r => r.v).map(r => ({ ...r }))} /></Panel>
       </div>
 
