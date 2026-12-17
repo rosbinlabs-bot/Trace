@@ -203,23 +203,7 @@ function RolesPermissionsPanel(){
     patchAdmin('designationHierarchyLevel', dl => { const cp={...(dl||{})}; delete cp[d]; return cp; });
     logRoles(`Removed designation "${d}"`);
   };
-  return (
-    <div className="space-y-5">
-      {!canEditRoles && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">You have view-only access to Roles & Permissions — only a Super Admin (Full capability on Administration) can change designations, designation levels or the capability matrix.</div>}
-      <div className="flex justify-between items-start gap-3 flex-wrap">
-        <div className="text-sm text-slate-500 max-w-2xl">Every person is assigned one <b>designation</b>. Each designation maps to exactly one <b>permission level</b>, which drives the capability matrix below. Designations, and both level mappings, are fully editable. The <b>Client</b> column is separate — it's not assigned via designation, it applies automatically to every Client-type login added from Administration → Users → Add Client.</div>
-        {canEditRoles && <button onClick={resetDefaults} className="text-xs px-3 py-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 whitespace-nowrap">Reset to Defaults</button>}
-      </div>
-
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
-        {[['depts','Overview & switch'],['pms','PMS'],...S.deptMapOf(admin).departments.filter(d=>d.kind!=='pms').map(d=>['dept:'+d.id,d.kind==='bd'?`${d.name} (CRM)`:d.name]),['desig','Designations'],['prodmap','Product mapping'],['ping','Ping channels'],['fb','Client Feedback']].map(([id,label])=>(
-          <button key={id} onClick={()=>setRtab(id)} className={`text-xs px-3.5 py-1.5 rounded-full border transition-colors ${rtab===id?'bg-brand-500 text-white border-brand-500':'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>
-        ))}
-      </div>
-
-      {rtab==='depts' && <DeptOverviewCard />}
-
-      {rtab==='desig' && (
+  const desigCard = (
       <S.Card className="p-4 overflow-x-auto">
         <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="briefcase" className="w-4 h-4 text-slate-400"/> Designations</div>
         <div className="text-xs text-slate-400 mb-3">One row per designation. <b>Permission level</b> decides what the person can do (the PMS permissions tab). <b>Hierarchy level</b> is seniority, L1 most senior, used for approvals. A designation held by someone cannot be removed until they are moved to another.</div>
@@ -254,9 +238,8 @@ function RolesPermissionsPanel(){
           </div>
         )}
       </S.Card>
-      )}
-
-      {rtab==='pms' && (
+  );
+  const pmsMatrix = (
       <S.Card className="p-4 overflow-x-auto">
         <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Capability Matrix</div>
         <div className="text-xs text-slate-400 mb-3">What each permission level — and Client logins — can do, per module. Click any cell to change it.</div>
@@ -284,14 +267,31 @@ function RolesPermissionsPanel(){
           </tbody>
         </table>
       </S.Card>
-      )}
+  );
+  return (
+    <div className="space-y-5">
+      {!canEditRoles && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">You have view-only access to Roles & Permissions — only a Super Admin (Full capability on Administration) can change designations, designation levels or the capability matrix.</div>}
+      <div className="flex justify-between items-start gap-3 flex-wrap">
+        <div className="text-sm text-slate-500 max-w-2xl">Every person is assigned one <b>designation</b>. Each designation maps to exactly one <b>permission level</b>, which drives the capability matrix below. Designations, and both level mappings, are fully editable. The <b>Client</b> column is separate — it's not assigned via designation, it applies automatically to every Client-type login added from Administration → Users → Add Client.</div>
+        {canEditRoles && <button onClick={resetDefaults} className="text-xs px-3 py-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 whitespace-nowrap">Reset to Defaults</button>}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
+        {[['depts','Overview & switch'],...S.deptMapOf(admin).departments.map(d=>['dept:'+d.id,d.kind==='bd'?'CRM':d.name]),['desig','All designations'],['prodmap','Product mapping'],['fb','Client Feedback']].map(([id,label])=>(
+          <button key={id} onClick={()=>setRtab(id)} className={`text-xs px-3.5 py-1.5 rounded-full border transition-colors ${rtab===id?'bg-brand-500 text-white border-brand-500':'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>
+        ))}
+      </div>
+
+      {rtab==='depts' && <DeptOverviewCard />}
+
+      {rtab==='desig' && desigCard}
+
 
       {rtab==='depts' && <DeptSetupCard canEdit={canEditRoles} />}
       {rtab==='depts' && <PersonCheckCard />}
       {rtab==='depts' && <PmsPeopleCard canEdit={canEditRoles} />}
-      {rtab.startsWith('dept:') && (()=>{ const did=rtab.slice(5); return <DeptTab key={did} deptId={did} canEdit={canEditRoles} />; })()}
+      {rtab.startsWith('dept:') && (()=>{ const did=rtab.slice(5); return <DeptTab key={did} deptId={did} canEdit={canEditRoles} pmsMatrix={pmsMatrix} desigCard={desigCard} pingCard={(cid)=><PingAccessCard canEdit={canEditRoles} only={cid} />} />; })()}
       {rtab==='prodmap' && <ProductMapping canEdit={canEditRoles} />}
-      {rtab==='ping' && <PingAccessCard canEdit={canEditRoles} />}
       {rtab==='fb' && <FeedbackAccessCard canEdit={canEditRoles} />}
     </div>
   );
@@ -328,7 +328,7 @@ function DeptOverviewCard(){
 
 // Ping channel access (Roles & Permissions tab): who can see and who can post in the three common channels.
 // A channel with no saved list keeps its default; once you customise it, only the rows below (plus Super Admin) get in.
-function PingAccessCard({ canEdit }: { canEdit: boolean }){
+function PingAccessCard({ canEdit, only }: { canEdit: boolean; only?: string }){
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const people = (admin.users || []).filter((u: any) => u.type !== 'Client' && u.status === 'Active' && u.email);
@@ -346,7 +346,7 @@ function PingAccessCard({ canEdit }: { canEdit: boolean }){
       <div className="text-xs text-slate-400 mt-0.5 mb-3">Pick people by designation, level or name for each channel. “Can post” also lets them read; “View only” lets them read but not write. Super Admin always has full access.</div>
       <div className={`text-xs rounded-lg px-3 py-2 mb-3 border ${S.deptMapOf(admin).enabled ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>{S.deptMapOf(admin).enabled ? 'Department mapping is ON: Team PMS is only for people tagged to PMS, Team Staffing only for Staffing, Team BD only for Business Development (HR and Accounts too, unless you tag them). The lists below can only narrow this further.' : 'Department mapping is OFF, so these channels still follow the older rules. Turn on “Menu follows department mapping” (Overview & switch tab) to limit each channel to the people tagged to that department.'}</div>
       <div className="space-y-4">
-        {S.PING_COMMON.map(ch => { const rules = S.pingRulesOf(admin, ch.id); const members = S.pingMembers(ch.id, admin); return (
+        {S.PING_COMMON.filter(ch => !only || ch.id === only).map(ch => { const rules = S.pingRulesOf(admin, ch.id); const members = S.pingMembers(ch.id, admin); return (
           <div key={ch.id} className="rounded-xl border border-slate-200 overflow-hidden">
             <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100">
               <span className="font-medium text-sm text-slate-800">{ch.name}</span>

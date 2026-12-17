@@ -72,36 +72,44 @@ export function DeptSetupCard({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-// One department's tab: three sub-tabs. (PMS keeps its own capability matrix in the PMS tab and is not built here.)
-export function DeptTab({ deptId, canEdit }: { deptId: string; canEdit: boolean }) {
+// One department's tab (PMS, Staffing, CRM and any custom one): four sub-tabs: Designations, Levels, Permissions, Users.
+// PMS keeps its own permission matrix (by permission level), passed in by Administration so nothing about how PMS works changes.
+// Each tab also carries the Ping channel of its department in Permissions (pingCard), and PMS carries the full designation list (desigCard).
+export function DeptTab({ deptId, canEdit, pmsMatrix, desigCard, pingCard }: { deptId: string; canEdit: boolean; pmsMatrix?: React.ReactNode; desigCard?: React.ReactNode; pingCard?: (channelId: string) => React.ReactNode }) {
   const { m } = useDept(canEdit);
-  const [pane, setPane] = useState('levels');
+  const [pane, setPane] = useState('desig');
   const d = m.departments.find(x => x.id === deptId);
   if (!d) return <S.Card className="p-4 text-sm text-slate-400">This department no longer exists.</S.Card>;
-  const panes: [string, string][] = [['levels', '1. Designations & levels'], ['perm', '2. Permissions'], ['people', '3. Employees & reporting']];
+  const panes: [string, string][] = [['desig', '1. Designations'], ['levels', '2. Levels'], ['perm', '3. Permissions'], ['users', '4. Users']];
+  const channel = d.kind === 'pms' ? S.TEAM_CHANNEL_ID : d.kind === 'staffing' ? S.PING_GROUPS.find(g => g.kind === 'staffing')?.id : d.kind === 'bd' ? S.PING_GROUPS.find(g => g.kind === 'bd')?.id : undefined;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {panes.map(([id, label]) => <button key={id} onClick={() => setPane(id)} className={`text-xs px-3 py-1.5 rounded-lg border ${pane === id ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>)}
       </div>
-      {pane === 'levels' && <DeptLevelsPane d={d} canEdit={canEdit} />}
+      {pane === 'desig' && (d.kind === 'pms' && desigCard ? <>{desigCard}</> : <DeptLevelsPane d={d} canEdit={canEdit} part="designations" />)}
+      {pane === 'levels' && <DeptLevelsPane d={d} canEdit={canEdit} part="levels" />}
       {pane === 'perm' && <>
-        {(d.kind === 'staffing' || d.kind === 'bd')
-          ? <><DeptPermTable d={d} canEdit={canEdit} /><PersonExceptions d={d} canEdit={canEdit} /></>
-          : <S.Card className="p-4 text-xs text-slate-500">This department has no menu pages of its own yet, so there are no permissions to set. Its designations, levels, employees and reporting are kept in the other sub-tabs.</S.Card>}
+        {d.kind === 'pms'
+          ? <>{pmsMatrix}</>
+          : (d.kind === 'staffing' || d.kind === 'bd')
+            ? <><DeptPermTable d={d} canEdit={canEdit} /><PersonExceptions d={d} canEdit={canEdit} /></>
+            : <S.Card className="p-4 text-xs text-slate-500">This department has no menu pages of its own yet, so there are no permissions to set. Its designations, levels and users are kept in the other sub-tabs.</S.Card>}
+        {channel && pingCard && pingCard(channel)}
       </>}
-      {pane === 'people' && <><DeptPeoplePane d={d} canEdit={canEdit} /><DeptReportingPane d={d} canEdit={canEdit} /></>}
+      {pane === 'users' && <><DeptPeoplePane d={d} canEdit={canEdit} /><DeptReportingPane d={d} canEdit={canEdit} /></>}
     </div>
   );
 }
 
 // 1. Designations in this department, 2. level names L1 to L7, 3. designation -> level.
-function DeptLevelsPane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
+function DeptLevelsPane({ d, canEdit, part }: { d: S.AccessDept; canEdit: boolean; part: 'designations' | 'levels' }) {
   const { admin, patchAdmin, m, save } = useDept(canEdit);
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const [draft, setDraft] = useState('');
-  const list = S.deptDesignations(admin, d);
   const globalList: string[] = S.designationsList(admin);
+  // PMS has no saved list of its own until one is made: it starts from the whole company designation list, so every designation can be given a PMS level.
+  const list = d.kind === 'pms' && !Array.isArray(m.desigList[d.id]) ? globalList : S.deptDesignations(admin, d);
   const setList = (next: string[], what: string) => save({ desigList: { ...m.desigList, [d.id]: next } }, `${d.name}: ${what}`);
   const addDesig = () => { const v = draft.trim(); if (!v) return; if (list.some(x => x.toLowerCase() === v.toLowerCase())) { setDraft(''); return; }
     // A new designation is also added to the company designation list (lowest tier, like any new designation) so it can be given to people in Users.
@@ -118,8 +126,8 @@ function DeptLevelsPane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
   const others = globalList.filter(x => !list.some(y => y.toLowerCase() === x.toLowerCase()));
   return (
     <S.Card className="p-4 space-y-5">
-      <div>
-        <div className="text-sm font-semibold text-slate-800 mb-0.5">1. Designations in {d.name}</div>
+      <div className={part !== 'designations' ? 'hidden' : ''}>
+        <div className="text-sm font-semibold text-slate-800 mb-0.5">Designations in {d.name}</div>
         <div className="text-xs text-slate-400 mb-2">The designations that work in this department. A new one is also added to the company designation list so you can give it to people in Users.</div>
         <div className="flex flex-wrap gap-1.5 mb-2">{list.map(n => <span key={n} className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-700 rounded-full pl-2.5 pr-1.5 py-1">{n}{canEdit && <button onClick={() => removeDesig(n)} title="Remove from this department" className="text-slate-400 hover:text-red-500">×</button>}</span>)}{!list.length && <span className="text-xs text-slate-400">None yet.</span>}</div>
         {canEdit && <div className="flex flex-wrap items-center gap-1.5">
@@ -127,14 +135,14 @@ function DeptLevelsPane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
           {!!others.length && <select value="" onChange={e => addExisting(e.target.value)} className={chip}><option value="">or pick an existing designation…</option>{others.map(x => <option key={x} value={x}>{x}</option>)}</select>}
         </div>}
       </div>
-      <div>
-        <div className="text-sm font-semibold text-slate-800 mb-0.5">2. Levels (L1 to L7)</div>
+      <div className={part !== 'levels' ? 'hidden' : ''}>
+        <div className="text-sm font-semibold text-slate-800 mb-0.5">Levels (L1 to L7)</div>
         <div className="text-xs text-slate-400 mb-2">Name the levels this department uses. Leave a name empty to keep a level unused. L1 is simply the top level; it does not have to mean anything fixed.</div>
         <div className="grid sm:grid-cols-4 gap-2">{S.DEPT_LEVELS.map(l => <div key={l} className="flex items-center gap-1.5"><span className="text-[11px] font-mono text-slate-400 w-6">{l}</span><input disabled={!canEdit} defaultValue={d.levels[l] || ''} onBlur={e => { if (e.target.value !== (d.levels[l] || '')) setLevelName(l, e.target.value); }} placeholder="not used" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1 text-xs disabled:opacity-60" /></div>)}</div>
       </div>
-      <div>
-        <div className="text-sm font-semibold text-slate-800 mb-0.5">3. Map designations to levels</div>
-        <div className="text-xs text-slate-400 mb-2">Everyone with the designation is in {d.name} at that level. A designation that is not mapped here does not bring people into this department (you can still add single people in sub-tab 3).</div>
+      <div className={part !== 'levels' ? 'hidden' : ''}>
+        <div className="text-sm font-semibold text-slate-800 mb-0.5">Map designations to levels</div>
+        <div className="text-xs text-slate-400 mb-2">Everyone with the designation is in {d.name} at that level. A designation that is not mapped here does not bring people into this department (you can still add single people in the Users sub-tab).</div>
         <table className="text-sm"><tbody className="divide-y divide-slate-100">{list.map(n => <tr key={n}><td className="py-1.5 pr-6 text-slate-700">{n}</td><td className="py-1.5"><select disabled={!canEdit} value={(m.designations[d.id] || {})[n] || ''} onChange={e => mapDesig(n, e.target.value)} className={chip}><option value="">not mapped</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{lvLabel(d, l)}</option>)}</select></td></tr>)}
           {!list.length && <tr><td className="text-xs text-slate-400 py-2">Add designations above first.</td></tr>}</tbody></table>
       </div>
@@ -197,7 +205,7 @@ function DeptPermTable({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
           <tr className="bg-slate-50/60"><S.Td className="font-medium whitespace-nowrap">Super Admin<div className="text-[10px] font-normal text-slate-400">always</div></S.Td><S.Td>—</S.Td>{sections.map(x => <S.Td key={x.id}><span className={`text-xs font-medium rounded-full px-2 py-1 ${tone('Full')}`}>Full</span></S.Td>)}{staff && <S.Td>all clients</S.Td>}<S.Td><span className="text-xs text-emerald-700">Yes</span></S.Td><S.Td> </S.Td></tr>
           {list.map(n => <Row key={n} label={n} r={rowOf(n)} name={n} removable={rowOf(n)} />)}
           {extra.map(r => <Row key={r.kind + r.name} label={r.name} sub={r.kind === 'level' ? 'rule by level (older setup)' : 'designation not in this department'} r={r} name={r.name} removable={r} />)}
-          {!list.length && !extra.length && <tr><S.Td colSpan={sections.length + 6} className="text-center text-xs text-slate-400 py-6">Add designations in sub-tab 1 first.</S.Td></tr>}
+          {!list.length && !extra.length && <tr><S.Td colSpan={sections.length + 6} className="text-center text-xs text-slate-400 py-6">Add designations in the Designations sub-tab first.</S.Td></tr>}
         </tbody>
       </table>
     </S.Card>
