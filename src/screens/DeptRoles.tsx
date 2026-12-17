@@ -69,8 +69,8 @@ export function DeptSetupCard({ canEdit }: { canEdit: boolean }) {
 // One department's tab (PMS, Staffing, CRM and any custom one): four sub-tabs: Designations, Levels, Permissions, Users.
 // PMS keeps its own permission matrix (by permission level), passed in by Administration so nothing about how PMS works changes.
 // Each tab also carries the Ping channel of its department in Permissions (pingCard), and PMS carries the full designation list (desigCard).
-export function DeptTab({ deptId, canEdit, pmsMatrix, desigCard, pingCard }: { deptId: string; canEdit: boolean; pmsMatrix?: React.ReactNode; desigCard?: React.ReactNode; pingCard?: (channelId: string) => React.ReactNode }) {
-  const { m } = useDept(canEdit);
+export function DeptTab({ deptId, canEdit, pmsMatrix, pingCard }: { deptId: string; canEdit: boolean; pmsMatrix?: React.ReactNode; desigCard?: React.ReactNode; pingCard?: (channelId: string) => React.ReactNode }) {
+  const { m, admin } = useDept(canEdit);
   const [pane, setPane] = useState('desig');
   const d = m.departments.find(x => x.id === deptId);
   if (!d) return <S.Card className="p-4 text-sm text-slate-400">This department no longer exists.</S.Card>;
@@ -78,10 +78,15 @@ export function DeptTab({ deptId, canEdit, pmsMatrix, desigCard, pingCard }: { d
   const channel = d.kind === 'pms' ? S.TEAM_CHANNEL_ID : d.kind === 'staffing' ? S.PING_GROUPS.find(g => g.kind === 'staffing')?.id : d.kind === 'bd' ? S.PING_GROUPS.find(g => g.kind === 'bd')?.id : undefined;
   return (
     <div className="space-y-3">
+      <S.Card className="p-4">
+        <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-slate-800">{d.name}</span><span className="text-[10px] text-slate-400">{d.kind === 'pms' ? 'menu: PMS' : d.kind === 'staffing' ? 'menu: Staffing' : d.kind === 'bd' ? 'menu: CRM' : 'custom department'}</span>
+          <span className="ml-auto flex flex-wrap gap-1.5 text-[11px] text-slate-500"><span className="bg-slate-100 rounded-full px-2 py-0.5">{S.deptDesignations(admin, d).length || (d.kind === 'pms' ? S.designationsList(admin).length : 0)} designations</span><span className="bg-slate-100 rounded-full px-2 py-0.5">{S.DEPT_LEVELS.filter(l => l in d.levels || Object.values(m.designations[d.id] || {}).includes(l)).length} levels</span><span className="bg-slate-100 rounded-full px-2 py-0.5">{(admin?.users || []).filter((u: any) => u.status === 'Active' && u.type !== 'Client' && S.inDept(u.email, admin, d.id)).length} people</span></span></div>
+        <div className="text-xs text-slate-400 mt-1">Same four steps for every department: list the designations, set up the levels, set the permissions, then add the users.</div>
+      </S.Card>
       <div className="flex flex-wrap gap-1.5">
         {panes.map(([id, label]) => <button key={id} onClick={() => setPane(id)} className={`text-xs px-3 py-1.5 rounded-lg border ${pane === id ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>)}
       </div>
-      {pane === 'desig' && (d.kind === 'pms' && desigCard ? <>{desigCard}</> : <DeptLevelsPane d={d} canEdit={canEdit} part="designations" />)}
+      {pane === 'desig' && <DeptLevelsPane d={d} canEdit={canEdit} part="designations" />}
       {pane === 'levels' && <DeptLevelsPane d={d} canEdit={canEdit} part="levels" />}
       {pane === 'perm' && <>
         {d.kind === 'pms'
@@ -119,6 +124,7 @@ function DeptLevelsPane({ d, canEdit, part }: { d: S.AccessDept; canEdit: boolea
   const [draft, setDraft] = useState('');
   const globalList: string[] = S.designationsList(admin);
   // PMS has no saved list of its own until one is made: it starts from the whole company designation list, so every designation can be given a PMS level.
+  const pms = d.kind === 'pms';
   const list = d.kind === 'pms' && !Array.isArray(m.desigList[d.id]) ? globalList : S.deptDesignations(admin, d);
   const setList = (next: string[], what: string) => save({ desigList: { ...m.desigList, [d.id]: next } }, `${d.name}: ${what}`);
   const addDesig = () => { const v = draft.trim(); if (!v) return; if (list.some(x => x.toLowerCase() === v.toLowerCase())) { setDraft(''); return; }
@@ -165,7 +171,12 @@ function DeptLevelsPane({ d, canEdit, part }: { d: S.AccessDept; canEdit: boolea
       <div className={part !== 'levels' ? 'hidden' : ''}>
         <div className="text-sm font-semibold text-slate-800 mb-0.5">Map designations to levels</div>
         <div className="text-xs text-slate-400 mb-2">Everyone with the designation is in {d.name} at that level. A designation that is not mapped here does not bring people into this department (you can still add single people in the Users sub-tab).</div>
-        <table className="text-sm"><tbody className="divide-y divide-slate-100">{list.map(n => <tr key={n}><td className="py-1.5 pr-6 text-slate-700">{n}</td><td className="py-1.5"><select disabled={!canEdit} value={(m.designations[d.id] || {})[n] || ''} onChange={e => mapDesig(n, e.target.value)} className={chip}><option value="">not mapped</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{lvLabel(d, l)}</option>)}</select></td></tr>)}
+        <table className="text-sm">
+          <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400"><th className="py-1.5 pr-6 font-medium">Designation</th><th className="py-1.5 pr-4 font-medium">Level in {d.name}</th>{pms && <th className="py-1.5 pr-4 font-medium">Permission level</th>}{pms && <th className="py-1.5 font-medium">Seniority (approvals)</th>}</tr></thead>
+          <tbody className="divide-y divide-slate-100">{list.map(n => <tr key={n}><td className="py-1.5 pr-6 text-slate-700">{n}</td><td className="py-1.5 pr-4"><select disabled={!canEdit} value={(m.designations[d.id] || {})[n] || ''} onChange={e => mapDesig(n, e.target.value)} className={chip}><option value="">not mapped</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{lvLabel(d, l)}</option>)}</select></td>
+            {pms && <td className="py-1.5 pr-4"><select disabled={!canEdit} value={(admin as any).designationLevel?.[n] || 'Officer'} onChange={e => { const v = e.target.value; patchAdmin('designationLevel', (dl: any) => ({ ...(dl || {}), [n]: v })); logActivity({ module: 'Administration', action: `PMS: "${n}" permission level set to "${v}"` }); }} className={chip}>{S.PERMISSION_LEVELS.map((l: string) => <option key={l} value={l}>{l}</option>)}</select></td>}
+            {pms && <td className="py-1.5"><select disabled={!canEdit} value={S.designationHierarchyLevel(n, admin)} onChange={e => { const v = e.target.value; patchAdmin('designationHierarchyLevel', (dl: any) => ({ ...(dl || {}), [n]: v })); logActivity({ module: 'Administration', action: `PMS: "${n}" seniority set to "${v}"` }); }} className={chip}>{S.HIERARCHY_LEVELS.map((l: string) => <option key={l} value={l}>{l}</option>)}</select></td>}
+          </tr>)}
           {!list.length && <tr><td className="text-xs text-slate-400 py-2">Add designations above first.</td></tr>}</tbody></table>
       </div>
     </S.Card>

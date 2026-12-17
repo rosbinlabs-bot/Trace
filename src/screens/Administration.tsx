@@ -236,31 +236,35 @@ function RolesPermissionsPanel(){
         )}
       </S.Card>
   );
+  // PMS permissions, laid out like the Staffing and CRM tables: one row per permission level (with the designations on it), one column per module.
+  const setAllCaps = (level:string, cap:string) => { if(!canEditRoles) return; patchAdmin('matrix', m => { const next={...m}; S.PERMISSION_MODULES.forEach(mod => { if(mod==='CRM') return; next[mod] = { ...(next[mod]||S.matrixRow({matrix:m}, mod)), [level]: cap }; }); return next; }); logRoles(`Set every PMS module for "${level}" to "${cap}"`); };
   const pmsMatrix = (
       <S.Card className="p-4 overflow-x-auto">
-        <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Capability Matrix</div>
-        <div className="text-xs text-slate-400 mb-3">What each permission level — and Client logins — can do, per module. Click any cell to change it.</div>
-        <table className="w-full text-sm min-w-[820px]">
-          <thead className="bg-slate-50 border-b border-slate-200">
-            <tr><S.Th>Module</S.Th>{S.MATRIX_COLUMNS.map(l=><S.Th key={l}>{l}</S.Th>)}</tr>
-          </thead>
+        <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> PMS permissions</div>
+        <div className="text-xs text-slate-400 mb-3">Each permission level and what it can do in every PMS module. A designation gets the rights of the permission level you give it in the Levels sub-tab. Super Admin always has full rights. Client logins are separate.</div>
+        <table className="w-full text-sm" style={{ minWidth: 300 + S.PERMISSION_MODULES.length * 110 }}>
+          <thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Permission level</S.Th><S.Th>Set all</S.Th>{S.PERMISSION_MODULES.map(mod=><S.Th key={mod}>{mod}</S.Th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">
-            {S.PERMISSION_MODULES.map(mod=>(
-              <tr key={mod}>
-                <S.Td className="font-medium whitespace-nowrap">{mod}{mod==='CRM' && <div className="text-[10px] font-normal text-slate-400">Set in the Business Development (CRM) tab</div>}</S.Td>
-                {S.MATRIX_COLUMNS.map(level=>{
-                  const cap = S.matrixRow(admin, mod)[level] || 'None';
-                  return (
-                    <S.Td key={level}>
-                      <select value={cap} disabled={!canEditRoles || mod==='CRM'} onChange={e=>setCap(mod, level, e.target.value)}
-                        className={`text-xs font-medium rounded-full px-2 py-1 border-0 disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-brand-400 ${S.CAPABILITY_COLOR[cap]}`}>
-                        {S.CAPABILITY_LEVELS.map(c=><option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </S.Td>
-                  );
-                })}
-              </tr>
-            ))}
+            {S.MATRIX_COLUMNS.map(level=>{
+              const des = level==='Client' ? [] : designations.filter(x => (admin.designationLevel[x] || 'Officer')===level);
+              return (
+                <tr key={level}>
+                  <S.Td className="font-medium whitespace-nowrap">{level}<div className="text-[10px] font-normal text-slate-400 max-w-[180px] whitespace-normal">{level==='Client' ? 'client logins' : des.length ? des.join(', ') : 'no designations'}</div></S.Td>
+                  <S.Td><select disabled={!canEditRoles} value="" onChange={e=>e.target.value && setAllCaps(level, e.target.value)} className="text-xs border border-slate-200 rounded-lg px-1.5 py-1 bg-white disabled:opacity-60"><option value="">—</option>{S.CAPABILITY_LEVELS.map(c=><option key={c} value={c}>{c}</option>)}</select></S.Td>
+                  {S.PERMISSION_MODULES.map(mod=>{
+                    const cap = S.matrixRow(admin, mod)[level] || 'None';
+                    return (
+                      <S.Td key={mod}>
+                        <select value={cap} disabled={!canEditRoles || mod==='CRM'} title={mod==='CRM' ? 'Set in the CRM tab' : undefined} onChange={e=>setCap(mod, level, e.target.value)}
+                          className={`text-xs font-medium rounded-full px-2 py-1 border-0 disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-brand-400 ${S.CAPABILITY_COLOR[cap]}`}>
+                          {S.CAPABILITY_LEVELS.map(c=><option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </S.Td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </S.Card>
