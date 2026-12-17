@@ -6,6 +6,7 @@ import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore, useLeadSync, useCrmCap
 import { DocPrompt, DocHistory } from './DocVersions';
 import { OppForm } from './Forms';
 import PushDeal, { useIsStaffingDeal } from './PushDeal';
+import * as P from '../../products';
 
 export default function CrmOpps() {
   const navigate = useNavigate();
@@ -25,6 +26,10 @@ export default function CrmOpps() {
   const ownerNames: string[] = React.useMemo(() => (team || []).filter((m: any) => !m.status || m.status === 'Active').map((m: any) => m.name).filter(Boolean).sort((a: string, b: string) => a.localeCompare(b)), [team]);
   const { projects, setProjects } = React.useContext(S.ProjectsDataContext) as any;
   const { logActivity } = React.useContext(S.ActivityLogContext);
+  // Recruitment-style deals (HPO, % fee) have no monthly fee: show the agreed fee % instead (the standard % until one is agreed).
+  const { admin: adminData } = React.useContext(S.AdminDataContext) as any;
+  const productList: P.Product[] = Array.isArray(adminData?.[P.PRODUCTS_KEY]) ? adminData[P.PRODUCTS_KEY] : [];
+  const feePct = (o: any): string | null => { const pr = productList.find(x => x.id === o.productId); return P.isFeeOnlyProduct(pr) ? `${o.agreedPercent !== undefined && o.agreedPercent !== '' ? o.agreedPercent : pr!.percent}%` : null; };
   // A deal counts as pushed only while its project still exists in Project Master.
   const linked = (o: any) => !!o.projectId && (projects || []).some((p: any) => p.id === o.projectId);
   const isStaffing = useIsStaffingDeal();
@@ -71,7 +76,7 @@ export default function CrmOpps() {
                   className="bento bg-white rounded-lg border border-slate-200 p-2.5 cursor-grab active:cursor-grabbing hover:shadow-md transition-shadow">
                   <div className="text-sm font-medium text-slate-800 leading-snug">{o.name}</div>
                   <div className="text-xs text-slate-400 truncate">{o.company}</div>
-                  <div className="flex items-center justify-between mt-2 text-xs"><span className="text-slate-700 font-medium">{fmtMoney(o.monthlyFee)}<span className="text-slate-400 font-normal">/mo</span></span><span className="text-slate-400">{o.probability ?? 0}%</span></div>
+                  <div className="flex items-center justify-between mt-2 text-xs"><span className="text-slate-700 font-medium">{feePct(o) ? <>{feePct(o)}<span className="text-slate-400 font-normal"> fee</span></> : <>{fmtMoney(o.monthlyFee)}<span className="text-slate-400 font-normal">/mo</span></>}</span><span className="text-slate-400">{o.probability ?? 0}%</span></div>
                   {o.expectedClose && <div className="text-[11px] text-slate-400 mt-0.5">Close {fmtDate(o.expectedClose)}</div>}
                   {linked(o) && <div className="text-[11px] text-emerald-600 mt-1">Project {o.projectId}</div>}{staffed(o) && <div className="text-[11px] text-emerald-600 mt-1">In Staffing</div>}
                   {canPush && o.stage === 'Won' && !linked(o) && !staffed(o) && <button onClick={e => { e.stopPropagation(); setConv(o); }} className="mt-2 w-full text-xs font-medium bg-brand-500 text-white rounded-lg py-1 hover:bg-brand-600">{pushWord(o)}</button>}
@@ -130,8 +135,8 @@ export default function CrmOpps() {
         cols={[
           { h: 'Opportunity', render: r => <div><div className="font-medium text-slate-800">{r.name}</div><div className="text-xs text-slate-400">{r.company}</div></div> },
           { h: 'Category', render: r => r.category || '—' },
-          { h: 'Fee / mo', render: r => fmtMoney(r.monthlyFee), cls: 'whitespace-nowrap' },
-          { h: 'Deal value', render: r => fmtMoney(C.dealValue(r)), cls: 'whitespace-nowrap' },
+          { h: 'Fee / mo', render: r => feePct(r) ? `${feePct(r)} fee` : fmtMoney(r.monthlyFee), cls: 'whitespace-nowrap' },
+          { h: 'Deal value', render: r => feePct(r) ? '—' : fmtMoney(C.dealValue(r)), cls: 'whitespace-nowrap' },
           { h: 'Prob.', render: r => `${r.probability ?? 0}%` },
           { h: 'Stage', render: r => <Pill v={r.stage} /> },
           { h: 'Expected close', render: r => fmtDate(r.expectedClose), cls: 'whitespace-nowrap' },

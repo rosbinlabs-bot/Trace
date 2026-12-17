@@ -58,6 +58,10 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
   const feeKey = mode === 'lead' ? 'estValue' : 'monthlyFee';
   // On a lead, estimated revenue only makes sense for PMS products (Staffing and HPO are priced differently). Deals always show it.
   const feeOnly = P.isFeeOnlyProduct(sel);
+  // The fee % shown for a recruitment deal: the agreed one once there is one, else the standard.
+  const agreedNow = rec.agreedPercent !== undefined && rec.agreedPercent !== '' ? rec.agreedPercent : sel?.percent;
+  const agreedShown = feeOnly && mode === 'opp' && P.FEE_AGREED_STAGES.includes(rec.stage);
+  const feeLine = (p: P.Product) => P.isFeeOnlyProduct(p) && p.id === rec.productId && agreedShown ? `${agreedNow}% of ${(p.percentBase || 'value').toLowerCase()}` : P.priceSummary(p);
   const showRev = !feeOnly && (mode === 'opp' || !sel || P.productDept(sel) === 'PMS');
   const patchFor = (p: P.Product | undefined, base: any) => {
     if (!p) return { productId: '', productName: '', paymentTerms: '', baseValue: '' };
@@ -81,7 +85,7 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
                 className={`text-left rounded-xl border p-2.5 transition-all ${on ? 'border-brand-400 bg-brand-50/60 ring-2 ring-brand-200' : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm'}`}>
                 <div className="flex items-center gap-1.5"><span className="text-sm font-medium text-slate-800 truncate flex-1">{p.name}</span>{on && <span className="text-brand-600 text-xs">✓</span>}</div>
                 <div className="text-[11px] text-slate-400">{P.productDept(p)}{P.productService(p) ? ` · ${P.productService(p)}` : ''} · {p.model}</div>
-                <div className="text-xs text-slate-600 mt-1">{P.priceSummary(p)}</div>
+                <div className="text-xs text-slate-600 mt-1">{feeLine(p)}</div>
               </button>
             );
           })}
@@ -111,12 +115,12 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
         </div>
       </div>
       : feeOnly && sel ? <div className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-600">
-          <div className="text-sm font-medium text-slate-800">{P.priceSummary(sel)}</div>
+          <div className="text-sm font-medium text-slate-800">{feeLine(sel)}</div>
           <div className="mt-0.5 text-slate-500">{a?.paymentTerms}{a?.validityMonths ? ` · Valid ${a.validityMonths} months` : ''}</div>
           {mode === 'opp' && P.FEE_AGREED_STAGES.includes(rec.stage)
             ? <Lbl t={`Final agreed fee (% of ${(sel.percentBase || 'value').toLowerCase()})`} className="mt-3">
                 <input type="number" min={0} step="0.01" className={inputCls} value={rec.agreedPercent ?? sel.percent ?? ''} onChange={e => setRec({ agreedPercent: e.target.value === '' ? '' : Number(e.target.value) })} />
-                <div className="text-[11px] text-slate-400 mt-1">Starts at the standard {sel.percent}%. Change it to the percentage agreed with the client.</div>
+                <div className="text-[11px] text-slate-400 mt-1">Standard fee is {sel.percent}%. Change this to the percentage agreed with the client.</div>
               </Lbl>
             : mode === 'opp' ? <div className="mt-1 text-slate-400">The final agreed fee % is asked for once the deal reaches the Proposal stage.</div> : null}
         </div>
