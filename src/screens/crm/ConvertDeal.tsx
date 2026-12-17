@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
 import { Modal, Btn, inputCls, useStore, useCrmCap } from './CrmKit';
+import * as P from '../../products';
 
 // "Convert to client & create project": the single hand-off from CRM to Project Master.
 // Everything captured on the lead, opportunity, client, contacts and MoU is carried into the new project.
@@ -17,13 +18,16 @@ export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; m
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const leads = useStore(C.CRM_KEYS.leads), opps = useStore(C.CRM_KEYS.opps), contacts = useStore(C.CRM_KEYS.contacts), clients = useStore(C.CRM_KEYS.clients), mous = useStore(C.CRM_KEYS.mous), proposals = useStore(C.CRM_KEYS.proposals);
   const lead = leads.list.find(l => l.id === opp.leadId);
+  const { admin: adm } = React.useContext(S.AdminDataContext) as any;
+  // Recruitment / staffing deals are paid as an agreed % after the service: no monthly fee or billing cycle to enter.
+  const feeOnly = P.isFeeOnlyProduct((Array.isArray(adm?.[P.PRODUCTS_KEY]) ? adm[P.PRODUCTS_KEY] : []).find((x: any) => x.id === opp.productId));
   const client0 = clients.list.find(c => c.id === opp.clientId);
   const linkedMou = mou || mous.list.filter(m => m.oppId === opp.id).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
   const cands = contacts.list.filter(c => (opp.contactIds || []).includes(c.id) || (client0 && c.clientId === client0.id));
   const [f, setF] = React.useState<any>(() => ({
     mouNo: String(linkedMou?.mouNo ?? ''), projectName: String(opp.projectName || opp.name || ''),
     start: linkedMou?.startDate || opp.startDate || S.TODAY_ISO, end: linkedMou?.endDate || opp.endDate || C.addMonths(linkedMou?.startDate || opp.startDate || S.TODAY_ISO, Number(opp.months) || 0),
-    monthlyFee: linkedMou?.monthlyFee ?? opp.monthlyFee ?? 0, billing: linkedMou?.billing || opp.billing || 'Monthly',
+    monthlyFee: linkedMou?.monthlyFee ?? opp.monthlyFee ?? 0, billing: [linkedMou?.billing, opp.billing].find(b => b && b !== 'After service') || (opp.billing === 'After service' || linkedMou?.billing === 'After service' ? 'One Time' : 'Monthly'),
     clientName: String(client0?.name || opp.company || lead?.name || ''), industry: client0?.industry || opp.industry || lead?.industry || '',
     location: client0?.location || lead?.location || '', website: client0?.website || lead?.website || '', software: Array.isArray(client0?.software) ? client0.software : [],
     contactIds: cands.map(c => c.id), ownerId: client0?.ownerContactId || cands[0]?.id || '',
@@ -74,8 +78,12 @@ export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; m
         <L t="Project name *"><input className={inputCls} value={f.projectName} onChange={e => set({ projectName: e.target.value })} /></L>
         <L t="Start date"><input type="date" className={inputCls} value={f.start} onChange={e => set({ start: e.target.value })} /></L>
         <L t="End date"><input type="date" className={inputCls} value={f.end} onChange={e => set({ end: e.target.value })} /></L>
+        {feeOnly
+          ? <div className="col-span-2 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-600">Fee: <b>{(linkedMou?.agreedPercent ?? opp.agreedPercent) !== undefined && (linkedMou?.agreedPercent ?? opp.agreedPercent) !== '' ? `${linkedMou?.agreedPercent ?? opp.agreedPercent}% agreed fee` : 'agreed % not set yet'}</b>, billed after the service. No monthly fee applies.</div>
+          : <>
         <L t="Monthly fee (₹)"><input type="number" className={inputCls} value={f.monthlyFee} onChange={e => set({ monthlyFee: Number(e.target.value) })} /></L>
         <L t="Billing"><select className={inputCls} value={f.billing} onChange={e => set({ billing: e.target.value })}>{C.BILLING_TYPES.map(b => <option key={b}>{b}</option>)}</select></L>
+          </>}
       </div>
       <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Client</div>
       <div className="grid grid-cols-2 gap-3 mb-4">
