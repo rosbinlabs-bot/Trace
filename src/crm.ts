@@ -200,7 +200,31 @@ export function phoneClash(leads: any[], rec: any): any | undefined {
   return (leads || []).find(l => l.id !== rec.id && checkPhone(l.phone).key === k && String(l.productId || '') === String(rec.productId || ''));
 }
 
-export const COMPANY_SIZES = ['1-50', '50-100', '100-500', '500+'];
+export const COMPANY_SIZES = ['1-100', '100-500', '500-1000', '1000+'];
+// Client Type (category) follows company size: A+ 1000+ staff, A 500-1000, B 100-500, C below 100. The list is editable in Administration -> CRM Setup.
+export const SIZE_TYPE: Record<string, string> = { '1000+': 'A+', '500-1000': 'A', '100-500': 'B', '1-100': 'C' };
+export const DEFAULT_CLIENT_TYPES = [
+  { id: 'A+', desc: '1000+ employees' }, { id: 'A', desc: '500 to 1000 employees' }, { id: 'B', desc: '100 to 500 employees' }, { id: 'C', desc: 'Less than 100 employees' },
+];
+export const DEFAULT_INDUSTRIES = [
+  'Information Technology and Software', 'IT-enabled Services and BPO', 'Banking and Financial Services', 'Insurance', 'Manufacturing (general)',
+  'Automobiles and Auto Components', 'Pharmaceuticals and Life Sciences', 'Healthcare and Hospitals', 'FMCG and Consumer Goods', 'Retail and E-commerce',
+  'Textiles and Apparel', 'Gems and Jewellery', 'Construction and Real Estate', 'Infrastructure and Engineering', 'Oil, Gas, Power and Energy',
+  'Telecom', 'Education and Training', 'Hospitality, Travel and Tourism', 'Logistics, Transport and Shipping', 'Agriculture and Food Processing', 'Other',
+];
+export const CRM_SETTINGS_KEY = 'crm:settings';
+export const CRM_TRANSFERS_KEY = 'crm:transfers';
+export const DEFAULT_REMINDERS = { deliveryDays: 90, deliveryOverdueDays: 7, keyAccountDays: 7, mouRenewalMonths: 1, loginPopup: true };
+export type CrmSettings = { industries: string[]; clientTypes: { id: string; desc: string }[]; reminders: typeof DEFAULT_REMINDERS };
+export const crmSettings = (admin: any): CrmSettings => {
+  const v = admin?.[CRM_SETTINGS_KEY] || {};
+  return {
+    industries: Array.isArray(v.industries) && v.industries.length ? v.industries : DEFAULT_INDUSTRIES,
+    clientTypes: Array.isArray(v.clientTypes) && v.clientTypes.length ? v.clientTypes : DEFAULT_CLIENT_TYPES,
+    reminders: { ...DEFAULT_REMINDERS, ...(v.reminders || {}) },
+  };
+};
+export const addDays = (iso: string, n: number): string => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 // A lead is flagged "Duplicate lead" when an earlier lead has the same phone number (any product), the same email, or the same company name.
 export function isDuplicateLead(leads: any[], rec: any): boolean {
   const nm = (x: any) => String(x ?? '').trim().toLowerCase();

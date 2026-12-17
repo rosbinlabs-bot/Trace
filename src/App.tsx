@@ -1,6 +1,9 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import * as S from './shared';
+import * as S from './shared'
+import { crmReminders } from './crmReminders'
+import { crmSettings as CRM_SET } from './crm'
+import CrmReminderPrompt from './CrmReminderPrompt';
 import * as db from './db';
 import { supabase } from './supabaseClient';
 import Login from './Login';
@@ -521,6 +524,12 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // genuinely pending on it -- the two are mutually exclusive so they never stack.
   const announcementQueue = S.pendingFlashMessages(admin, myProfile, role);
   const eventItems = role === 'client' || !S.notifSetting(admin, 'CRM Event Reminder', 'teammates', 'inApp') ? [] : S.crmEventReminders(admin, email);
+  // CRM reminders (Delivery Status, key account, MoU renewal): a pop-up once a day for CRM users, and a badge on the MoU menu.
+  const crmRem = role === 'client' || !email || !S.crmAnyAccess(email, admin) ? [] : crmReminders(admin, email);
+  const [crmRemDone, setCrmRemDone] = useState(false);
+  const crmRemSeen = (() => { try { return localStorage.getItem(`trace-crmrem:${email.toLowerCase()}`) === S.TODAY_ISO; } catch { return false; } })();
+  const showCrmRem = crmRem.length > 0 && !crmRemDone && !crmRemSeen && CRM_SET(admin).reminders.loginPopup;
+  const mouRem = crmRem.filter(r => r.kind === 'mou');
   const [evtFlashDone, setEvtFlashDone] = useState(false);
   const evtFlashSeenToday = (() => { try { return localStorage.getItem(`trace-evtflash:${email.toLowerCase()}`) === S.TODAY_ISO; } catch { return false; } })();
   const visitItems = role === 'client' || !email || !S.staffCan(email, admin, 'visits', 'View') ? [] : ST.reportsPending(Array.isArray(admin?.['staff:visits']) ? admin['staff:visits'] : [], email, S.TODAY_ISO);
@@ -539,6 +548,8 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
         ? <FlashMessageGate admin={admin} myProfile={myProfile} patchAdmin={patchAdmin} role={role} />
         : eventItems.length > 0 && !evtFlashDone && !evtFlashSeenToday
         ? <EventReminderFlash items={eventItems} email={email} onDone={() => setEvtFlashDone(true)} />
+        : showCrmRem
+        ? <CrmReminderPrompt items={crmRem} onDone={() => { try { localStorage.setItem(`trace-crmrem:${email.toLowerCase()}`, S.TODAY_ISO); } catch { /* ignore */ } setCrmRemDone(true); }} />
         : showVisitPrompt
         ? <VisitUpdatePrompt items={visitItems} clients={Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : []} email={email} onDone={() => setVisitDone(true)} />
         : showWorkPrompt
@@ -594,6 +605,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                     : item.id==='communication' ? { total: pingUnread, stuck: pingUnread>0 ? 1 : 0 }
                     : item.id==='issues' ? { total: openIssues, stuck: openIssues>0 ? 1 : 0 }
                     : item.id==='feedback' ? { total: feedbackOverdue, stuck: feedbackOverdue>0 ? 1 : 0 }
+                    : item.id==='crmmous' ? { total: mouRem.length, stuck: mouRem.filter(r => r.overdue).length }
                     : { total: 0, stuck: 0 };
                   return (
                   <NavLink
@@ -603,6 +615,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                       : item.id==='communication' ? `${item.label} — ${badgeCount.total} unread message${badgeCount.total===1?'':'s'}`
                       : item.id==='issues' ? `${item.label} — ${badgeCount.total} open issue${badgeCount.total===1?'':'s'}`
                       : item.id==='feedback' ? `${item.label} — ${badgeCount.total} overdue`
+                      : item.id==='crmmous' ? `${item.label} — ${badgeCount.total} renewal reminder${badgeCount.total===1?'':'s'}`
                       : `${item.label} — ${badgeCount.total} pending approval${badgeCount.total===1?'':'s'}${badgeCount.stuck>0?` (${badgeCount.stuck} stuck ${S.STUCK_APPROVAL_DAYS}+ days)`:''}`}
                     // Start fetching a screen's chunk on hover/keyboard-focus/touch -- well before the
                     // click lands, so by the time the route actually changes the code is usually already

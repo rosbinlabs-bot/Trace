@@ -40,7 +40,7 @@ export default function CrmLeads() {
     <CrmList title="Leads" sub="People and companies you may work with. Set a lead to Qualified and it moves to Opportunities (Discovery) automatically." storeKey={C.CRM_KEYS.leads} canDelete={() => canDeleteLead} prefix="LEAD" addLabel="+ New Lead" noun="lead"
       headerRight={<><Btn kind="ghost" onClick={() => downloadLeadTemplate()}>Template</Btn><Btn kind="ghost" onClick={() => setImporting(true)}>Import from Excel</Btn></>}
       statusKey="stage" statuses={C.LEAD_STAGES} label={r => r.name} searchText={r => `${r.name} ${r.contactName} ${r.email} ${r.phone} ${r.industry} ${r.owner} ${r.source}`}
-      blank={() => ({ id: S.uid('LEAD'), createdAt: S.TODAY_ISO, stage: 'New', source: 'Referral', owner: meUser?.name || '' })}
+      blank={() => ({ id: S.uid('LEAD'), createdAt: S.TODAY_ISO, stage: 'New', source: 'Referral', owner: meUser?.name || '', createdByEmail: String(myEmail || '').toLowerCase() })}
       beforeSave={(r) => {
         const ph = C.checkPhone(r.phone); if (!ph.ok) return ph.error;
         r.phone = ph.value;
@@ -58,7 +58,7 @@ export default function CrmLeads() {
         { k: 'contactName', label: 'Contact person', required: true }, { k: 'designation', label: 'Designation', required: true },
         { k: 'email', label: 'Email', type: 'email' }, { k: 'phone', label: 'Phone', type: 'tel', required: true },
         { k: 'source', label: 'Source', type: 'select', options: C.LEAD_SOURCES }, { k: 'stage', label: 'Stage', type: 'select', options: C.LEAD_STAGES },
-        { k: 'industry', label: 'Industry' }, { k: 'companySize', label: 'Company size', type: 'select', options: C.COMPANY_SIZES },
+        { k: 'industry', label: 'Industry', type: 'select', options: ctx => C.crmSettings(ctx.admin).industries.map((i: string) => ({ v: i, l: i })) }, { k: 'companySize', label: 'Company size', type: 'select', options: C.COMPANY_SIZES },
         { k: 'location', label: 'Location', required: true, type: 'select', options: ctx => locations.map(l => ({ v: l, l })) },
         { k: 'website', label: 'Website', required: true }, { k: 'estValue', label: 'Estimated monthly fee (₹)', type: 'number' },
         { k: 'owner', label: 'Lead owner', type: 'select', options: ctx => owners.map(o => ({ v: o, l: o })) },

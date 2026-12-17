@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { CrmSetupPanel, CrmTransferPanel } from './CrmAdmin';
 import ProductsPanel from './ProductsPanel';
 import ProductMapping from './ProductMapping';
 import * as S from '../shared';
@@ -1938,6 +1939,7 @@ export default function Admin(){
     ['incentives','Incentive Settings'],
     ['projectSettings','Project Settings'],
     ['products','Products'],
+    ...(S.isL1(email, admin) ? [['crmSetup','CRM Setup'],['crmTransfer','CRM Client Transfer']] : []),
     ['security','Security'],
     ...(iAmSuperAdmin ? [['flashMessages','Flash Messages'],['loginLogBook','User Login Log Book'],['errorLog','Error Log']] : []),
   ];
@@ -1990,6 +1992,8 @@ export default function Admin(){
       {tab==='incentives' && <IncentiveSettingsPanel/>}
       {tab==='projectSettings' && <ProjectSettingsPanel/>}
       {tab==='products' && <ProductsPanel/>}
+      {tab==='crmSetup' && S.isL1(email, admin) && <CrmSetupPanel/>}
+      {tab==='crmTransfer' && S.isL1(email, admin) && <CrmTransferPanel/>}
       {tab==='flashMessages' && iAmSuperAdmin && <FlashMessagesPanel/>}
       {tab==='loginLogBook' && iAmSuperAdmin && <LoginLogBookPanel/>}
       {tab==='errorLog' && iAmSuperAdmin && <ErrorLogPanel/>}

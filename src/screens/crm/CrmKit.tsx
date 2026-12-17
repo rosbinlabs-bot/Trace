@@ -38,7 +38,7 @@ export const inputCls = 'w-full text-sm border border-slate-200 rounded-lg px-3 
 
 export function MiniTiles({ tiles }: { tiles: { l: string; v: string; bar: string; sub?: string }[] }) {
   return (
-    <div className={`grid grid-cols-2 ${tiles.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-2 mb-3`}>
+    <div className={`grid grid-cols-2 ${tiles.length >= 6 ? 'lg:grid-cols-6' : tiles.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-2 mb-3`}>
       {tiles.map((t, i) => (
         <div key={t.l} title={t.sub} style={{ animation: `dash-rise .5s ${i * 70}ms both cubic-bezier(.2,.8,.2,1)` }}
           className="bento bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center gap-2.5 hover:shadow-md transition-all duration-200">
@@ -156,6 +156,7 @@ export function useLeadSync() {
     const nm = (x: any) => String(x ?? '').trim().toLowerCase();
     const newClients: any[] = []; const oppPatch: Record<string, string> = {}; const leadPatch: Record<string, string> = {}; const contactPatch: Record<string, string> = {};
     const known = [...clients.list];
+    const ownerEmailOf = (n: any) => String(((adm?.users || []) as any[]).find(u => String(u.name || '').trim().toLowerCase() === String(n || '').trim().toLowerCase())?.email || '').toLowerCase();
     for (const o of todo) {
       wonDone.current.add(o.id);
       const lead = leads.list.find(l => l.id === o.leadId);
@@ -165,9 +166,11 @@ export function useLeadSync() {
         const contactId = lead?.contactId || (o.contactIds || [])[0] || '';
         cl = { id: S.uid('CLI'), createdAt: S.TODAY_ISO, updatedAt: S.TODAY_ISO, status: 'Active', software: [], name, leadId: lead?.id || o.leadId || '',
           industry: lead?.industry || o.industry || '', companySize: lead?.companySize || '', location: lead?.location || '', website: lead?.website || '',
-          phone: lead?.phone || '', email: lead?.email || '', contactName: lead?.contactName || '', designation: lead?.designation || '', ownerContactId: contactId, notes: lead?.notes || '' };
+          phone: lead?.phone || '', email: lead?.email || '', contactName: lead?.contactName || '', designation: lead?.designation || '', ownerContactId: contactId, notes: lead?.notes || '',
+          clientType: o.clientType || '', wonOn: o.wonOn || S.TODAY_ISO, owner: lead?.owner || o.owner || '', ownerEmail: lead?.createdByEmail || ownerEmailOf(lead?.owner || o.owner), addedByEmail: lead?.createdByEmail || ownerEmailOf(lead?.owner || o.owner), deliveryStatus: '', keyAccount: '' };
         newClients.push(cl); known.push(cl);
       }
+      if (known.includes(cl) && !newClients.includes(cl) && (!cl.wonOn || !cl.clientType)) clients.set(l => l.map(x => x.id === cl.id ? { ...x, wonOn: x.wonOn || o.wonOn || S.TODAY_ISO, clientType: x.clientType || o.clientType || '' } : x));
       oppPatch[o.id] = cl.id; if (lead) leadPatch[lead.id] = cl.id; if (lead?.contactId) contactPatch[lead.contactId] = cl.id;
     }
     if (newClients.length) clients.set(l => [...l, ...newClients]);

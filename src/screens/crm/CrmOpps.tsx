@@ -2,9 +2,9 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { CrmList, Pill, Btn, fmtMoney, fmtDate, useStore, useLeadSync, useCrmCap, useCrmCanPush } from './CrmKit';
+import { CrmList, Pill, Btn, Modal, fmtMoney, fmtDate, useStore, useLeadSync, useCrmCap, useCrmCanPush } from './CrmKit';
 import { DocPrompt, DocHistory } from './DocVersions';
-import { OppForm } from './Forms';
+import { OppForm, suggestedType } from './Forms';
 import PushDeal, { useIsStaffingDeal } from './PushDeal';
 import * as P from '../../products';
 
@@ -18,6 +18,8 @@ export default function CrmOpps() {
   const [dragId, setDragId] = React.useState('');
   const [overStage, setOverStage] = React.useState('');
   const [prompt, setPrompt] = React.useState<any>(null);
+  const oppsStore = useStore(C.CRM_KEYS.opps);
+  const [wonAsk, setWonAsk] = React.useState<{ o: any; type: string } | null>(null);
   useLeadSync();
   const canEdit = useCrmCap('opps').edit;
   const canPush = useCrmCanPush();
@@ -63,6 +65,7 @@ export default function CrmOpps() {
             onDrop={() => {
               setOverStage(''); const o = api.store.list.find((x: any) => x.id === dragId); setDragId('');
               if (!canEdit || !o || o.stage === st) return;
+              if (st === 'Won') { setWonAsk({ o, type: o.clientType || suggestedType({ admin: adminData }, o) }); return; }
               const moved = { ...o, stage: st, probability: C.STAGE_PROB[st] ?? o.probability, updatedAt: S.TODAY_ISO };
               api.store.upsert(moved); askDoc(moved, o.stage);
             }}
@@ -108,7 +111,7 @@ export default function CrmOpps() {
             after: () => { ps.forEach(p => proposals.remove(p.id)); ms.forEach(m => mous.remove(m.id)); },
           };
         }}
-        beforeSave={(r) => { if (r.stage === 'Won') r.probability = 100; if (r.stage === 'Lost') r.probability = 0; }}
+        beforeSave={(r) => { if (r.stage === 'Won') { r.probability = 100; if (!r.clientType) return 'Choose the Client Type (A+, A, B or C) before marking this deal Won.'; if (!r.wonOn) r.wonOn = S.TODAY_ISO; } if (r.stage === 'Lost') r.probability = 0; }}
         tiles={list => {
           const open = list.filter(C.openOpp);
           return [
@@ -120,10 +123,10 @@ export default function CrmOpps() {
         }}
         wide renderForm={(rec, setRec, ctx) => <OppForm rec={rec} setRec={setRec} ctx={ctx} owners={ownerNames} />}
         fields={[
-          { k: 'name', label: 'Opportunity name', required: true, span: 2 }, { k: 'company', label: 'Company', required: true }, { k: 'industry', label: 'Industry' },
+          { k: 'name', label: 'Opportunity name', required: true, span: 2 }, { k: 'company', label: 'Company', required: true }, { k: 'industry', label: 'Industry', type: 'select', options: ctx => C.crmSettings(ctx.admin).industries.map((i: string) => ({ v: i, l: i })) },
           { k: 'category', label: 'Service', type: 'select', options: ctx => ((ctx.settings?.consultingCategories?.length ? ctx.settings.consultingCategories : []) as string[]).map(c => ({ v: c, l: c })) },
           { k: 'engagement', label: 'Engagement type', type: 'select', options: ctx => ((ctx.settings?.engagementTypes || ['Fixed Scope', 'Retainer']) as string[]).map(c => ({ v: c, l: c })) },
-          { k: 'stage', label: 'Stage', type: 'select', options: C.OPP_STAGES }, { k: 'probability', label: 'Win probability (%)', type: 'number' },
+          { k: 'stage', label: 'Stage', type: 'select', options: C.OPP_STAGES }, { k: 'clientType', label: 'Client Type', type: 'select', options: ctx => C.crmSettings(ctx.admin).clientTypes.map(t => ({ v: t.id, l: `${t.id} · ${t.desc}` })), show: r => r.stage === 'Won' }, { k: 'probability', label: 'Win probability (%)', type: 'number' },
           { k: 'monthlyFee', label: 'Monthly fee (₹)', type: 'number' }, { k: 'months', label: 'Duration (months)', type: 'number' },
           { k: 'billing', label: 'Billing', type: 'select', options: C.BILLING_TYPES }, { k: 'expectedClose', label: 'Expected close', type: 'date' },
           { k: 'startDate', label: 'Planned start', type: 'date' }, { k: 'endDate', label: 'Planned end', type: 'date' },
@@ -165,6 +168,14 @@ export default function CrmOpps() {
           );
         }}
       />
+      {wonAsk && (
+        <Modal title="Deal won: choose the client Type" sub={wonAsk.o.name} onClose={() => setWonAsk(null)}
+          footer={<><Btn kind="ghost" onClick={() => setWonAsk(null)}>Cancel</Btn><Btn disabled={!wonAsk.type} onClick={() => { const o = wonAsk.o; oppsStore.upsert({ ...o, stage: 'Won', probability: 100, clientType: wonAsk.type, wonOn: o.wonOn || S.TODAY_ISO, updatedAt: S.TODAY_ISO }); setWonAsk(null); }}>Mark as Won</Btn></>}>
+          <div className="text-sm text-slate-600 mb-3">Type is needed before a deal can be won. It starts from the lead's company size when known.</div>
+          <select className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" value={wonAsk.type} onChange={e => setWonAsk({ ...wonAsk, type: e.target.value })}>
+            <option value="">Select</option>{C.crmSettings(adminData).clientTypes.map(t => <option key={t.id} value={t.id}>{t.id} · {t.desc}</option>)}
+          </select>
+        </Modal>)}
       {prompt && <DocPrompt kind={prompt.kind} opp={prompt.opp} moved={!prompt.manual} onClose={() => setPrompt(null)} />}
       {conv && <PushDeal opp={conv} onClose={() => setConv(null)} />}
     </>

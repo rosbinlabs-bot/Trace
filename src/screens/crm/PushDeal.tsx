@@ -49,7 +49,7 @@ function PushToStaffing({ opp, mou, onClose, onDone }: { opp: any; mou?: any; on
     sc.name = String(f.name).trim(); sc.contractStart = f.start; sc.contractEnd = f.end; sc.ownerEmail = f.ownerEmail; sc.crmClientId = clientId;
     sc.statusLog[0].by = String(S.TODAY_ISO && ((admin?.users || []).find((u: any) => (u.email || '').toLowerCase() === (email || '').toLowerCase())?.name || email));
     staff.upsert(sc);
-    clients.upsert({ ...(client0 || { id: clientId, createdAt: today, leadId: opp.leadId || '' }), name: sc.name, status: 'Active', staffClientId: sc.id, updatedAt: today });
+    clients.upsert({ ...(client0 || { id: clientId, createdAt: today, leadId: opp.leadId || '' }), name: sc.name, status: 'Active', staffClientId: sc.id, updatedAt: today, wonOn: client0?.wonOn || opp.wonOn || today, clientType: client0?.clientType || opp.clientType || '', owner: client0?.owner || opp.owner || '' });
     contacts.set(l => l.map(c => f.contactIds.includes(c.id) ? { ...c, clientId, company: sc.name } : c));
     opps.upsert({ ...opp, stage: 'Won', probability: 100, clientId, staffClientId: sc.id, wonOn: opp.wonOn || today, startDate: f.start, endDate: f.end, updatedAt: today });
     if (opp.leadId) leads.set(l => l.map(x => x.id === opp.leadId ? { ...x, clientId, stage: 'Qualified' } : x));

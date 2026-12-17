@@ -132,6 +132,11 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
 // People who are not L1 can pick only the products mapped to them (Administration -> Roles & Permissions -> Product mapping).
 const useAllowed = (ctx: any): Set<string> | null => P.allowedProductSet(ctx?.admin, ctx?.email || '', !!ctx?.isL1);
 const useProducts = (ctx: any): P.Product[] => (Array.isArray(ctx?.admin?.[P.PRODUCTS_KEY]) ? ctx.admin[P.PRODUCTS_KEY] : []);
+// Industry comes from Administration -> CRM Setup (top Indian industries by default); a value already on the record stays selectable.
+const IndustrySelect = ({ rec, setRec, ctx }: any) => {
+  const list = C.crmSettings(ctx?.admin).industries;
+  return <select className={inputCls} value={rec.industry || ''} onChange={e => setRec({ industry: e.target.value })}><option value="">—</option>{rec.industry && !list.includes(rec.industry) && <option>{rec.industry}</option>}{list.map((i: string) => <option key={i} value={i}>{i}</option>)}</select>;
+};
 const STAGE_TONE_BTN = (o: string) => o === 'Lost' ? 'bg-red-500 text-white' : o === 'Future prospects' ? 'bg-cyan-600 text-white' : 'bg-brand-500 text-white';
 
 export function LeadForm({ rec, setRec, ctx, owners, locations }: { rec: any; setRec: (p: any) => void; ctx: any; owners: string[]; locations: string[] }) {
@@ -151,7 +156,7 @@ export function LeadForm({ rec, setRec, ctx, owners, locations }: { rec: any; se
       <Section title="Where they came from" accent="bg-amber-400">
         <div className="mb-3"><PillChoice value={rec.source || ''} options={C.LEAD_SOURCES} onChange={v => setRec({ source: v })} tone={() => 'bg-amber-500 text-white'} /></div>
         <div className="grid grid-cols-2 gap-3">
-          <Lbl t="Industry"><input className={inputCls} value={rec.industry || ''} onChange={e => setRec({ industry: e.target.value })} /></Lbl>
+          <Lbl t="Industry"><IndustrySelect rec={rec} setRec={setRec} ctx={ctx} /></Lbl>
           <Lbl t="Company size (staff)"><select className={inputCls} value={rec.companySize || ''} onChange={e => setRec({ companySize: e.target.value })}><option value="">—</option>{C.COMPANY_SIZES.map(z => <option key={z} value={z}>{z}</option>)}</select></Lbl>
           <Lbl t="Website *"><input className={inputCls} value={rec.website || ''} onChange={e => setRec({ website: e.target.value })} /></Lbl>
           <Lbl t="Location *"><select className={inputCls} value={rec.location || ''} onChange={e => setRec({ location: e.target.value })}><option value="">—</option>{rec.location && !locations.includes(rec.location) && <option>{rec.location}</option>}{locations.map(l => <option key={l}>{l}</option>)}</select></Lbl>
@@ -164,10 +169,27 @@ export function LeadForm({ rec, setRec, ctx, owners, locations }: { rec: any; se
       <Section title="Where it stands" accent="bg-violet-400">
         <Stepper value={rec.stage || 'New'} steps={C.LEAD_STAGES} onChange={v => setRec({ stage: v })} />
         <div className="text-[11px] text-slate-400 mt-1.5">Setting a lead to Qualified creates its opportunity (Discovery) automatically.</div>
+        {rec.stage === 'Won' && <WonType rec={rec} setRec={setRec} ctx={ctx} />}
         {rec.stage === 'Lost' && <Lbl t="Why was it lost?" className="mt-3"><textarea rows={2} className={inputCls} value={rec.lostReason || ''} onChange={e => setRec({ lostReason: e.target.value })} /></Lbl>}
         <Lbl t="Notes" className="mt-3"><textarea rows={3} className={inputCls} value={rec.notes || ''} onChange={e => setRec({ notes: e.target.value })} placeholder="Anything worth remembering about this lead" /></Lbl>
       </Section>
     </div>
+  );
+}
+
+// Client Type (A+, A, B, C) is asked when a deal is Won. It starts from the lead's company size when that is known.
+export const suggestedType = (ctx: any, rec: any): string => {
+  const lead = ((ctx?.admin?.[C.CRM_KEYS.leads] || []) as any[]).find(l => l.id === rec.leadId);
+  return (lead?.companySize && C.SIZE_TYPE[lead.companySize]) || '';
+};
+export function WonType({ rec, setRec, ctx }: { rec: any; setRec: (p: any) => void; ctx: any }) {
+  const types = C.crmSettings(ctx?.admin).clientTypes; const sug = suggestedType(ctx, rec);
+  React.useEffect(() => { if (!rec.clientType && sug) setRec({ clientType: sug }); }, []); // eslint-disable-line
+  return (
+    <Lbl t="Client Type * (asked when a deal is won)" className="mt-3">
+      <select className={inputCls} value={rec.clientType || ''} onChange={e => setRec({ clientType: e.target.value })}><option value="">Select</option>{types.map(t => <option key={t.id} value={t.id}>{t.id} · {t.desc}</option>)}</select>
+      {sug && <div className="text-[11px] text-slate-400 mt-1">Suggested {sug} from the lead's company size. Change it if needed.</div>}
+    </Lbl>
   );
 }
 
@@ -191,7 +213,7 @@ export function OppForm({ rec, setRec, ctx, owners }: { rec: any; setRec: (p: an
         <div className="grid grid-cols-2 gap-3">
           <Lbl t="Opportunity name *" className="col-span-2"><input className={`${inputCls} text-base font-medium`} value={rec.name || ''} onChange={e => setRec({ name: e.target.value })} /></Lbl>
           <Lbl t="Company *"><input className={inputCls} value={rec.company || ''} onChange={e => setRec({ company: e.target.value })} /></Lbl>
-          <Lbl t="Industry"><input className={inputCls} value={rec.industry || ''} onChange={e => setRec({ industry: e.target.value })} /></Lbl>
+          <Lbl t="Industry"><IndustrySelect rec={rec} setRec={setRec} ctx={ctx} /></Lbl>
           {!feeOnly && <>
           <Lbl t="Service"><select className={inputCls} value={rec.category || ''} onChange={e => setRec({ category: e.target.value })}><option value="">—</option>{rec.category && !cats.includes(rec.category) && <option>{rec.category}</option>}{cats.map(c => <option key={c}>{c}</option>)}</select></Lbl>
           <Lbl t="Engagement type"><select className={inputCls} value={rec.engagement || ''} onChange={e => setRec({ engagement: e.target.value })}><option value="">—</option>{rec.engagement && !engs.includes(rec.engagement) && <option>{rec.engagement}</option>}{engs.map(c => <option key={c}>{c}</option>)}</select></Lbl>

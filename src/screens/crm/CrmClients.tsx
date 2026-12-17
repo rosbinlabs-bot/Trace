@@ -17,6 +17,16 @@ export default function CrmClients() {
       <CrmList title="Clients" sub="Companies you have won. Created when an opportunity is converted, or added by hand." storeKey={C.CRM_KEYS.clients} monthFilter tilesAllMonths prefix="CLI" addLabel="+ New Client" noun="client"
         statusKey="status" statuses={['Active', 'Inactive']} label={r => r.name} searchText={r => `${r.name} ${r.industry} ${r.location} ${r.website}`}
         blank={() => ({ id: S.uid('CLI'), createdAt: S.TODAY_ISO, status: 'Active', software: [] })}
+        beforeSave={(r, isNew, ctx) => {
+          const old = (ctx.admin?.[C.CRM_KEYS.clients] || []).find((x: any) => x.id === r.id);
+          if ((old?.deliveryStatus || '') !== (r.deliveryStatus || '')) {
+            const me = String(ctx.email || '').toLowerCase(); const owner = String(r.ownerEmail || r.addedByEmail || '').toLowerCase();
+            const bdId = S.deptMapOf(ctx.admin).departments.find((d: any) => d.kind === 'bd')?.id || 'bd';
+            const ok = ctx.isL1 || !owner || owner === me || S.deptManagerOf(owner, ctx.admin, bdId)?.email === me;
+            if (!ok) return 'Delivery Status is updated by the person who added the lead (or their reporting manager).';
+            r.deliveryDoneOn = r.deliveryStatus ? S.TODAY_ISO : '';
+          }
+        }}
         sort={(a, b) => String(a.name || '').localeCompare(String(b.name || ''))}
         tiles={list => [
           { l: 'Clients', v: String(list.length), bar: 'bg-slate-300' },
@@ -25,15 +35,20 @@ export default function CrmClients() {
           { l: 'Monthly fees won', v: fmtMoney(opps.list.filter(o => o.projectId).reduce((a, o) => a + (Number(o.monthlyFee) || 0), 0)), bar: 'bg-amber-400' },
         ]}
         fields={[
-          { k: 'name', label: 'Client name', required: true, span: 2 }, { k: 'industry', label: 'Industry' }, { k: 'companySize', label: 'Company size', type: 'select', options: C.COMPANY_SIZES }, { k: 'location', label: 'Location' },
+          { k: 'name', label: 'Client name', required: true, span: 2 }, { k: 'industry', label: 'Industry', type: 'select', options: ctx => C.crmSettings(ctx.admin).industries.map((i: string) => ({ v: i, l: i })) }, { k: 'clientType', label: 'Client Type', type: 'select', options: ctx => C.crmSettings(ctx.admin).clientTypes.map(t => ({ v: t.id, l: `${t.id} · ${t.desc}` })) }, { k: 'companySize', label: 'Company size', type: 'select', options: C.COMPANY_SIZES }, { k: 'location', label: 'Location' },
           { k: 'contactName', label: 'Contact person' }, { k: 'designation', label: 'Designation' }, { k: 'phone', label: 'Phone', type: 'tel' }, { k: 'email', label: 'Email', type: 'email' },
           { k: 'website', label: 'Website' }, { k: 'status', label: 'Status', type: 'select', options: ['Active', 'Inactive'] },
+          { k: 'deliveryStatus', label: 'Delivery Status', type: 'select', options: ['Yes', 'No'], hint: 'Yes = service delivered. No = the client dropped out and no revenue was realised. Due 90 days after the client is won.', show: r => !!r.wonOn },
+          { k: 'keyAccount', label: 'Key account manager', type: 'select', options: ctx => ((ctx.team || []) as any[]).filter(m => !m.status || m.status === 'Active').map(m => m.name).filter(Boolean).sort().map((n: string) => ({ v: n, l: n })), hint: 'Name the key account manager within 7 days of winning the client.', show: r => !!r.wonOn },
           { k: 'software', label: 'Software they use', type: 'list', span: 2 },
           { k: 'ownerContactId', label: 'Client owner (main contact)', type: 'select', span: 2, options: ctx => ((ctx.admin?.[C.CRM_KEYS.contacts] || []) as any[]).map(c => ({ v: c.id, l: `${c.name}${c.company ? ' · ' + c.company : ''}` })) },
           { k: 'notes', label: 'Notes', type: 'textarea' },
         ]}
         cols={[
           { h: 'Client', render: r => <div><div className="font-medium text-slate-800">{r.name}</div><div className="text-xs text-slate-400">{r.industry || '—'}</div></div> },
+          { h: 'Type', render: r => r.clientType ? <span className="font-medium">{r.clientType}</span> : <span className="text-slate-300">—</span> },
+          { h: 'Delivery', render: r => r.deliveryStatus ? <span className={r.deliveryStatus === 'Yes' ? 'text-emerald-600' : 'text-red-600'}>{r.deliveryStatus}</span> : r.wonOn ? <span className={S.TODAY_ISO > C.addDays(r.wonOn, C.crmSettings({}).reminders.deliveryDays) ? 'text-red-600 text-xs' : 'text-slate-400 text-xs'}>Due {C.addDays(r.wonOn, 90).split('-').reverse().join('-')}</span> : <span className="text-slate-300">—</span> },
+          { h: 'Key account', render: r => r.keyAccount || (r.wonOn ? <span className="text-amber-600 text-xs">Missing</span> : <span className="text-slate-300">—</span>) },
           { h: 'Location', render: r => r.location || '—' },
           { h: 'Contacts', render: r => contacts.list.filter(c => c.clientId === r.id).length },
           { h: 'Projects', render: r => { const m = opps.list.filter(o => o.clientId === r.id && o.projectId).map(o => o.projectId); return m.length ? m.join(', ') : <span className="text-slate-300">—</span>; } },

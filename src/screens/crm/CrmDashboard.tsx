@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
+import { crmReminders, missingKeyAccounts } from '../../crmReminders';
 import { MiniTiles, Pill, fmtMoney, fmtDate, useStore, useLeadSync } from './CrmKit';
 
 const dayDiff = (a: string, b: string) => Math.round((+new Date(a) - +new Date(b)) / 86400000);
@@ -68,7 +69,8 @@ const Panel = ({ title, sub, children, i = 0, right, className = '' }: { title: 
 );
 export default function CrmDashboard() {
   const navigate = useNavigate();
-  const { profile: meProfile } = React.useContext(S.CurrentUserContext) as any;
+  const { profile: meProfile, email: myEmail } = React.useContext(S.CurrentUserContext) as any;
+  const { admin: adminData } = React.useContext(S.AdminDataContext) as any;
   useLeadSync();
   const allLeads = useStore(C.CRM_KEYS.leads).list, allOpps = useStore(C.CRM_KEYS.opps).list, allProposals = useStore(C.CRM_KEYS.proposals).list, allMous = useStore(C.CRM_KEYS.mous).list, events = useStore(C.CRM_KEYS.events).list;
   const [month, setMonth] = React.useState('');   // '' = all time, else 'YYYY-MM'
@@ -101,6 +103,9 @@ export default function CrmDashboard() {
   allOpps.filter(C.openOpp).filter(o => o.expectedClose && o.expectedClose < today).forEach(o => attention.push({ text: `${o.name} passed its expected close date (${fmtDate(o.expectedClose)})`, go: '/crmopps', tone: 'text-red-600' }));
   allLeads.filter(l => (l.stage === 'New' || l.stage === 'Contacted') && l.createdAt && dayDiff(today, l.createdAt) >= 14).forEach(l => attention.push({ text: `Lead ${l.name} has been ${l.stage.toLowerCase()} for ${dayDiff(today, l.createdAt)} days`, go: '/crmleads', tone: 'text-slate-600' }));
 
+  // Reminders: Delivery Status due, key account manager missing, MoU renewals (also shown in a pop-up at sign-in).
+  crmReminders(adminData, myEmail).forEach(r => attention.unshift({ text: `${r.text} · ${r.overdue ? 'overdue since' : 'due'} ${fmtDate(r.due)}`, go: r.go, tone: r.overdue ? 'text-red-600' : 'text-amber-700' }));
+  const noKey = missingKeyAccounts(adminData);
   const upcoming = C.calendarEvents({ events, opps: allOpps, proposals: allProposals, mous: allMous }).filter(e => e.date && e.date >= today && dayDiff(e.date, today) <= 14 && (!e.own || S.crmEventStatus(e) === 'Upcoming')).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
   const dealStages = C.OPP_STAGES.filter(s => s !== 'Lost' && s !== 'Future prospects').map(s => { const l = opps.filter(o => o.stage === s); return { l: s, v: sum(l), sub: `${l.length} deal${l.length === 1 ? '' : 's'}` }; });
 
@@ -123,6 +128,7 @@ export default function CrmDashboard() {
         { l: 'MoU value', v: fmtMoney(sum(mouDeals)), bar: 'bg-violet-400', sub: `${mouDeals.length} deal(s) at MoU stage` },
         { l: 'Won deals', v: String(won.length), bar: 'bg-emerald-500', sub: closed ? `Win rate ${Math.round(won.length / closed * 100)}%` : 'No closed deals yet' },
         { l: 'Won value', v: fmtMoney(sum(won)), bar: 'bg-emerald-400', sub: `${won.length} won` },
+        { l: 'Missing key accounts', v: String(noKey.length), bar: noKey.length ? 'bg-red-400' : 'bg-slate-300', sub: noKey.length ? noKey.slice(0, 4).map(c => c.name).join(', ') : 'Every won client has one' },
       ]} />
 
       <div className="grid lg:grid-cols-5 gap-3 mb-3">

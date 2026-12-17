@@ -51,7 +51,7 @@ export default function ConvertDeal({ opp, mou, onClose, onDone }: { opp: any; m
     const clientId = client0?.id || S.uid('CLI');
     const chosen = cands.filter(c => f.contactIds.includes(c.id));
     const client = { ...(client0 || { id: clientId, createdAt: today, leadId: opp.leadId || '' }), name: String(f.clientName).trim(), industry: f.industry, location: f.location, website: f.website, software: f.software, status: 'Active', ownerContactId: f.ownerId || '', updatedAt: today };
-    clients.upsert(client);
+    clients.upsert({ ...client, wonOn: client.wonOn || opp.wonOn || today, clientType: client.clientType || opp.clientType || '', owner: client.owner || opp.owner || '' });
     contacts.set(l => l.map(c => f.contactIds.includes(c.id) ? { ...c, clientId, company: client.name } : c));
     const project = C.buildProjectFromDeal({ opp: { ...opp, projectName: String(f.projectName).trim(), startDate: f.start, endDate: f.end, monthlyFee: f.monthlyFee, billing: f.billing }, client, contacts: chosen, mou: linkedMou && { ...linkedMou, startDate: f.start, endDate: f.end, monthlyFee: f.monthlyFee, billing: f.billing }, mouNo: f.mouNo, defaults: { today, engagement: (settings.engagementTypes && settings.engagementTypes[0]) || 'Fixed Scope' }, key: S.uid('KEY') });
     setProjects((rs: any[]) => [...rs, project]);
