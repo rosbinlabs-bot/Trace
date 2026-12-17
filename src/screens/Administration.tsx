@@ -3,7 +3,7 @@ import ProductsPanel from './ProductsPanel';
 import ProductMapping from './ProductMapping';
 import * as S from '../shared';
 import * as db from '../db';
-import { DeptSetupCard, DeptTab, PmsPeopleCard, PersonCheckCard } from './DeptRoles';
+import { DeptSetupCard, DeptTab, PmsPeopleCard, PersonCheckCard, renameDesignationAll } from './DeptRoles';
 
 function TagListSetting({ title, hint, field, placeholder, settings, setSettings, canEdit=true }: any){
   const { logActivity } = React.useContext(S.ActivityLogContext);
@@ -184,11 +184,8 @@ function RolesPermissionsPanel(){
     const v = rawNew.trim();
     if(!v || v===oldName){ clearDraft(); return; }
     if(designations.some(d=>d!==oldName && d.toLowerCase()===v.toLowerCase())){ clearDraft(); return; }
-    patchAdmin('designations', () => designations.map(d=>d===oldName?v:d));
-    patchAdmin('designationLevel', dl => { const cp={...dl}; cp[v]=cp[oldName]; delete cp[oldName]; return cp; });
-    patchAdmin('designationHierarchyLevel', dl => { const cp={...(dl||{})}; cp[v]=cp[oldName]; delete cp[oldName]; return cp; });
     const affected = usersWithDesignation(oldName);
-    if(affected.length) patchAdmin('users', (us:any[]) => us.map((u:any)=>u.designation===oldName ? {...u, designation:v} : u));
+    renameDesignationAll(admin, patchAdmin as any, oldName, v);
     logRoles(`Renamed designation "${oldName}" to "${v}"${affected.length?` (updated ${affected.length} teammate${affected.length===1?'':'s'})`:''}`);
     clearDraft();
   };

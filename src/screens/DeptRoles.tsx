@@ -102,6 +102,22 @@ export function DeptTab({ deptId, canEdit, pmsMatrix, desigCard, pingCard }: { d
   );
 }
 
+// Renames a designation everywhere it is used: the company list, its levels, the people who hold it, every department's designation list and level map,
+// the Staffing and CRM permission rows, and the Ping channel rows. Used by the Designations sub-tabs and by All designations, so they never drift apart.
+export function renameDesignationAll(admin: any, patchAdmin: (k: string, v: any) => void, oldName: string, v: string) {
+  const sw = (x: any) => (x === oldName ? v : x);
+  patchAdmin('designations', () => S.designationsList(admin).map(sw));
+  patchAdmin('designationLevel', (dl: any) => { const cp = { ...(dl || {}) }; if (oldName in cp) { cp[v] = cp[oldName]; delete cp[oldName]; } return cp; });
+  patchAdmin('designationHierarchyLevel', (dl: any) => { const cp = { ...(dl || {}) }; if (oldName in cp) { cp[v] = cp[oldName]; delete cp[oldName]; } return cp; });
+  patchAdmin('users', (us: any[]) => (us || []).map((u: any) => u.designation === oldName ? { ...u, designation: v } : u));
+  patchAdmin(S.DEPT_MAP_KEY, (cur: any) => { if (!cur) return cur; const next = { ...cur };
+    if (cur.desigList) next.desigList = Object.fromEntries(Object.entries(cur.desigList).map(([k, l]: any) => [k, Array.isArray(l) ? l.map(sw) : l]));
+    if (cur.designations) next.designations = Object.fromEntries(Object.entries(cur.designations).map(([k, o]: any) => [k, Object.fromEntries(Object.entries(o || {}).map(([n, lv]) => [sw(n), lv]))]));
+    return next; });
+  [S.STAFF_ACCESS_KEY, S.CRM_ACCESS_KEY].forEach(key => patchAdmin(key, (cur: any) => Array.isArray(cur?.rules) ? { ...cur, rules: cur.rules.map((r: any) => r.kind === 'designation' && r.name === oldName ? { ...r, name: v } : r) } : cur));
+  patchAdmin(S.PING_ACCESS_KEY, (cur: any) => { if (!cur?.channels) return cur; return { ...cur, channels: Object.fromEntries(Object.entries(cur.channels).map(([k, l]: any) => [k, Array.isArray(l) ? l.map((r: any) => r.kind === 'designation' && r.name === oldName ? { ...r, name: v } : r) : l])) }; });
+}
+
 // 1. Designations in this department, 2. level names L1 to L7, 3. designation -> level.
 function DeptLevelsPane({ d, canEdit, part }: { d: S.AccessDept; canEdit: boolean; part: 'designations' | 'levels' }) {
   const { admin, patchAdmin, m, save } = useDept(canEdit);
@@ -115,6 +131,9 @@ function DeptLevelsPane({ d, canEdit, part }: { d: S.AccessDept; canEdit: boolea
     // A new designation is also added to the company designation list (lowest tier, like any new designation) so it can be given to people in Users.
     if (!globalList.some(x => x.toLowerCase() === v.toLowerCase())) { patchAdmin('designations', () => [...globalList, v]); patchAdmin('designationLevel', (dl: any) => ({ ...dl, [v]: 'Officer' })); patchAdmin('designationHierarchyLevel', (dl: any) => ({ ...(dl || {}), [v]: 'L9' })); }
     setList([...list, v], `designation ${v} added`); setDraft(''); };
+  const renameDesig = (n: string) => { const v = (window.prompt(`Rename the designation "${n}". It changes everywhere (Users, all departments, permissions, Ping).`, n) || '').trim(); if (!v || v === n) return;
+    if (globalList.some(x => x.toLowerCase() === v.toLowerCase() && x !== n)) { window.alert(`"${v}" already exists.`); return; }
+    renameDesignationAll(admin, patchAdmin, n, v); logActivity({ module: 'Administration', action: `${d.name}: designation ${n} renamed to ${v}` }); };
   const addExisting = (v: string) => { if (v && !list.some(x => x.toLowerCase() === v.toLowerCase())) setList([...list, v], `designation ${v} added`); };
   const removeDesig = (n: string) => { if (!window.confirm(`Take "${n}" out of ${d.name}? People with this designation stop being in ${d.name} through it, and its permission row is removed. The designation itself stays in the company list.`)) return;
     const des = { ...(m.designations[d.id] || {}) }; delete des[n];
@@ -129,7 +148,7 @@ function DeptLevelsPane({ d, canEdit, part }: { d: S.AccessDept; canEdit: boolea
       <div className={part !== 'designations' ? 'hidden' : ''}>
         <div className="text-sm font-semibold text-slate-800 mb-0.5">Designations in {d.name}</div>
         <div className="text-xs text-slate-400 mb-2">The designations that work in this department. A new one is also added to the company designation list so you can give it to people in Users.</div>
-        <div className="flex flex-wrap gap-1.5 mb-2">{list.map(n => <span key={n} className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-700 rounded-full pl-2.5 pr-1.5 py-1">{n}{canEdit && <button onClick={() => removeDesig(n)} title="Remove from this department" className="text-slate-400 hover:text-red-500">×</button>}</span>)}{!list.length && <span className="text-xs text-slate-400">None yet.</span>}</div>
+        <div className="flex flex-wrap gap-1.5 mb-2">{list.map(n => <span key={n} className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-700 rounded-full pl-2.5 pr-1.5 py-1">{n}{canEdit && <button onClick={() => renameDesig(n)} title="Rename (changes it everywhere, for everyone who holds it)" className="text-slate-400 hover:text-brand-600">✎</button>}{canEdit && <button onClick={() => removeDesig(n)} title="Remove from this department" className="text-slate-400 hover:text-red-500">×</button>}</span>)}{!list.length && <span className="text-xs text-slate-400">None yet.</span>}</div>
         {canEdit && <div className="flex flex-wrap items-center gap-1.5">
           <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addDesig(); } }} placeholder="New designation" className="border border-slate-200 rounded-lg px-2 py-1.5 text-xs w-48" /><button onClick={addDesig} className="text-xs px-3 py-1.5 rounded-lg bg-brand-500 text-white hover:bg-brand-600">Add</button>
           {!!others.length && <select value="" onChange={e => addExisting(e.target.value)} className={chip}><option value="">or pick an existing designation…</option>{others.map(x => <option key={x} value={x}>{x}</option>)}</select>}
