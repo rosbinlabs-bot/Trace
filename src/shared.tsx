@@ -415,6 +415,17 @@ export const PING_COMMON: { id: string; name: string; sub: string }[] = [
   { id: TEAM_CHANNEL_ID, name: 'Team PMS', sub: 'Everyone · common channel' }, ...PING_GROUPS.map(g => ({ id: g.id, name: g.name, sub: g.sub })),
 ];
 export const pingRulesOf = (admin: any, id: string): PingRule[] | null => { const l = admin?.[PING_ACCESS_KEY]?.channels?.[id]; return Array.isArray(l) ? l : null; };
+// Team PMS is for people tagged to PMS. The PMS menu is open to everyone by default ("Everyone is mapped to PMS"), but that default must not open this
+// channel to people who are tagged only to Staffing or Business Development: they need an explicit PMS tag (mapped, designation or Department = PMS)
+// or to be L1/L2 in their own department. People not tagged to any department keep PMS as before.
+export const pingPmsTagged = (u: any, admin: any): boolean => {
+  const m = deptMapOf(admin); if (!m.enabled || !u) return true;
+  const em = String(u.email || '').toLowerCase(), des = String(u.designation || '').trim().toLowerCase();
+  const mappedTo = (d: AccessDept) => m.members.some(x => x.deptId === d.id && String(x.email || '').toLowerCase() === em) || Object.keys(m.designations[d.id] || {}).some(x => x.trim().toLowerCase() === des) || deptByUserDept(u, d);
+  const pms = m.departments.find(d => d.kind === 'pms'); if (pms && mappedTo(pms)) return true;
+  const others = m.departments.filter(d => d.kind !== 'pms' && mappedTo(d)); if (!others.length) return true;
+  return others.some(d => { const lv = deptLevelOf(u, admin, d.id) || u.level || designationHierarchyLevel(u.designation, admin) || ''; return lv === 'L1' || lv === 'L2'; });
+};
 export const pingRightUser = (id: string, u: any, admin: any): 'None' | 'View' | 'Post' => {
   if (!u || !u.email || u.type === 'Client' || (u.status && u.status !== 'Active')) return 'None';
   if (isStaffClientChannel(id)) {
@@ -426,7 +437,7 @@ export const pingRightUser = (id: string, u: any, admin: any): 'None' | 'View' |
   if (isSuperAdmin(u.email, admin)) return 'Post';
   // With the department mapping on, a common channel is only for people tagged to its department (Team PMS = PMS, Team Staffing = Staffing, Team BD = Business Development),
   // whatever the saved channel list says. The list can only narrow it further (View or Post).
-  if (deptMapOf(admin).enabled) { const dept = id === TEAM_CHANNEL_ID ? 'pms' : PING_GROUPS.find(x => x.id === id)?.kind; if (dept && !inDept(u.email, admin, dept)) return 'None'; }
+  if (deptMapOf(admin).enabled) { const dept = id === TEAM_CHANNEL_ID ? 'pms' : PING_GROUPS.find(x => x.id === id)?.kind; if (dept && !inDept(u.email, admin, dept)) return 'None'; if (id === TEAM_CHANNEL_ID && !pingPmsTagged(u, admin)) return 'None'; }
   const rules = pingRulesOf(admin, id);
   if (rules) {
     const des = String(u.designation || '').trim().toLowerCase(), lvl = u.level || designationHierarchyLevel(u.designation, admin) || '', em = String(u.email).toLowerCase();
