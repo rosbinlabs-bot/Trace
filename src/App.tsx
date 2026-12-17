@@ -1634,6 +1634,16 @@ export default function App() {
       : notifications.filter((n: any) => !isAdminAudience(n) || role === 'admin'))
     // Notices addressed to specific people (CRM calendar tags) are visible to those people only.
     .filter((n: any) => !n.forEmails || n.forEmails.some((e: string) => (e || '').toLowerCase() === myEmail.toLowerCase())))
+    // Only notices for the departments (products) this person is tagged to: Staffing alerts need Staffing, project notices need PMS.
+    .filter((n: any) => {
+      if (role === 'client') return true;
+      const dm = S.deptMapOf(admin); const kindId = (k: string) => dm.departments.find(d => d.kind === k)?.id || k;
+      const t = String(n.type || '');
+      if (t === 'Staff Alert' || t === 'Staff') return S.inDept(myEmail, admin, kindId('staffing'));
+      if (t.startsWith('CRM Event')) return true; // addressed to the tagged people already (forEmails)
+      if (hasNoProject(n)) return true; // company-wide notices
+      return S.inDept(myEmail, admin, kindId('pms'));
+    })
     // Administration -> Notifications: drop types switched off in-app for this person's group (teammate / client).
     .filter((n: any) => S.notifSetting(admin, n.type, notifGroup, 'inApp'));
   const visibleRisks = isProjectScoped ? risks.filter((r: any) => visibleProjectNames.has(r.project)) : risks;

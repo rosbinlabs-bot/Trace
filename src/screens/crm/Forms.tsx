@@ -145,7 +145,7 @@ export function LeadForm({ rec, setRec, ctx, owners, locations }: { rec: any; se
           <Lbl t="Contact person"><input className={inputCls} value={rec.contactName || ''} onChange={e => setRec({ contactName: e.target.value })} /></Lbl>
           <Lbl t="Designation"><input className={inputCls} value={rec.designation || ''} onChange={e => setRec({ designation: e.target.value })} /></Lbl>
           <Lbl t="Email"><input type="email" className={inputCls} value={rec.email || ''} onChange={e => setRec({ email: e.target.value })} /></Lbl>
-          <Lbl t="Phone"><input type="tel" className={inputCls} value={rec.phone || ''} onChange={e => setRec({ phone: e.target.value })} /></Lbl>
+          <Lbl t="Phone"><input type="tel" inputMode="tel" className={inputCls} placeholder="+91 98765 43210" value={rec.phone || ''} onChange={e => setRec({ phone: e.target.value.replace(/[^0-9+\s\-().]/g, '') })} /></Lbl>
         </div>
       </Section>
       <Section title="Where they came from" accent="bg-amber-400">

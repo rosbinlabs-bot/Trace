@@ -41,6 +41,12 @@ export default function CrmLeads() {
       headerRight={<><Btn kind="ghost" onClick={() => downloadLeadTemplate()}>Template</Btn><Btn kind="ghost" onClick={() => setImporting(true)}>Import from Excel</Btn></>}
       statusKey="stage" statuses={C.LEAD_STAGES} label={r => r.name} searchText={r => `${r.name} ${r.contactName} ${r.email} ${r.phone} ${r.industry} ${r.owner} ${r.source}`}
       blank={() => ({ id: S.uid('LEAD'), createdAt: S.TODAY_ISO, stage: 'New', source: 'Referral' })}
+      beforeSave={(r) => {
+        const ph = C.checkPhone(r.phone); if (!ph.ok) return ph.error;
+        r.phone = ph.value;
+        const clash = C.phoneClash(leads.list, r);
+        if (clash) return `This phone number already belongs to the lead "${clash.name}" for the same product. Pick a different product, or open that lead instead.`;
+      }}
       tiles={list => [
         { l: 'Leads', v: String(list.length), bar: 'bg-slate-300' },
         { l: 'Open (new / contacted)', v: String(list.filter(l => l.stage === 'New' || l.stage === 'Contacted').length), bar: 'bg-blue-400' },

@@ -124,6 +124,7 @@ export function parseLeadRows(rows: any[][], opts: { owners: string[]; locations
   header.forEach((h, i) => { for (const k of Object.keys(ALIASES)) if (col[k] === undefined && ALIASES[k].includes(h)) { col[k] = i; return; } if (h) out.unknownHeaders.push(String(rows[0][i])); });
   const get = (r: any[], k: string) => col[k] === undefined ? '' : String(r[col[k]] ?? '').trim();
   const seenEmail = new Set((opts.existing || []).map(l => norm(l.email)).filter(Boolean));
+  const seenPhone = new Set((opts.existing || []).filter(l => !l.productId).map(l => checkPhone(l.phone).key).filter(Boolean));
   const seenName = new Set((opts.existing || []).map(l => norm(l.name) + '|' + norm(l.contactName)));
   if (col.name === undefined) { out.skipped.push({ row: 1, reason: 'No "Company" column found in the first row.' }); return out; }
   rows.slice(1).forEach((r, idx) => {
@@ -134,6 +135,9 @@ export function parseLeadRows(rows: any[][], opts: { owners: string[]; locations
     const email = get(r, 'email'), contactName = get(r, 'contactName');
     const key = norm(name) + '|' + norm(contactName);
     if ((email && seenEmail.has(norm(email))) || seenName.has(key)) { out.skipped.push({ row: n, reason: 'Already exists (same email or company and contact)' }); return; }
+    const ph = checkPhone(get(r, 'phone'));
+    if (!ph.ok) { out.skipped.push({ row: n, reason: ph.error }); return; }
+    if (ph.key) { if (seenPhone.has(ph.key)) { out.skipped.push({ row: n, reason: 'Phone number already used by another lead' }); return; } seenPhone.add(ph.key); }
     if (email) seenEmail.add(norm(email)); seenName.add(key);
     let notes = get(r, 'notes');
     let stage = get(r, 'stage');
@@ -149,7 +153,7 @@ export function parseLeadRows(rows: any[][], opts: { owners: string[]; locations
     const sourceMatch = LEAD_SOURCES.find(s => same(s, source0));
     const fee = Number(String(get(r, 'estValue')).replace(/[^0-9.]/g, '')) || 0;
     out.ready.push({
-      id: opts.newId(), createdAt: opts.today, name, contactName, designation: get(r, 'designation'), email, phone: get(r, 'phone'),
+      id: opts.newId(), createdAt: opts.today, name, contactName, designation: get(r, 'designation'), email, phone: checkPhone(get(r, 'phone')).value,
       source: sourceMatch || source0 || 'Other', stage: stageMatch || 'New', industry: get(r, 'industry'), location: locMatch || '', website: get(r, 'website'),
       estValue: fee || '', owner: ownerMatch || '', notes, imported: true,
     });
@@ -157,6 +161,44 @@ export function parseLeadRows(rows: any[][], opts: { owners: string[]; locations
   return out;
 }
 
+
+
+// ---------- Phone numbers: India and GCC only ----------
+// Digits only (spaces, dashes and brackets are fine, one leading +). Allowed: India (+91, mobile 10 digits starting 6-9) and the GCC countries.
+const GCC_CODES: Record<string, { name: string; len: number[] }> = {
+  '971': { name: 'UAE', len: [8, 9] }, '966': { name: 'Saudi Arabia', len: [8, 9] }, '974': { name: 'Qatar', len: [8] },
+  '965': { name: 'Kuwait', len: [8] }, '973': { name: 'Bahrain', len: [8] }, '968': { name: 'Oman', len: [8] },
+};
+// Returns the number in one standard form ("+91 9876543210") or an error message. An empty number is allowed (it is optional).
+export function checkPhone(raw: any): { ok: boolean; value: string; key: string; error: string } {
+  const t = String(raw ?? '').trim();
+  const fail = (error: string) => ({ ok: false, value: t, key: '', error });
+  if (!t) return { ok: true, value: '', key: '', error: '' };
+  if (!/^\+?[0-9\s\-().]+$/.test(t) || (t.indexOf('+') > 0)) return fail('Phone number can have digits only (no letters or symbols). Use an Indian or GCC number.');
+  let d = t.replace(/[^0-9]/g, '');
+  if (t.startsWith('+')) { /* country code given */ }
+  else if (d.startsWith('00')) d = d.slice(2);
+  else if (d.length === 10) d = '91' + d;                        // plain Indian mobile
+  else if (d.length === 11 && d.startsWith('0')) d = '91' + d.slice(1);
+  if (d.startsWith('91')) {
+    const n = d.slice(2);
+    if (n.length !== 10) return fail('Indian numbers need 10 digits after +91.');
+    if (!/^[6-9]/.test(n)) return fail('Indian mobile numbers start with 6, 7, 8 or 9.');
+    return { ok: true, value: '+91 ' + n, key: '91' + n, error: '' };
+  }
+  const code = Object.keys(GCC_CODES).find(c => d.startsWith(c));
+  if (code) {
+    const n = d.slice(3); const g = GCC_CODES[code];
+    if (!g.len.includes(n.length)) return fail(`${g.name} numbers need ${g.len.join(' or ')} digits after +${code}.`);
+    return { ok: true, value: '+' + code + ' ' + n, key: code + n, error: '' };
+  }
+  return fail('Only Indian (+91) and GCC numbers (+971 UAE, +966 Saudi, +974 Qatar, +965 Kuwait, +973 Bahrain, +968 Oman) are accepted.');
+}
+// A lead is the same person for the same product when the phone matches. Returns the clashing lead, if any.
+export function phoneClash(leads: any[], rec: any): any | undefined {
+  const k = checkPhone(rec.phone).key; if (!k) return undefined;
+  return (leads || []).find(l => l.id !== rec.id && checkPhone(l.phone).key === k && String(l.productId || '') === String(rec.productId || ''));
+}
 
 // ---------- Qualified lead -> Discovery opportunity (automatic) ----------
 export function oppFromLead(lead: any, today: string, newId: (p: string) => string, product?: any) {

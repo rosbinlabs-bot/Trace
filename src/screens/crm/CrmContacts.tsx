@@ -6,6 +6,7 @@ export default function CrmContacts() {
   const clients = useStore(C.CRM_KEYS.clients);
   return (
     <CrmList title="Contacts" sub="Everyone you deal with, at leads and at clients." storeKey={C.CRM_KEYS.contacts} prefix="CON" addLabel="+ New Contact" noun="contact"
+      beforeSave={(r) => { const ph = C.checkPhone(r.phone); if (!ph.ok) return ph.error; r.phone = ph.value; }}
       label={r => r.name} searchText={r => `${r.name} ${r.designation} ${r.email} ${r.phone} ${r.company}`}
       blank={() => ({ id: S.uid('CON'), createdAt: S.TODAY_ISO })}
       sort={(a, b) => String(a.name || '').localeCompare(String(b.name || ''))}
