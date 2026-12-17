@@ -61,7 +61,7 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
   // The fee % shown for a recruitment deal: the agreed one once there is one, else the standard.
   const agreedNow = rec.agreedPercent !== undefined && rec.agreedPercent !== '' ? rec.agreedPercent : sel?.percent;
   const agreedShown = feeOnly && mode === 'opp' && P.FEE_AGREED_STAGES.includes(rec.stage);
-  const feeLine = (p: P.Product) => P.isFeeOnlyProduct(p) && p.id === rec.productId && agreedShown ? `${agreedNow}% of ${(p.percentBase || 'value').toLowerCase()}` : P.priceSummary(p);
+  const feeLine = (p: P.Product) => P.isFeeOnlyProduct(p) && p.id === rec.productId && agreedShown && agreedNow !== '' && agreedNow !== undefined ? `${agreedNow}% of ${(p.percentBase || 'value').toLowerCase()}` : P.priceSummary(p);
   const showRev = !feeOnly && (mode === 'opp' || !sel || P.productDept(sel) === 'PMS');
   const patchFor = (p: P.Product | undefined, base: any) => {
     if (!p) return { productId: '', productName: '', paymentTerms: '', baseValue: '' };
@@ -120,7 +120,7 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
           {mode === 'opp' && P.FEE_AGREED_STAGES.includes(rec.stage)
             ? <Lbl t={`Final agreed fee (% of ${(sel.percentBase || 'value').toLowerCase()})`} className="mt-3">
                 <input type="number" min={0} step="0.01" className={inputCls} value={rec.agreedPercent ?? sel.percent ?? ''} onChange={e => setRec({ agreedPercent: e.target.value === '' ? '' : Number(e.target.value) })} />
-                <div className="text-[11px] text-slate-400 mt-1">Standard fee is {sel.percent}%. Change this to the percentage agreed with the client.</div>
+                <div className="text-[11px] text-slate-400 mt-1">{sel.percent !== '' && sel.percent !== undefined ? `Standard fee is ${sel.percent}%. Change this to the percentage agreed with the client.` : 'Enter the percentage agreed with the client.'}</div>
               </Lbl>
             : mode === 'opp' ? <div className="mt-1 text-slate-400">The final agreed fee % is asked for once the deal reaches the Proposal stage.</div> : null}
         </div>
@@ -142,18 +142,19 @@ export function LeadForm({ rec, setRec, ctx, owners, locations }: { rec: any; se
       <Section title="Who" hint="The company and the person you are talking to">
         <div className="grid grid-cols-2 gap-3">
           <Lbl t="Company / lead name *" className="col-span-2"><input className={`${inputCls} text-base font-medium`} value={rec.name || ''} onChange={e => setRec({ name: e.target.value })} placeholder="e.g. Acme Traders" /></Lbl>
-          <Lbl t="Contact person"><input className={inputCls} value={rec.contactName || ''} onChange={e => setRec({ contactName: e.target.value })} /></Lbl>
-          <Lbl t="Designation"><input className={inputCls} value={rec.designation || ''} onChange={e => setRec({ designation: e.target.value })} /></Lbl>
+          <Lbl t="Contact person *"><input className={inputCls} value={rec.contactName || ''} onChange={e => setRec({ contactName: e.target.value })} /></Lbl>
+          <Lbl t="Designation *"><input className={inputCls} value={rec.designation || ''} onChange={e => setRec({ designation: e.target.value })} /></Lbl>
           <Lbl t="Email"><input type="email" className={inputCls} value={rec.email || ''} onChange={e => setRec({ email: e.target.value })} /></Lbl>
-          <Lbl t="Phone"><input type="tel" inputMode="tel" className={inputCls} placeholder="+91 98765 43210" value={rec.phone || ''} onChange={e => setRec({ phone: e.target.value.replace(/[^0-9+\s\-().]/g, '') })} /></Lbl>
+          <Lbl t="Phone *"><input type="tel" inputMode="tel" className={inputCls} placeholder="+91 98765 43210" value={rec.phone || ''} onChange={e => setRec({ phone: e.target.value.replace(/[^0-9+\s\-().]/g, '') })} /></Lbl>
         </div>
       </Section>
       <Section title="Where they came from" accent="bg-amber-400">
         <div className="mb-3"><PillChoice value={rec.source || ''} options={C.LEAD_SOURCES} onChange={v => setRec({ source: v })} tone={() => 'bg-amber-500 text-white'} /></div>
         <div className="grid grid-cols-2 gap-3">
           <Lbl t="Industry"><input className={inputCls} value={rec.industry || ''} onChange={e => setRec({ industry: e.target.value })} /></Lbl>
-          <Lbl t="Website"><input className={inputCls} value={rec.website || ''} onChange={e => setRec({ website: e.target.value })} /></Lbl>
-          <Lbl t="Location"><select className={inputCls} value={rec.location || ''} onChange={e => setRec({ location: e.target.value })}><option value="">—</option>{rec.location && !locations.includes(rec.location) && <option>{rec.location}</option>}{locations.map(l => <option key={l}>{l}</option>)}</select></Lbl>
+          <Lbl t="Company size (staff)"><select className={inputCls} value={rec.companySize || ''} onChange={e => setRec({ companySize: e.target.value })}><option value="">—</option>{C.COMPANY_SIZES.map(z => <option key={z} value={z}>{z}</option>)}</select></Lbl>
+          <Lbl t="Website *"><input className={inputCls} value={rec.website || ''} onChange={e => setRec({ website: e.target.value })} /></Lbl>
+          <Lbl t="Location *"><select className={inputCls} value={rec.location || ''} onChange={e => setRec({ location: e.target.value })}><option value="">—</option>{rec.location && !locations.includes(rec.location) && <option>{rec.location}</option>}{locations.map(l => <option key={l}>{l}</option>)}</select></Lbl>
           <Lbl t="Lead owner"><select className={inputCls} value={rec.owner || ''} onChange={e => setRec({ owner: e.target.value })}><option value="">—</option>{rec.owner && !owners.includes(rec.owner) && <option>{rec.owner}</option>}{owners.map(o => <option key={o}>{o}</option>)}</select></Lbl>
         </div>
       </Section>

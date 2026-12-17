@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
-import { CrmList, Pill, Btn, fmtMoney, useStore } from './CrmKit';
+import { CrmList, Pill, Btn, fmtMoney, useStore, useLeadSync } from './CrmKit';
 import PushDeal, { useIsStaffingDeal } from './PushDeal';
 
 export default function CrmClients() {
@@ -10,6 +10,7 @@ export default function CrmClients() {
   const contacts = useStore(C.CRM_KEYS.contacts);
   const opps = useStore(C.CRM_KEYS.opps);
   const [conv, setConv] = React.useState<any>(null);
+  useLeadSync();
   const isStaffing = useIsStaffingDeal();
   return (
     <>
@@ -24,7 +25,8 @@ export default function CrmClients() {
           { l: 'Monthly fees won', v: fmtMoney(opps.list.filter(o => o.projectId).reduce((a, o) => a + (Number(o.monthlyFee) || 0), 0)), bar: 'bg-amber-400' },
         ]}
         fields={[
-          { k: 'name', label: 'Client name', required: true, span: 2 }, { k: 'industry', label: 'Industry' }, { k: 'location', label: 'Location' },
+          { k: 'name', label: 'Client name', required: true, span: 2 }, { k: 'industry', label: 'Industry' }, { k: 'companySize', label: 'Company size', type: 'select', options: C.COMPANY_SIZES }, { k: 'location', label: 'Location' },
+          { k: 'contactName', label: 'Contact person' }, { k: 'designation', label: 'Designation' }, { k: 'phone', label: 'Phone', type: 'tel' }, { k: 'email', label: 'Email', type: 'email' },
           { k: 'website', label: 'Website' }, { k: 'status', label: 'Status', type: 'select', options: ['Active', 'Inactive'] },
           { k: 'software', label: 'Software they use', type: 'list', span: 2 },
           { k: 'ownerContactId', label: 'Client owner (main contact)', type: 'select', span: 2, options: ctx => ((ctx.admin?.[C.CRM_KEYS.contacts] || []) as any[]).map(c => ({ v: c.id, l: `${c.name}${c.company ? ' · ' + c.company : ''}` })) },

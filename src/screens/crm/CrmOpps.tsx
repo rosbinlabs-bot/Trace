@@ -29,7 +29,7 @@ export default function CrmOpps() {
   // Recruitment-style deals (HPO, % fee) have no monthly fee: show the agreed fee % instead (the standard % until one is agreed).
   const { admin: adminData } = React.useContext(S.AdminDataContext) as any;
   const productList: P.Product[] = Array.isArray(adminData?.[P.PRODUCTS_KEY]) ? adminData[P.PRODUCTS_KEY] : [];
-  const feePct = (o: any): string | null => { const pr = productList.find(x => x.id === o.productId); return P.isFeeOnlyProduct(pr) ? `${o.agreedPercent !== undefined && o.agreedPercent !== '' ? o.agreedPercent : pr!.percent}%` : null; };
+  const feePct = (o: any): string | null => { const pr = productList.find(x => x.id === o.productId); if (!P.isFeeOnlyProduct(pr)) return null; const v = o.agreedPercent !== undefined && o.agreedPercent !== '' ? o.agreedPercent : pr!.percent; return v === '' || v === undefined ? '% to agree' : `${v}%`; };
   // A deal counts as pushed only while its project still exists in Project Master.
   const linked = (o: any) => !!o.projectId && (projects || []).some((p: any) => p.id === o.projectId);
   const isStaffing = useIsStaffingDeal();

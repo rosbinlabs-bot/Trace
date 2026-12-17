@@ -200,6 +200,19 @@ export function phoneClash(leads: any[], rec: any): any | undefined {
   return (leads || []).find(l => l.id !== rec.id && checkPhone(l.phone).key === k && String(l.productId || '') === String(rec.productId || ''));
 }
 
+export const COMPANY_SIZES = ['1-50', '50-100', '100-500', '500+'];
+// A lead is flagged "Duplicate lead" when an earlier lead has the same phone number (any product), the same email, or the same company name.
+export function isDuplicateLead(leads: any[], rec: any): boolean {
+  const nm = (x: any) => String(x ?? '').trim().toLowerCase();
+  const pk = checkPhone(rec.phone).key;
+  return (leads || []).some(l => {
+    if (l.id === rec.id) return false;
+    const earlier = String(l.createdAt || '') < String(rec.createdAt || '') || (String(l.createdAt || '') === String(rec.createdAt || '') && String(l.id) < String(rec.id));
+    if (!earlier) return false;
+    return (!!pk && checkPhone(l.phone).key === pk) || (!!nm(rec.email) && nm(l.email) === nm(rec.email)) || (!!nm(rec.name) && nm(l.name) === nm(rec.name));
+  });
+}
+
 // ---------- Qualified lead -> Discovery opportunity (automatic) ----------
 export function oppFromLead(lead: any, today: string, newId: (p: string) => string, product?: any) {
   let contact: any = null; let cid = lead.contactId || '';

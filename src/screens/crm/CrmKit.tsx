@@ -38,7 +38,7 @@ export const inputCls = 'w-full text-sm border border-slate-200 rounded-lg px-3 
 
 export function MiniTiles({ tiles }: { tiles: { l: string; v: string; bar: string; sub?: string }[] }) {
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-3">
+    <div className={`grid grid-cols-2 ${tiles.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-2 mb-3`}>
       {tiles.map((t, i) => (
         <div key={t.l} title={t.sub} style={{ animation: `dash-rise .5s ${i * 70}ms both cubic-bezier(.2,.8,.2,1)` }}
           className="bento bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center gap-2.5 hover:shadow-md transition-all duration-200">
@@ -144,6 +144,37 @@ export function useLeadSync() {
     if (newOpps.length) opps.set(l => [...l, ...newOpps]);
     leads.set(l => l.map(x => patch[x.id] ? { ...x, ...patch[x.id] } : x));
   }, [leads.list]); // eslint-disable-line
+
+  // A deal that is Won gets its client record (from the lead's details) on the Clients page, with no extra step.
+  const clients = useStore(C.CRM_KEYS.clients);
+  const canClients = useCrmCap('clients').edit && co.edit;
+  const wonDone = React.useRef<Set<string>>(new Set());
+  React.useEffect(() => {
+    if (!canClients) return;
+    const todo = opps.list.filter(o => o.stage === 'Won' && !o.clientId && !wonDone.current.has(o.id));
+    if (!todo.length) return;
+    const nm = (x: any) => String(x ?? '').trim().toLowerCase();
+    const newClients: any[] = []; const oppPatch: Record<string, string> = {}; const leadPatch: Record<string, string> = {}; const contactPatch: Record<string, string> = {};
+    const known = [...clients.list];
+    for (const o of todo) {
+      wonDone.current.add(o.id);
+      const lead = leads.list.find(l => l.id === o.leadId);
+      const name = String(lead?.name || o.company || '').trim(); if (!name) continue;
+      let cl = known.find(c => c.id === lead?.clientId) || known.find(c => nm(c.name) === nm(name));
+      if (!cl) {
+        const contactId = lead?.contactId || (o.contactIds || [])[0] || '';
+        cl = { id: S.uid('CLI'), createdAt: S.TODAY_ISO, updatedAt: S.TODAY_ISO, status: 'Active', software: [], name, leadId: lead?.id || o.leadId || '',
+          industry: lead?.industry || o.industry || '', companySize: lead?.companySize || '', location: lead?.location || '', website: lead?.website || '',
+          phone: lead?.phone || '', email: lead?.email || '', contactName: lead?.contactName || '', designation: lead?.designation || '', ownerContactId: contactId, notes: lead?.notes || '' };
+        newClients.push(cl); known.push(cl);
+      }
+      oppPatch[o.id] = cl.id; if (lead) leadPatch[lead.id] = cl.id; if (lead?.contactId) contactPatch[lead.contactId] = cl.id;
+    }
+    if (newClients.length) clients.set(l => [...l, ...newClients]);
+    if (Object.keys(oppPatch).length) opps.set(l => l.map(x => oppPatch[x.id] ? { ...x, clientId: oppPatch[x.id] } : x));
+    if (Object.keys(leadPatch).length) leads.set(l => l.map(x => leadPatch[x.id] ? { ...x, clientId: leadPatch[x.id] } : x));
+    if (Object.keys(contactPatch).length) contacts.set(l => l.map(x => contactPatch[x.id] ? { ...x, clientId: contactPatch[x.id], company: x.company } : x));
+  }, [opps.list, leads.list, clients.list]); // eslint-disable-line
 }
 
 export async function openFile(f: any) {

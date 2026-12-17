@@ -120,7 +120,8 @@ export default function CrmDashboard() {
         { l: 'Leads', v: String(leads.length), bar: 'bg-slate-300', sub: `${qualified} qualified${leads.length ? ` (${Math.round(qualified / leads.length * 100)}%)` : ''}` },
         { l: 'Open deals', v: String(open.length), bar: 'bg-blue-400', sub: `Total value ${fmtMoney(sum(open))}` },
         { l: 'MoU value', v: fmtMoney(sum(mouDeals)), bar: 'bg-violet-400', sub: `${mouDeals.length} deal(s) at MoU stage` },
-        { l: 'Won value', v: fmtMoney(sum(won)), bar: 'bg-emerald-400', sub: `${won.length} won${closed ? ` · win rate ${Math.round(won.length / closed * 100)}%` : ''}` },
+        { l: 'Won deals', v: String(won.length), bar: 'bg-emerald-500', sub: closed ? `Win rate ${Math.round(won.length / closed * 100)}%` : 'No closed deals yet' },
+        { l: 'Won value', v: fmtMoney(sum(won)), bar: 'bg-emerald-400', sub: `${won.length} won` },
       ]} />
 
       <div className="grid lg:grid-cols-5 gap-3 mb-3">

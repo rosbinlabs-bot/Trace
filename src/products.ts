@@ -31,7 +31,7 @@ export const productService = (p: Partial<Product>): string => {
 };
 // Recruitment-style products (HPO, priced as a % fee on revenue achieved): the deal has no monthly fee, months, billing or deal value.
 // The form shows the standard fee and, from the Proposal stage on, asks for the final agreed fee % (starting at the standard one).
-export const isFeeOnlyProduct = (p: Partial<Product> | undefined | null): boolean => !!p && productDept(p) === 'HPO' && p.pricingType === '% fee';
+export const isFeeOnlyProduct = (p: Partial<Product> | undefined | null): boolean => !!p && ((productDept(p) === 'HPO' && p.pricingType === '% fee') || productDept(p) === 'Staffing');
 export const FEE_AGREED_STAGES = ['Proposal', 'Negotiation', 'MoU', 'Won'];
 export const servicesFor = (dept: string, stored: any, pmsServices: string[]): string[] =>
   dept === 'PMS' ? (pmsServices || []) : (stored && Array.isArray(stored[dept]) ? stored[dept] : DEFAULT_SERVICES[dept] || []);
