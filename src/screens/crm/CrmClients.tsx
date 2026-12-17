@@ -37,7 +37,7 @@ export default function CrmClients() {
           { l: 'Monthly fees won', v: fmtMoney(opps.list.filter(o => o.projectId).reduce((a, o) => a + (Number(o.monthlyFee) || 0), 0)), bar: 'bg-amber-400' },
         ]}
         fields={[
-          { k: 'name', label: 'Client name', required: true, span: 2 }, { k: 'industry', label: 'Industry', type: 'select', options: ctx => C.crmSettings(ctx.admin).industries.map((i: string) => ({ v: i, l: i })) }, { k: 'clientType', label: 'Client Type', type: 'select', options: ctx => C.crmSettings(ctx.admin).clientTypes.map(t => ({ v: t.id, l: `${t.id} · ${t.desc}` })) }, { k: 'companySize', label: 'Company size', type: 'select', options: C.COMPANY_SIZES }, { k: 'location', label: 'Location' },
+          { k: 'name', label: 'Client name', required: true, span: 2 }, { k: 'industry', label: 'Industry', type: 'select', options: ctx => C.crmSettings(ctx.admin).industries.map((i: string) => ({ v: i, l: i })) }, { k: 'clientType', label: 'Client Type', type: 'select', options: ctx => C.crmSettings(ctx.admin).clientTypes.map(t => ({ v: t.id, l: `${t.id} · ${t.desc}` })) }, { k: 'location', label: 'Location' },
           { k: 'contactName', label: 'Contact person' }, { k: 'designation', label: 'Designation' }, { k: 'phone', label: 'Phone', type: 'tel' }, { k: 'email', label: 'Email', type: 'email' },
           { k: 'website', label: 'Website' }, { k: 'status', label: 'Status', type: 'select', options: ['Active', 'Inactive'] },
           { k: 'deliveryStatus', label: 'Delivery Status', type: 'select', options: ['Yes', 'No'], hint: 'Yes = service delivered. No = the client dropped out and no revenue was realised. Due 90 days after the client is won.' },
