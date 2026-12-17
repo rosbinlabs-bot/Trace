@@ -57,12 +57,14 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
   const sel = products.find(p => p.id === rec.productId);
   const feeKey = mode === 'lead' ? 'estValue' : 'monthlyFee';
   // On a lead, estimated revenue only makes sense for PMS products (Staffing and HPO are priced differently). Deals always show it.
-  const showRev = mode === 'opp' || !sel || P.productDept(sel) === 'PMS';
+  const feeOnly = P.isFeeOnlyProduct(sel);
+  const showRev = !feeOnly && (mode === 'opp' || !sel || P.productDept(sel) === 'PMS');
   const patchFor = (p: P.Product | undefined, base: any) => {
     if (!p) return { productId: '', productName: '', paymentTerms: '', baseValue: '' };
     const a = P.applyProduct(p, base);
     const out: any = { productId: p.id, productName: p.name, baseValue: base ?? '', paymentTerms: a.paymentTerms, validityMonths: a.validityMonths, [feeKey]: a.missingBase || (mode === 'lead' && P.productDept(p) !== 'PMS') ? '' : a.monthlyFee };
     if (mode === 'opp') Object.assign(out, { months: a.months, billing: a.billing });
+    if (P.isFeeOnlyProduct(p)) Object.assign(out, { category: P.productService(p), agreedPercent: '' });
     return out;
   };
   const a = sel ? P.applyProduct(sel, rec.baseValue) : null;
@@ -84,7 +86,7 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
             );
           })}
         </div>}
-      {sel && a?.needsBase && (
+      {sel && a?.needsBase && !feeOnly && (
         <Lbl t={`Estimated ${(sel.percentBase || 'value').toLowerCase()} (₹) — the ${sel.percent}% fee is worked out from this`} className="mt-3">
           <input type="number" min={0} className={inputCls} value={rec.baseValue ?? ''} onChange={e => setRec(patchFor(sel, e.target.value === '' ? '' : Number(e.target.value)))} />
         </Lbl>
@@ -108,6 +110,16 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
           {a?.missingBase && <div className="text-amber-300">Enter the amount to price it</div>}
         </div>
       </div>
+      : feeOnly && sel ? <div className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-600">
+          <div className="text-sm font-medium text-slate-800">{P.priceSummary(sel)}</div>
+          <div className="mt-0.5 text-slate-500">{a?.paymentTerms}{a?.validityMonths ? ` · Valid ${a.validityMonths} months` : ''}</div>
+          {mode === 'opp' && P.FEE_AGREED_STAGES.includes(rec.stage)
+            ? <Lbl t={`Final agreed fee (% of ${(sel.percentBase || 'value').toLowerCase()})`} className="mt-3">
+                <input type="number" min={0} step="0.01" className={inputCls} value={rec.agreedPercent ?? sel.percent ?? ''} onChange={e => setRec({ agreedPercent: e.target.value === '' ? '' : Number(e.target.value) })} />
+                <div className="text-[11px] text-slate-400 mt-1">Starts at the standard {sel.percent}%. Change it to the percentage agreed with the client.</div>
+              </Lbl>
+            : mode === 'opp' ? <div className="mt-1 text-slate-400">The final agreed fee % is asked for once the deal reaches the Proposal stage.</div> : null}
+        </div>
       : <div className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-500">Estimated revenue is not captured on a {sel ? P.productDept(sel) : ''} lead. It is priced when the lead becomes a deal.{a?.paymentTerms ? <div className="mt-1">{a.paymentTerms}</div> : null}</div>}
     </>
   );
@@ -156,6 +168,7 @@ export function LeadForm({ rec, setRec, ctx, owners, locations }: { rec: any; se
 
 export function OppForm({ rec, setRec, ctx, owners }: { rec: any; setRec: (p: any) => void; ctx: any; owners: string[] }) {
   const products = useProducts(ctx);
+  const feeOnly = P.isFeeOnlyProduct(products.find(p => p.id === rec.productId)); // Service and engagement type come from the product, so there is nothing to pick
   const cats: string[] = ctx.settings?.consultingCategories || [];
   const engs: string[] = ctx.settings?.engagementTypes || ['Fixed Scope', 'Retainer'];
   return (
@@ -174,8 +187,10 @@ export function OppForm({ rec, setRec, ctx, owners }: { rec: any; setRec: (p: an
           <Lbl t="Opportunity name *" className="col-span-2"><input className={`${inputCls} text-base font-medium`} value={rec.name || ''} onChange={e => setRec({ name: e.target.value })} /></Lbl>
           <Lbl t="Company *"><input className={inputCls} value={rec.company || ''} onChange={e => setRec({ company: e.target.value })} /></Lbl>
           <Lbl t="Industry"><input className={inputCls} value={rec.industry || ''} onChange={e => setRec({ industry: e.target.value })} /></Lbl>
+          {!feeOnly && <>
           <Lbl t="Service"><select className={inputCls} value={rec.category || ''} onChange={e => setRec({ category: e.target.value })}><option value="">—</option>{rec.category && !cats.includes(rec.category) && <option>{rec.category}</option>}{cats.map(c => <option key={c}>{c}</option>)}</select></Lbl>
           <Lbl t="Engagement type"><select className={inputCls} value={rec.engagement || ''} onChange={e => setRec({ engagement: e.target.value })}><option value="">—</option>{rec.engagement && !engs.includes(rec.engagement) && <option>{rec.engagement}</option>}{engs.map(c => <option key={c}>{c}</option>)}</select></Lbl>
+          </>}
           <Lbl t="Deal owner" className="col-span-2"><select className={inputCls} value={rec.owner || ''} onChange={e => setRec({ owner: e.target.value })}><option value="">—</option>{rec.owner && !owners.includes(rec.owner) && <option>{rec.owner}</option>}{owners.map(o => <option key={o}>{o}</option>)}</select></Lbl>
         </div>
       </Section>
