@@ -3,7 +3,7 @@ import * as S from '../shared';
 
 // Roles & Permissions, per department. One set-up card (switch, fill, add/rename/delete departments) and one tab per department with
 // four panes: Levels & designations, Reporting, Permissions, People. Nothing is automatic except Super Admin (always full access).
-// While "Menu follows department mapping" is OFF, none of this changes what anyone sees today.
+// Department mapping is always on: access follows these tabs.
 
 function useDept(canEdit: boolean) {
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
@@ -11,7 +11,7 @@ function useDept(canEdit: boolean) {
   const m = S.deptMapOf(admin);
   const users: any[] = (admin?.users || []).filter((u: any) => u.status === 'Active' && u.type !== 'Client' && u.name);
   const viewAdmin = { ...admin, [S.DEPT_MAP_KEY]: { ...(admin?.[S.DEPT_MAP_KEY] || {}), enabled: true } };
-  const save = (next: any, what: string) => { if (!canEdit) return; patchAdmin(S.DEPT_MAP_KEY, (v: any) => ({ ...(v || {}), ...next })); logActivity({ module: 'Administration', action: `Departments & levels: ${what}` }); };
+  const save = (next: any, what: string) => { if (!canEdit) return; patchAdmin(S.DEPT_MAP_KEY, (v: any) => ({ ...(v || {}), ...next, enabled: true })); logActivity({ module: 'Administration', action: `Departments & levels: ${what}` }); };
   return { admin, patchAdmin, m, users, viewAdmin, save };
 }
 const lc = (x: any) => String(x || '').toLowerCase();
@@ -39,21 +39,15 @@ export function DeptSetupCard({ canEdit }: { canEdit: boolean }) {
     const members: S.DeptMember[] = [...m.members];
     users.forEach(u => { if (S.isSuperAdmin(u.email, admin)) return; const em = lc(u.email); const hl = u.level || S.designationHierarchyLevel(u.designation, admin) || ''; const lv = S.DEPT_LEVELS.includes(hl) ? hl : '';
       ([['staffing', S.staffAnyAccessLegacy(u.email, admin)], ['bd', S.crmAnyAccessLegacy(u.email, admin)]] as [string, boolean][]).forEach(([id, can]) => { if (can && !members.some(x => x.deptId === id && lc(x.email) === em)) members.push({ email: em, deptId: id, level: lv }); }); });
-    if (!m.enabled) { patchAdmin(S.STAFF_ACCESS_KEY, { rules: S.staffRules(admin) }); patchAdmin(S.CRM_ACCESS_KEY, { rules: S.crmRules(admin) }); }
     save({ members }, "filled the mapping from today's access");
-  };
-  const turn = (on: boolean) => {
-    if (on && !m.members.length && canEdit && window.confirm("Fill the mapping from today's access first? Without it, nobody would be mapped to Staffing or Business Development and they would disappear from the menu.\n\nOK = fill from today's access, then turn on.\nCancel = turn on with an empty mapping.")) { fill(); }
-    save({ enabled: on }, `menu follows department mapping ${on ? 'ON' : 'OFF'}`);
   };
   return (
     <S.Card className="p-4">
       <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Departments &amp; mapping switch</div>
       <div className="text-xs text-slate-400 mb-3">Each department has its own tab with its levels, designations, reporting structure, permissions and people. Nothing is automatic except Super Admin, who always has full access. L1, L2 and the rest mean whatever you decide for that department.</div>
-      <div className={`rounded-xl border p-3 mb-4 ${m.enabled ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
-        <label className="flex items-start gap-2 text-sm text-slate-800"><input type="checkbox" disabled={!canEdit} checked={m.enabled} onChange={e => turn(e.target.checked)} className="mt-1" />
-          <span><b>Menu follows department mapping</b><br/><span className="text-xs text-slate-500">{m.enabled ? 'ON: Staffing and CRM (Business Development) show only for people mapped to them, with the rights set in each department tab. PMS stays open to everyone unless you change it in the PMS tab.' : 'OFF: nothing changes. Everyone sees what they see today. Set up each department, then turn this on.'}</span></span></label>
-        {canEdit && <button onClick={fill} className="mt-2 text-xs bg-white border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50">Fill mapping from today's access</button>}
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 mb-4">
+        <div className="text-xs text-slate-600">Access follows the department tabs: Staffing and CRM show only for people in them, with the rights set in each tab, and PMS follows the PMS tab. There is no on/off switch.</div>
+        {canEdit && <button onClick={fill} className="mt-2 text-xs bg-white border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50">Add everyone who has Staffing or CRM access today</button>}
       </div>
       {msg && <div className="text-xs text-red-600 mb-2">{msg}</div>}
       <div className="space-y-1.5">
@@ -141,6 +135,13 @@ function DeptLevelsPane({ d, canEdit, part }: { d: S.AccessDept; canEdit: boolea
     if (key) patchAdmin(key, { rules: rules.filter(r => !(r.kind === 'designation' && lc(r.name) === lc(n))) });
     save({ desigList: { ...m.desigList, [d.id]: list.filter(x => x !== n) }, designations: { ...m.designations, [d.id]: des } }, `designation ${n} removed`); logActivity({ module: 'Administration', action: `${d.name}: designation ${n} removed` }); };
   const setLevelName = (l: string, v: string) => save({ departments: m.departments.map(x => x.id === d.id ? { ...x, levels: { ...x.levels, [l]: v } } : x) }, `${d.name} ${l} named "${v}"`);
+  // A level is in use when it has a name, was added here, has a designation mapped to it or has a person at it. Delete takes it out of all of those (people stay in the department, without a level).
+  const usedLevels = S.DEPT_LEVELS.filter(l => l in d.levels || Object.values(m.designations[d.id] || {}).includes(l) || m.members.some(x => x.deptId === d.id && x.level === l));
+  const addLevel = () => { const l = S.DEPT_LEVELS.find(x => !usedLevels.includes(x)); if (l) setLevelName(l, ''); };
+  const deleteLevel = (l: string) => { if (!window.confirm(`Delete level ${l}${d.levels[l] ? ' (' + d.levels[l] + ')' : ''} from ${d.name}? Designations mapped to it become unmapped and people at it stay in ${d.name} with no level.`)) return;
+    const des = Object.fromEntries(Object.entries(m.designations[d.id] || {}).filter(([, v]) => v !== l)); const lv = { ...d.levels }; delete lv[l];
+    const par = Object.fromEntries(Object.entries(m.levelParent[d.id] || {}).filter(([k, v]) => k !== l && v !== l));
+    save({ departments: m.departments.map(x => x.id === d.id ? { ...x, levels: lv } : x), designations: { ...m.designations, [d.id]: des }, members: m.members.map(x => x.deptId === d.id && x.level === l ? { ...x, level: '' } : x), levelParent: { ...m.levelParent, [d.id]: par } }, `${d.name}: level ${l} deleted`); };
   const mapDesig = (des: string, level: string) => { const cur = { ...(m.designations[d.id] || {}) }; if (level) cur[des] = level; else delete cur[des]; save({ designations: { ...m.designations, [d.id]: cur } }, `${d.name}: designation ${des} ${level ? '= ' + level : 'unmapped'}`); };
   const others = globalList.filter(x => !list.some(y => y.toLowerCase() === x.toLowerCase()));
   return (
@@ -156,8 +157,10 @@ function DeptLevelsPane({ d, canEdit, part }: { d: S.AccessDept; canEdit: boolea
       </div>
       <div className={part !== 'levels' ? 'hidden' : ''}>
         <div className="text-sm font-semibold text-slate-800 mb-0.5">Levels (L1 to L7)</div>
-        <div className="text-xs text-slate-400 mb-2">Name the levels this department uses. Leave a name empty to keep a level unused. L1 is simply the top level; it does not have to mean anything fixed.</div>
-        <div className="grid sm:grid-cols-4 gap-2">{S.DEPT_LEVELS.map(l => <div key={l} className="flex items-center gap-1.5"><span className="text-[11px] font-mono text-slate-400 w-6">{l}</span><input disabled={!canEdit} defaultValue={d.levels[l] || ''} onBlur={e => { if (e.target.value !== (d.levels[l] || '')) setLevelName(l, e.target.value); }} placeholder="not used" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1 text-xs disabled:opacity-60" /></div>)}</div>
+        <div className="text-xs text-slate-400 mb-2">Add the levels this department uses (up to 7), rename them, or delete one. L1 is simply the top level; it does not have to mean anything fixed.</div>
+        <div className="grid sm:grid-cols-4 gap-2">{usedLevels.map(l => <div key={l} className="flex items-center gap-1.5"><span className="text-[11px] font-mono text-slate-400 w-6">{l}</span><input disabled={!canEdit} defaultValue={d.levels[l] || ''} onBlur={e => { if (e.target.value !== (d.levels[l] || '')) setLevelName(l, e.target.value); }} placeholder="name this level" className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1 text-xs disabled:opacity-60" />{canEdit && <button onClick={() => deleteLevel(l)} title="Delete this level" className="text-slate-300 hover:text-red-500 text-sm px-0.5">✕</button>}</div>)}</div>
+        {!usedLevels.length && <div className="text-xs text-slate-400">No levels yet.</div>}
+        {canEdit && usedLevels.length < S.DEPT_LEVELS.length && <button onClick={addLevel} className="mt-2 text-xs px-3 py-1.5 rounded-lg bg-brand-500 text-white hover:bg-brand-600">+ Add level</button>}
       </div>
       <div className={part !== 'levels' ? 'hidden' : ''}>
         <div className="text-sm font-semibold text-slate-800 mb-0.5">Map designations to levels</div>
@@ -283,7 +286,7 @@ function DeptPeoplePane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
         {rows.map(({ u, lv, auto, mem, via, byDept }) => (
           <div key={u.id || u.email} className="flex items-center gap-2 text-xs bg-slate-50 rounded-lg px-2.5 py-1.5">
             <span className="flex-1 text-slate-700 truncate">{u.name} <span className="text-slate-400">· {u.designation || 'no designation'}</span></span>
-            {d.kind !== 'pms' && mem && !auto ? <select disabled={!canEdit} value={mem.level} onChange={e => mapUser(u, true, e.target.value)} className={chip}><option value="">level…</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{lvLabel(d, l)}</option>)}</select>
+            {d.kind !== 'pms' && !auto ? <select disabled={!canEdit} value={mem ? mem.level : lv} onChange={e => mapUser(u, true, e.target.value)} className={chip}><option value="">level…</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{lvLabel(d, l)}</option>)}</select>
               : <span className="text-slate-500">{lv ? lvLabel(d, lv) : 'no level'}</span>}
             {(d.kind === 'staffing' || d.kind === 'bd') && !(d.kind === 'staffing' ? S.staffAnyAccess(u.email, viewAdmin) : S.crmAnyAccess(u.email, viewAdmin)) && <span title={`No permission row matches ${u.designation || 'this person'} in ${d.name} yet. Set it in the Permissions sub-tab.`} className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">no pages yet</span>}
             <span className="text-[10px] text-slate-400 w-28 text-right">{auto ? 'always (Super Admin)' : mem ? 'mapped' : via ? 'by designation' : byDept ? 'by department' : d.kind === 'pms' ? 'everyone' : ''}</span>
@@ -362,7 +365,7 @@ export function PersonCheckCard() {
   return (
     <S.Card className="p-4">
       <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="search" className="w-4 h-4 text-slate-400"/> Check a person</div>
-      <div className="text-xs text-slate-400 mb-3">Pick someone to see what they get right now, what they would get once the mapping is on, and why. If "right now" shows Yes where "with mapping on" shows No, the switch is still off.</div>
+      <div className="text-xs text-slate-400 mb-3">Pick someone to see what they get right now, what they would get once the mapping is on, and why.</div>
       <select value={who} onChange={e => setWho(e.target.value)} className={chip}><option value="">Pick a person…</option>{users.map(x => <option key={x.id || x.email} value={x.id || x.email}>{x.name} · {x.designation || 'no designation'}</option>)}</select>
       {u && <table className="w-full text-sm mt-3"><thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Area</S.Th><S.Th>Right now</S.Th><S.Th>With mapping on</S.Th><S.Th>Why</S.Th></tr></thead>
         <tbody className="divide-y divide-slate-100">

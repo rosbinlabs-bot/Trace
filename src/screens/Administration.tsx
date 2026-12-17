@@ -274,7 +274,7 @@ function RolesPermissionsPanel(){
       </div>
 
       <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
-        {[['depts','Overview & switch'],...S.deptMapOf(admin).departments.map(d=>['dept:'+d.id,d.kind==='bd'?'CRM':d.name]),['desig','All designations'],['prodmap','Product mapping'],['fb','Client Feedback']].map(([id,label])=>(
+        {[['depts','Overview'],...S.deptMapOf(admin).departments.map(d=>['dept:'+d.id,d.kind==='bd'?'CRM':d.name]),['desig','All designations'],['prodmap','Product mapping'],['fb','Client Feedback']].map(([id,label])=>(
           <button key={id} onClick={()=>setRtab(id)} className={`text-xs px-3.5 py-1.5 rounded-full border transition-colors ${rtab===id?'bg-brand-500 text-white border-brand-500':'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>
         ))}
       </div>
