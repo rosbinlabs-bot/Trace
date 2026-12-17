@@ -105,7 +105,8 @@ export default function CrmDashboard() {
   const dealStages = C.OPP_STAGES.filter(s => s !== 'Lost' && s !== 'Future prospects').map(s => { const l = opps.filter(o => o.stage === s); return { l: s, v: sum(l), sub: `${l.length} deal${l.length === 1 ? '' : 's'}` }; });
 
   const sourceRows = count(leads, 'source').slice(0, 7);
-  const reachedMou = opps.filter(o => o.stage === 'MoU' || o.stage === 'Won').length;
+  // Reached MoU = the deal is at MoU stage, or has an MoU on record. A deal moved straight to Won did not go through MoU.
+  const reachedMou = opps.filter(o => o.stage === 'MoU' || allMous.some(m => m.oppId === o.id)).length;
 
   return (
     <div className="page-crm">
