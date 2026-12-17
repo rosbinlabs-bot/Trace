@@ -4,6 +4,7 @@ import * as C from '../../crm';
 import { CrmList, Pill, Btn, fmtMoney, fmtDate, openFile, useStore } from './CrmKit';
 import PushDeal, { useIsStaffingDeal } from './PushDeal';
 import { DocPrompt, DocHistory } from './DocVersions';
+import * as P from '../../products';
 
 export default function CrmMous() {
   const opps = useStore(C.CRM_KEYS.opps);
@@ -13,12 +14,17 @@ export default function CrmMous() {
   const [convMou, setConvMou] = React.useState<any>(null);
   const [up, setUp] = React.useState<any>(null);
   const nameOf = (id: string) => opps.list.find(o => o.id === id)?.name || '—';
+  // Recruitment / staffing deals are paid as an agreed % of the fee after the service, so their MoU has no monthly fee or billing cycle.
+  const { admin: adm } = React.useContext(S.AdminDataContext) as any;
+  const prods: P.Product[] = Array.isArray(adm?.[P.PRODUCTS_KEY]) ? adm[P.PRODUCTS_KEY] : [];
+  const feeOnlyOpp = (oppId: string) => { const o = opps.list.find(x => x.id === oppId); return !!o && P.isFeeOnlyProduct(prods.find(x => x.id === o.productId)); };
+  const pctOf = (r: any) => { const o = opps.list.find(x => x.id === r.oppId); const v = r.agreedPercent !== undefined && r.agreedPercent !== '' ? r.agreedPercent : o?.agreedPercent; return v === undefined || v === '' ? '—' : `${v}%`; };
   return (
     <>
       <CrmList title="MoU" sub="Every MoU version is kept with its date and time. The newest version is the final one. The MoU number becomes the project ID." storeKey={C.CRM_KEYS.mous} monthFilter prefix="MOU" addLabel="+ New MoU" noun="MoU"
         statusKey="status" statuses={C.MOU_STATUS} label={r => r.mouNo} searchText={r => `${r.mouNo} ${nameOf(r.oppId)}`}
         blank={() => ({ id: S.uid('MOU'), createdAt: S.TODAY_ISO, status: 'Draft', billing: 'Monthly' })}
-        beforeSave={(r, isNew, ctx) => { const dup = ((ctx.admin?.[C.CRM_KEYS.mous] || []) as any[]).some(m => m.id !== r.id && (m.mouNo || '').trim().toLowerCase() === (r.mouNo || '').trim().toLowerCase()); return dup ? 'This MoU No. already exists.' : ''; }}
+        beforeSave={(r, isNew, ctx) => { if (feeOnlyOpp(r.oppId)) { r.billing = 'After service'; r.monthlyFee = ''; if (r.agreedPercent === undefined || r.agreedPercent === '') r.agreedPercent = opps.list.find(x => x.id === r.oppId)?.agreedPercent ?? ''; } const dup = ((ctx.admin?.[C.CRM_KEYS.mous] || []) as any[]).some(m => m.id !== r.id && (m.mouNo || '').trim().toLowerCase() === (r.mouNo || '').trim().toLowerCase()); return dup ? 'This MoU No. already exists.' : ''; }}
         afterSave={(r) => { if (r.status === 'Signed' && r.oppId) opps.set(l => l.map(o => o.id === r.oppId && o.stage !== 'Won' && o.stage !== 'Lost' ? { ...o, stage: 'MoU', probability: C.STAGE_PROB.MoU } : o)); }}
         tiles={list => [
           { l: 'MoUs', v: String(list.length), bar: 'bg-slate-300' },
@@ -31,13 +37,14 @@ export default function CrmMous() {
           { k: 'oppId', label: 'Opportunity', type: 'select', required: true, options: () => opps.list.map(o => ({ v: o.id, l: `${o.name} · ${o.company || ''}` })) },
           { k: 'status', label: 'Status', type: 'select', options: C.MOU_STATUS }, { k: 'signedOn', label: 'Signed on', type: 'date' },
           { k: 'startDate', label: 'Start date', type: 'date' }, { k: 'endDate', label: 'End date', type: 'date' },
-          { k: 'monthlyFee', label: 'Monthly fee (₹)', type: 'number' }, { k: 'billing', label: 'Billing', type: 'select', options: C.BILLING_TYPES },
+          { k: 'monthlyFee', label: 'Monthly fee (₹)', type: 'number', show: r => !feeOnlyOpp(r.oppId) }, { k: 'billing', label: 'Billing', type: 'select', options: C.BILLING_TYPES, show: r => !feeOnlyOpp(r.oppId) },
+          { k: 'agreedPercent', label: 'Agreed fee (% of the fee base)', type: 'number', show: r => feeOnlyOpp(r.oppId), hint: 'Billed after the service is delivered (post service). Starts from the % agreed on the deal.' },
           { k: 'notes', label: 'Notes', type: 'textarea' },
         ]}
         cols={[
           { h: 'MoU No.', render: r => <span className="font-mono text-xs">{r.mouNo}</span> }, { h: 'Opportunity', render: r => nameOf(r.oppId) },
           { h: 'Client', render: r => clients.list.find(c => c.id === r.clientId)?.name || '—' },
-          { h: 'Fee / mo', render: r => r.monthlyFee ? fmtMoney(r.monthlyFee) : '—', cls: 'whitespace-nowrap' },
+          { h: 'Fee', render: r => feeOnlyOpp(r.oppId) ? `${pctOf(r)} · after service` : r.monthlyFee ? fmtMoney(r.monthlyFee) + '/mo' : '—', cls: 'whitespace-nowrap' },
           { h: 'Period', render: r => r.startDate ? `${fmtDate(r.startDate)} to ${fmtDate(r.endDate)}` : '—', cls: 'whitespace-nowrap' },
           { h: 'Status', render: r => <Pill v={r.status} /> }, { h: 'Signed', render: r => fmtDate(r.signedOn), cls: 'whitespace-nowrap' },
           { h: 'File', render: r => r.file?.path ? <button onClick={e => { e.stopPropagation(); openFile(r.file); }} className="text-brand-600 hover:underline text-xs">Open</button> : <span className="text-slate-300">—</span> },

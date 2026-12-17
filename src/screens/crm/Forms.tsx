@@ -68,7 +68,7 @@ export function ProductPricing({ rec, setRec, products, mode, allowed = null }: 
     const a = P.applyProduct(p, base);
     const out: any = { productId: p.id, productName: p.name, baseValue: base ?? '', paymentTerms: a.paymentTerms, validityMonths: a.validityMonths, [feeKey]: a.missingBase || (mode === 'lead' && P.productDept(p) !== 'PMS') ? '' : a.monthlyFee };
     if (mode === 'opp') Object.assign(out, { months: a.months, billing: a.billing });
-    if (P.isFeeOnlyProduct(p)) Object.assign(out, { category: P.productService(p), agreedPercent: '' });
+    if (P.isFeeOnlyProduct(p)) Object.assign(out, { category: P.productService(p), agreedPercent: '', ...(mode === 'opp' ? { billing: 'After service' } : {}) });
     return out;
   };
   const a = sel ? P.applyProduct(sel, rec.baseValue) : null;
