@@ -11,6 +11,12 @@ export type CrmReminder = { id: string; kind: 'delivery' | 'keyaccount' | 'mou';
 const fmt = (iso: string) => iso.split('-').reverse().join('-');
 const arr = (admin: any, k: string): any[] => (Array.isArray(admin?.[k]) ? admin[k] : []);
 
+// Date the client was won: its own, or the date of the won deal behind it (clients created before won dates were stored).
+export const clientWonOn = (c: any, opps: any[]): string => {
+  if (c?.wonOn) return c.wonOn;
+  const o = (opps || []).find(x => x.clientId === c?.id && x.stage === 'Won');
+  return o ? String(o.wonOn || o.updatedAt || o.createdAt || '') : '';
+};
 // The person who is answerable for a client: who added its lead (or the owner after a transfer).
 export const clientResponsible = (c: any): string => String(c?.ownerEmail || c?.addedByEmail || '').toLowerCase();
 
@@ -21,7 +27,9 @@ export function crmReminders(admin: any, email: string, today: string = S.TODAY_
   const bdId = S.deptMapOf(admin).departments.find((d: any) => d.kind === 'bd')?.id || 'bd';
   const managerOfOwner = (owner: string) => owner ? S.deptManagerOf(owner, admin, bdId)?.email || '' : '';
   const canMou = S.crmCan(me, admin, 'mous', 'View');
-  arr(admin, C.CRM_KEYS.clients).forEach(c => {
+  const deals = arr(admin, C.CRM_KEYS.opps);
+  arr(admin, C.CRM_KEYS.clients).forEach(c0 => {
+    const won = clientWonOn(c0, deals); const c = { ...c0, wonOn: won };
     if (c.status === 'Inactive' || !c.wonOn) return;
     const owner = clientResponsible(c);
     const mine = owner === me || !owner && S.isL1(me, admin);
@@ -47,4 +55,4 @@ export function crmReminders(admin: any, email: string, today: string = S.TODAY_
 }
 // Clients won more than the allowed days ago with no key account manager (for the CRM dashboard card).
 export const missingKeyAccounts = (admin: any, today: string = S.TODAY_ISO): any[] =>
-  arr(admin, C.CRM_KEYS.clients).filter(c => c.status !== 'Inactive' && c.wonOn && !c.keyAccount && today > C.addDays(c.wonOn, C.crmSettings(admin).reminders.keyAccountDays));
+  arr(admin, C.CRM_KEYS.clients).filter(c => { const w = clientWonOn(c, arr(admin, C.CRM_KEYS.opps)); return c.status !== 'Inactive' && w && !c.keyAccount && today > C.addDays(w, C.crmSettings(admin).reminders.keyAccountDays); });

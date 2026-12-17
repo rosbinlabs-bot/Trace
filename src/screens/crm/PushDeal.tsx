@@ -1,4 +1,5 @@
 import React from 'react';
+import * as P from '../../products';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
@@ -12,6 +13,13 @@ export function useIsStaffingDeal() {
   const { admin } = React.useContext(S.AdminDataContext);
   const prods: any[] = Array.isArray(admin?.products) ? admin.products : [];
   return (o: any) => !!o?.productId && prods.some(p => p.id === o.productId && p.kind === 'Staffing');
+}
+
+// Only PMS deals create a Project Master project and Staffing deals go to Staffing. Other services (HPO, e.g. Recruitment) have no onboarding step.
+export function useNoOnboardingDeal() {
+  const { admin } = React.useContext(S.AdminDataContext);
+  const prods: any[] = Array.isArray(admin?.products) ? admin.products : [];
+  return (o: any) => { const p = o?.productId ? prods.find(x => x.id === o.productId) : null; return !!p && p.kind !== 'Staffing' && P.productDept(p) !== 'PMS'; };
 }
 
 const L = ({ t, children }: any) => <label><span className="block text-xs text-slate-500 mb-1">{t}</span>{children}</label>;

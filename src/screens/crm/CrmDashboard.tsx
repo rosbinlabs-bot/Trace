@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as S from '../../shared';
 import * as C from '../../crm';
+import * as P from '../../products';
 import { crmReminders, missingKeyAccounts } from '../../crmReminders';
 import { MiniTiles, Pill, fmtMoney, fmtDate, useStore, useLeadSync } from './CrmKit';
 
@@ -97,7 +98,7 @@ export default function CrmDashboard() {
 
   const count = (arr: any[], k: string) => { const m: Record<string, number> = {}; arr.forEach(x => { const v = (x[k] || '').toString().trim() || 'Not set'; m[v] = (m[v] || 0) + 1; }); return Object.entries(m).map(([l, v]) => ({ l, v })).sort((a, b) => b.v - a.v); };
   const attention: { text: string; go: string; tone: string }[] = [];
-  allOpps.filter(o => o.stage === 'Won').filter(o => !hasProject(o)).forEach(o => attention.push({ text: `${o.name} is Won but not pushed to onboarding`, go: '/crmopps', tone: 'text-emerald-700' }));
+  allOpps.filter(o => o.stage === 'Won').filter(o => !hasProject(o) && !o.staffClientId && !((Array.isArray(adminData?.products) ? adminData.products : []).some((p: any) => p.id === o.productId && (p.kind === 'Staffing' || P.productDept(p) !== 'PMS')))).forEach(o => attention.push({ text: `${o.name} is Won but not pushed to onboarding`, go: '/crmopps', tone: 'text-emerald-700' }));
   allProposals.filter(p => p.status === 'Sent' && p.sentOn && dayDiff(today, p.sentOn) >= 7).forEach(p => attention.push({ text: `Proposal "${p.title}" sent ${dayDiff(today, p.sentOn)} days ago, no reply yet`, go: '/crmproposals', tone: 'text-amber-700' }));
   allMous.filter(m => m.status === 'Sent' || m.status === 'Negotiating').forEach(m => attention.push({ text: `MoU ${m.mouNo} is waiting for signature`, go: '/crmmous', tone: 'text-violet-700' }));
   allOpps.filter(C.openOpp).filter(o => o.expectedClose && o.expectedClose < today).forEach(o => attention.push({ text: `${o.name} passed its expected close date (${fmtDate(o.expectedClose)})`, go: '/crmopps', tone: 'text-red-600' }));

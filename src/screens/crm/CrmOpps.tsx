@@ -5,7 +5,7 @@ import * as C from '../../crm';
 import { CrmList, Pill, Btn, Modal, fmtMoney, fmtDate, useStore, useLeadSync, useCrmCap, useCrmCanPush } from './CrmKit';
 import { DocPrompt, DocHistory } from './DocVersions';
 import { OppForm, suggestedType } from './Forms';
-import PushDeal, { useIsStaffingDeal } from './PushDeal';
+import PushDeal, { useIsStaffingDeal, useNoOnboardingDeal } from './PushDeal';
 import * as P from '../../products';
 
 export default function CrmOpps() {
@@ -35,6 +35,7 @@ export default function CrmOpps() {
   // A deal counts as pushed only while its project still exists in Project Master.
   const linked = (o: any) => !!o.projectId && (projects || []).some((p: any) => p.id === o.projectId);
   const isStaffing = useIsStaffingDeal();
+  const noOnb = useNoOnboardingDeal();
   const staffed = (o: any) => !!o.staffClientId;
   const pushWord = (o: any) => isStaffing(o) ? 'Push to Staffing' : 'Push to onboarding';
   const unlinkProject = (rec: any, api: any) => {
@@ -82,7 +83,7 @@ export default function CrmOpps() {
                   <div className="flex items-center justify-between mt-2 text-xs"><span className="text-slate-700 font-medium">{feePct(o) ? <>{feePct(o)}<span className="text-slate-400 font-normal"> fee</span></> : <>{fmtMoney(o.monthlyFee)}<span className="text-slate-400 font-normal">/mo</span></>}</span><span className="text-slate-400">{o.probability ?? 0}%</span></div>
                   {o.expectedClose && <div className="text-[11px] text-slate-400 mt-0.5">Close {fmtDate(o.expectedClose)}</div>}
                   {linked(o) && <div className="text-[11px] text-emerald-600 mt-1">Project {o.projectId}</div>}{staffed(o) && <div className="text-[11px] text-emerald-600 mt-1">In Staffing</div>}
-                  {canPush && o.stage === 'Won' && !linked(o) && !staffed(o) && <button onClick={e => { e.stopPropagation(); setConv(o); }} className="mt-2 w-full text-xs font-medium bg-brand-500 text-white rounded-lg py-1 hover:bg-brand-600">{pushWord(o)}</button>}
+                  {canPush && o.stage === 'Won' && !linked(o) && !staffed(o) && !noOnb(o) && <button onClick={e => { e.stopPropagation(); setConv(o); }} className="mt-2 w-full text-xs font-medium bg-brand-500 text-white rounded-lg py-1 hover:bg-brand-600">{pushWord(o)}</button>}
                 </div>
               ))}
               {!col.length && <div className="text-xs text-slate-300 text-center py-6">Drop here</div>}
@@ -143,7 +144,7 @@ export default function CrmOpps() {
           { h: 'Prob.', render: r => `${r.probability ?? 0}%` },
           { h: 'Stage', render: r => <Pill v={r.stage} /> },
           { h: 'Expected close', render: r => fmtDate(r.expectedClose), cls: 'whitespace-nowrap' },
-          { h: 'Onboarding', render: r => linked(r) ? <span className="text-emerald-600 text-xs">Project {r.projectId}</span> : staffed(r) ? <span className="text-emerald-600 text-xs">In Staffing</span> : r.stage === 'Won' && canPush ? <button onClick={e => { e.stopPropagation(); setConv(r); }} className="text-xs font-medium bg-brand-500 text-white rounded-lg px-2.5 py-1 hover:bg-brand-600 whitespace-nowrap">{pushWord(r)}</button> : <span className="text-slate-300">—</span> },
+          { h: 'Onboarding', render: r => linked(r) ? <span className="text-emerald-600 text-xs">Project {r.projectId}</span> : staffed(r) ? <span className="text-emerald-600 text-xs">In Staffing</span> : r.stage === 'Won' && noOnb(r) ? <span className="text-slate-400 text-xs">Not needed</span> : r.stage === 'Won' && canPush ? <button onClick={e => { e.stopPropagation(); setConv(r); }} className="text-xs font-medium bg-brand-500 text-white rounded-lg px-2.5 py-1 hover:bg-brand-600 whitespace-nowrap">{pushWord(r)}</button> : <span className="text-slate-300">—</span> },
         ]}
         extra={(rec, api) => {
           const linkedContacts = (rec.contactIds || []).map((id: string) => contacts.list.find(c => c.id === id)).filter(Boolean);
@@ -162,6 +163,7 @@ export default function CrmOpps() {
               <div className="rounded-xl border border-slate-200 p-4 bg-slate-50">
                 {staffed(rec) ? <div className="text-sm text-slate-600">This deal was pushed to <b>Staffing</b>. Manage the client and its onboarding there.</div> : linked(rec) ? <div className="flex items-center gap-3"><span className="text-sm text-slate-600 flex-1">Project <b>{rec.projectId}</b> was created in Project Master.</span><Btn kind="ghost" onClick={() => navigate('/projects', { state: { projectId: rec.projectId } })}>Open project</Btn>{canPush && <Btn kind="danger" onClick={() => unlinkProject(rec, api)}>Remove from Project Master</Btn>}</div>
                   : rec.stage !== 'Won' ? <div className="text-sm text-slate-500">{rec.stage === 'Lost' ? 'A lost deal cannot be pushed to onboarding.' : 'Once this deal is Won, a Push to onboarding button appears here and in the table.'}</div>
+                  : noOnb(rec) ? <div className="text-sm text-slate-600">Deal won. This service has no onboarding step, so there is nothing to push. The client is on the Clients page.</div>
                   : <><div className="text-sm text-slate-600 mb-2">{isStaffing(rec) ? 'Deal won. Push it to Staffing to create the client and start its onboarding. No Project Master project is created.' : 'Deal won. Push it to onboarding to create the client and the project, with all details captured here, in Project Master.'}</div>{canPush ? <Btn onClick={() => setConv(rec)}>{pushWord(rec)}</Btn> : <div className="text-xs text-slate-400">You do not have the Push to onboarding right.</div>}</>}
               </div>
             </div>
