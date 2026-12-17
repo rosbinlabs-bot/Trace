@@ -6,7 +6,18 @@ import { reportError } from './errorLog';
 export default class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { err: any }> {
   state = { err: null as any };
   static getDerivedStateFromError(err: any) { return { err }; }
-  componentDidCatch(err: any) { reportError(err, 'screen'); }
+  componentDidCatch(err: any) {
+    // A tab left open across a deploy asks for a script file that no longer exists (the host answers with an HTML page).
+    // Reload once to pick up the new build; the guard stops it looping if the problem is something else.
+    const msg = String((err && (err.message || err)) || '');
+    if (/not a valid JavaScript MIME type|Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|error loading dynamically imported module/i.test(msg)) {
+      try {
+        const last = Number(sessionStorage.getItem('trace-chunk-reload') || 0);
+        if (Date.now() - last > 30000) { sessionStorage.setItem('trace-chunk-reload', String(Date.now())); window.location.reload(); return; }
+      } catch { /* storage blocked: fall through to the message */ }
+    }
+    reportError(err, 'screen');
+  }
   render() {
     if (!this.state.err) return this.props.children;
     return (
