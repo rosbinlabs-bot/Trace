@@ -1241,7 +1241,7 @@ function IncentiveSettingsPanel(){
             <Field group="associate" field="minCompletionPct" label="Count a project when that month's deliverables are at least" suffix="% done" />
             <Field group="associate" field="payByDay" label="Pay on or before day of next month" suffix="th" />
           </div>
-          <Rules items={['Amount = rate × number of projects handled in the month.','A project counts only when the deliverables planned for that month are complete to at least the % above.','Paid every month on or before the date above.','The Project Manager confirms, then the Strategic Lead approves.']} />
+          <Rules items={['Amount = rate × number of projects handled in the month.','A project counts only when the deliverables planned for that month are Completed or Implemented to at least the % above.','Paid every month on or before the date above.','The Project Manager confirms, then the Strategic Lead approves.']} />
         </S.Card>
         <S.Card className="p-4">
           <div className="flex items-center justify-between mb-3"><div className="font-semibold text-slate-800">Project Head</div><S.Badge cls="bg-emerald-100 text-emerald-700">Collections</S.Badge></div>

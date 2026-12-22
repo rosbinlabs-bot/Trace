@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { associateRows, monthCompletion, getSettings } from '../incentives';
+import { associateRows, monthCompletion, monthDeliverables, getSettings } from '../incentives';
 
 const item = (deadline: string, extra: any = {}) => ({ deadline, approved: false, ...extra });
-const done = (deadline: string, on: string) => item(deadline, { approved: true, actualDate: on });
+const done = (deadline: string, on: string) => item(deadline, { status: 'Completed', approved: true, actualDate: on });
 const treeOf = (...milestones: any[]) => ({ p: [{ milestones }] });
 
 describe('monthly incentive counts only that month\'s deliverables', () => {
@@ -25,6 +25,15 @@ describe('monthly incentive counts only that month\'s deliverables', () => {
   it('drops an item rescheduled before the month began', () => {
     const tree = treeOf(item('2027-01-10', { carryForwards: [{ from: '2026-12-10', to: '2027-01-10', at: '2026-11-25' }] }));
     expect(monthCompletion(tree, 'p', '2026-12').total).toBe(0);
+  });
+  it('counts Completed (even while review is pending) and Implemented, and nothing else', () => {
+    const tree = treeOf(
+      item('2026-12-05', { status: 'Completed', review: 'Pending Review', reviewSince: '2026-12-04' }),
+      item('2026-12-06', { status: 'Implemented', approved: true, actualDate: '2026-12-06', clientAcceptedDate: '2027-01-08' }),
+      item('2026-12-07', { status: 'In Progress' }),
+    );
+    expect(monthCompletion(tree, 'p', '2026-12')).toEqual({ total: 3, done: 2, pct: 67 });
+    expect(monthDeliverables(tree, 'p', '2026-12').map((d) => d.note)).toEqual(['Counted · review still pending', 'Counted', 'Not completed']);
   });
   it('pays an associate on the month\'s deliverables, not the whole project', () => {
     const admin = { users: [{ id: 'u', name: 'A', designation: 'Associate', status: 'Active' }], incentiveSettings: { associate: { ratePerProject: 1000 } } };

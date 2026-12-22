@@ -59,13 +59,35 @@ export const completion = (tree: any, projectId: string, asOf?: string) => {
   return { total: all.length, done, pct: Math.round((done / all.length) * 100) };
 };
 // Deliverables planned for ONE month: those due in `ym`, plus those that were due in it and were carried forward
-// after the month had begun (they stay in that month's plan, and count there only if approved by month end).
-// Something rescheduled before the month began was never part of that month. Undated items belong to no month.
+// after the month had begun (they stay in that month's plan). Something rescheduled before the month began was never
+// part of that month, and undated items belong to no month. One counts as done when its status is Completed or
+// Implemented and the work was finished by month end. Each row says why, so the screen can show the working.
+export const DONE_STATUSES = ['Completed', 'Implemented'];
+export type Deliv = { id: string; type: 'Milestone' | 'Sub Task'; name: string; phase: string; parent: string; deadline: string; movedFrom: string; status: string; doneOn: string; counted: boolean; note: string };
+export const monthDeliverables = (tree: any, projectId: string, ym: string): Deliv[] => {
+  const start = monthStart(ym), end = monthEnd(ym), out: Deliv[] = [];
+  const add = (it: any, type: Deliv['type'], phase: string, parent: string) => {
+    const moved = (it.carryForwards || []).find((c: any) => ymOf(c.from) === ym && (!c.at || String(c.at).slice(0, 10) >= start));
+    if (ymOf(it.deadline) !== ym && !moved) return;
+    const finished = DONE_STATUSES.includes(it.status);
+    // The date the work was finished, not the date it was reviewed or accepted by the client.
+    const doneOn = finished ? String(it.actualDate || it.reviewSince || it.clientAcceptedDate || '').slice(0, 10) : '';
+    const counted = finished && (!doneOn || doneOn <= end);
+    const movedFrom = ymOf(it.deadline) !== ym ? String(moved.from).slice(0, 10) : '';
+    const note = counted ? (it.review ? 'Counted · review still pending' : 'Counted')
+      : finished ? 'Finished after the month ended'
+      : movedFrom ? 'Carried forward to a later month' : 'Not completed';
+    out.push({ id: it.id, type, name: it.name, phase, parent, deadline: it.deadline || '', movedFrom, status: it.status || 'Not Started', doneOn, counted, note });
+  };
+  (tree[projectId] || []).forEach((ph: any) => (ph.milestones || []).forEach((ms: any) => {
+    add(ms, 'Milestone', ph.name || '', '');
+    (ms.subtasks || []).forEach((st: any) => add(st, 'Sub Task', ph.name || '', ms.name || ''));
+  }));
+  return out;
+};
 export const monthCompletion = (tree: any, projectId: string, ym: string) => {
-  const start = monthStart(ym), end = monthEnd(ym);
-  const planned = items(tree, projectId).filter((it) => ymOf(it.deadline) === ym
-    || (it.carryForwards || []).some((c: any) => ymOf(c.from) === ym && (!c.at || String(c.at).slice(0, 10) >= start)));
-  const done = planned.filter((it) => S.isApproved(it) && (!S.itemDoneDate(it) || S.itemDoneDate(it) <= end)).length;
+  const planned = monthDeliverables(tree, projectId, ym);
+  const done = planned.filter((d) => d.counted).length;
   return { total: planned.length, done, pct: planned.length ? Math.round((done / planned.length) * 100) : 0 };
 };
 export const monthsReceived = (invoices: any[], projectId: string) =>
@@ -219,7 +241,7 @@ export function associateRows(projects: any[], tree: any, admin: any, st: Settin
       const counted = c.total > 0 && c.pct >= st.associate.minCompletionPct;
       const rec = admin?.[assocKey(p.id, u.id, ym)];
       rows.push({
-        project: p, user: u, completion: c, counted, amount: counted ? st.associate.ratePerProject : 0, rec,
+        project: p, user: u, completion: c, items: monthDeliverables(tree, p.id, ym), counted, amount: counted ? st.associate.ratePerProject : 0, rec,
         status: !counted ? 'Not counted' : rec?.approvedBy ? 'Approved' : rec?.confirmedBy ? 'Awaiting approval' : 'Awaiting PM confirmation',
         payBy: `${shiftMonth(ym, 1)}-${String(st.associate.payByDay).padStart(2, '0')}`,
       });

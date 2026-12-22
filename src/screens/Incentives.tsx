@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import * as S from '../shared';
 import * as I from '../incentives';
 import IncentiveBreakdown from './IncentiveBreakdown';
+import DeliverableDrill from './DeliverableDrill';
 
 // Team Management -> Incentives. Rules live in Administration -> Incentive Settings (see incentives.ts).
 // Visibility: everyone sees their own; L1, L2, Super Admin, HR and Accounts see all; an L3 Project Manager sees their own
@@ -29,6 +30,7 @@ export default function Incentives() {
   const [month, setMonth] = useState(thisMonth);
   const [sel, setSel] = useState<string | null>(null);
   const [fDesig, setFDesig] = useState('');
+  const [drill, setDrill] = useState<string | null>(null);
   const [certDraft, setCertDraft] = useState<Record<string, string>>({});
 
   const me = I.userByEmail(admin, email);
@@ -110,6 +112,8 @@ export default function Incentives() {
     return [...m.values()];
   }, [assoc]);
 
+  const drillKey = (r: any) => `${r.user.id}:${r.project.id}:${month}`;
+  const drillBtn = (r: any, n: number) => <button type="button" title="Show the deliverables" aria-expanded={drill === drillKey(r)} onClick={() => setDrill(drill === drillKey(r) ? null : drillKey(r))} className="underline decoration-dotted underline-offset-2 hover:text-violet-700 px-1">{n}</button>;
   const Btn = ({ onClick, children, tone = 'bg-violet-600 text-white hover:bg-violet-700' }: any) => <button type="button" onClick={onClick} className={`text-[11px] font-medium rounded-lg px-2.5 py-1 transition-colors ${tone}`}>{children}</button>;
   const Th = ({ children, right }: any) => <th className={`px-3 py-2 text-[10px] uppercase tracking-wide text-slate-400 font-semibold ${right ? 'text-right' : 'text-left'} whitespace-nowrap`}>{children}</th>;
   const Td = ({ children, right, className = '' }: any) => <td className={`px-3 py-2.5 text-sm text-slate-700 align-middle ${right ? 'text-right tabular-nums' : ''} ${className}`}>{children}</td>;
@@ -228,19 +232,20 @@ export default function Incentives() {
 
       {/* ---------------- Associates ---------------- */}
       {assocBy.length > 0 && (
-        <Section title={`Associates — monthly incentive · ${I.monthLabel(month)}`} sub={`${I.inr(st.associate.ratePerProject)} × projects handled in the month · a project counts when ${st.associate.minCompletionPct}%+ of the deliverables planned for that month are complete · paid on or before the ${st.associate.payByDay}th of the next month · Project Manager confirms, then Strategic Lead approves`}>
+        <Section title={`Associates — monthly incentive · ${I.monthLabel(month)}`} sub={`${I.inr(st.associate.ratePerProject)} × projects handled in the month · a project counts when ${st.associate.minCompletionPct}%+ of the deliverables planned for that month are Completed or Implemented · click a count to see the list · paid on or before the ${st.associate.payByDay}th of the next month · Project Manager confirms, then Strategic Lead approves`}>
           <table className="w-full">
             <thead className="bg-slate-50"><tr><Th>Associate</Th><Th>Project</Th><Th right>Planned</Th><Th right>Completed</Th><Th right>Pending</Th><Th right>% done</Th><Th right>Incentive</Th><Th>Pay by</Th><Th>Status</Th><Th> </Th></tr></thead>
             <tbody>
               {assocBy.map((g) => (
                 <React.Fragment key={g.user.id}>
                   {g.rows.map((r: any, i: number) => (
-                    <tr key={r.project.id} className={`hover:bg-slate-50/60 ${i === 0 ? 'border-t border-slate-200' : 'border-t border-slate-100'}`}>
+                    <React.Fragment key={r.project.id}>
+                    <tr className={`hover:bg-slate-50/60 ${i === 0 ? 'border-t border-slate-200' : 'border-t border-slate-100'}`}>
                       <Td className="font-medium text-slate-800">{i === 0 ? g.user.name : ''}</Td>
                       <Td>{r.project.name}</Td>
-                      <Td right>{r.completion.total}</Td>
-                      <Td right className="text-emerald-600">{r.completion.done}</Td>
-                      <Td right className={r.completion.total - r.completion.done > 0 ? 'text-amber-600' : 'text-slate-400'}>{r.completion.total - r.completion.done}</Td>
+                      <Td right>{drillBtn(r, r.completion.total)}</Td>
+                      <Td right className="text-emerald-600">{drillBtn(r, r.completion.done)}</Td>
+                      <Td right className={r.completion.total - r.completion.done > 0 ? 'text-amber-600' : 'text-slate-400'}>{drillBtn(r, r.completion.total - r.completion.done)}</Td>
                       <Td right className={r.counted ? 'font-medium' : 'text-slate-400'}>{r.completion.pct}%</Td>
                       <Td right className="font-medium">{r.counted ? I.inr(r.amount) : <span className="font-normal text-slate-300">—</span>}</Td>
                       <Td>{r.counted ? fmtDate(r.payBy) : <span className="text-slate-300">—</span>}</Td>
@@ -250,6 +255,8 @@ export default function Incentives() {
                         {r.counted && r.rec?.confirmedBy && !r.rec?.approvedBy && canApprove(r.project) && <Btn onClick={() => approveAssoc(r)} tone="bg-emerald-600 text-white hover:bg-emerald-700">Approve</Btn>}
                       </Td>
                     </tr>
+                    {drill === drillKey(r) && <tr><td colSpan={10} className="px-4 py-2 bg-violet-50/40"><DeliverableDrill items={r.items} /></td></tr>}
+                    </React.Fragment>
                   ))}
                   <tr className="bg-slate-50/70"><Td className="text-[11px] text-slate-500">Total</Td><Td className="text-[11px] text-slate-500">{g.counted} of {g.rows.length} project{g.rows.length === 1 ? '' : 's'} counted</Td><Td right className="text-[11px] text-slate-500">{g.rows.reduce((a: number, r: any) => a + r.completion.total, 0)}</Td><Td right className="text-[11px] text-emerald-600">{g.rows.reduce((a: number, r: any) => a + r.completion.done, 0)}</Td><Td right className="text-[11px] text-amber-600">{g.rows.reduce((a: number, r: any) => a + r.completion.total - r.completion.done, 0)}</Td><Td> </Td><Td right className="font-semibold text-violet-700">{I.inr(g.total)}</Td><Td> </Td><Td> </Td><Td> </Td></tr>
                 </React.Fragment>
