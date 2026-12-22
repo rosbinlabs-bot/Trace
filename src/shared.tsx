@@ -1461,8 +1461,8 @@ export const computeTeamRoster = (admin: any, projects: any[], tree: any, catego
 // Incentive rules (Administration -> Incentive Settings, consumed by src/incentives.ts + Team -> Incentives).
 //  pm:        eligible once the project is Completed, every deliverable is delivered and a closure certificate is
 //             recorded; amount = ratePerMonth x months the project's billing was received; due certificate date + payoutDays.
-//  associate: amount = ratePerProject x projects handled in the month, counting only projects whose deliverables are at
-//             least minCompletionPct complete; paid on/before payByDay of the following month; PM confirms, Strategic Lead approves.
+//  associate: amount = ratePerProject x projects handled in the month, counting only projects where at least
+//             minCompletionPct of the deliverables planned for THAT month are complete; paid on/before payByDay of the following month; PM confirms, Strategic Lead approves.
 //  head:      pct % of the month's collections received within windowDays of their due date; later collections earn
 //             lateFactor x pct; only if at least minCollectionPct % of what fell due that month was collected that month.
 export const DEFAULT_INCENTIVE_SETTINGS: any = {

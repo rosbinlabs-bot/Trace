@@ -58,6 +58,16 @@ export const completion = (tree: any, projectId: string, asOf?: string) => {
   const done = all.filter((it) => S.isApproved(it) && (!asOf || !S.itemDoneDate(it) || S.itemDoneDate(it) <= asOf)).length;
   return { total: all.length, done, pct: Math.round((done / all.length) * 100) };
 };
+// Deliverables planned for ONE month: those due in `ym`, plus those that were due in it and were carried forward
+// after the month had begun (they stay in that month's plan, and count there only if approved by month end).
+// Something rescheduled before the month began was never part of that month. Undated items belong to no month.
+export const monthCompletion = (tree: any, projectId: string, ym: string) => {
+  const start = monthStart(ym), end = monthEnd(ym);
+  const planned = items(tree, projectId).filter((it) => ymOf(it.deadline) === ym
+    || (it.carryForwards || []).some((c: any) => ymOf(c.from) === ym && (!c.at || String(c.at).slice(0, 10) >= start)));
+  const done = planned.filter((it) => S.isApproved(it) && (!S.itemDoneDate(it) || S.itemDoneDate(it) <= end)).length;
+  return { total: planned.length, done, pct: planned.length ? Math.round((done / planned.length) * 100) : 0 };
+};
 export const monthsReceived = (invoices: any[], projectId: string) =>
   new Set((invoices || []).filter((i) => i.project === projectId && i.status === 'Received' && i.receivedDate).map((i) => ymOf(i.receivedDate))).size;
 
@@ -202,7 +212,7 @@ export function associateRows(projects: any[], tree: any, admin: any, st: Settin
   projects.forEach((p) => {
     if (['Yet to Start', 'Dropped', ...EXCLUDED_STATUSES].includes(p.status)) return;
     if ((p.start && p.start > e) || (p.end && p.end < s && p.status !== 'In Progress')) return;
-    const c = completion(tree, p.id, e);
+    const c = monthCompletion(tree, p.id, ym);
     (p.team || []).forEach((t: any) => {
       const u = userByName(admin, t.name);
       if (!u || !isActiveUser(u) || u.designation !== 'Associate') return;

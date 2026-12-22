@@ -228,7 +228,7 @@ export default function Incentives() {
 
       {/* ---------------- Associates ---------------- */}
       {assocBy.length > 0 && (
-        <Section title={`Associates — monthly incentive · ${I.monthLabel(month)}`} sub={`${I.inr(st.associate.ratePerProject)} × projects handled in the month · a project counts once its deliverables are ${st.associate.minCompletionPct}%+ complete · paid on or before the ${st.associate.payByDay}th of the next month · Project Manager confirms, then Strategic Lead approves`}>
+        <Section title={`Associates — monthly incentive · ${I.monthLabel(month)}`} sub={`${I.inr(st.associate.ratePerProject)} × projects handled in the month · a project counts when ${st.associate.minCompletionPct}%+ of the deliverables planned for that month are complete · paid on or before the ${st.associate.payByDay}th of the next month · Project Manager confirms, then Strategic Lead approves`}>
           <table className="w-full">
             <thead className="bg-slate-50"><tr><Th>Associate</Th><Th>Project</Th><Th right>Planned</Th><Th right>Completed</Th><Th right>Pending</Th><Th right>% done</Th><Th right>Incentive</Th><Th>Pay by</Th><Th>Status</Th><Th> </Th></tr></thead>
             <tbody>
