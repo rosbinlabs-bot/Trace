@@ -6,6 +6,19 @@ import { Drawer, Btn, ErrChip, Section, Callout, Ico, MiniTiles, inputCls, fmtDa
 const STATE_PILL: Record<string, string> = { Pending: 'bg-red-100 text-red-700', Submitted: 'bg-amber-100 text-amber-700', Reviewed: 'bg-emerald-100 text-emerald-700' };
 const StatePill = ({ st }: { st: string }) => <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${STATE_PILL[st]} ${st === 'Pending' ? 'animate-pulse' : ''}`}>{st === 'Pending' ? 'Pending' : st === 'Submitted' ? 'Awaiting review' : 'Reviewed'}</span>;
 const FLAG_TONE = 'bg-red-50 border-red-200 text-red-700';
+// Shown beside the status when the reporting person has left a remark; the dot means the sender has not opened it yet.
+const RemarkIcon = ({ rec, me }: { rec: any; me: string }) => {
+  const rv = rec?.review; if (!rv?.note) return null;
+  const unread = rec.email === me && !rv.seenOn && rv.byEmail !== me;
+  const label = `${unread ? 'New remark' : 'Remark'} from ${rv.by}`;
+  return <span title={label} aria-label={label} className="relative inline-flex ml-2 align-middle text-brand-600"><Ico n="message" className="w-4 h-4" />{unread && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white" />}</span>;
+};
+// Opening your own report marks its remark as read, on every device.
+const useMarkRemarkRead = (rec: any, me: string, today: string, upsert: (r: any) => void) => {
+  React.useEffect(() => {
+    if (rec?.email === me && rec.review?.note && !rec.review.seenOn) upsert({ ...rec, review: { ...rec.review, seenOn: today } });
+  }, [rec?.id, rec?.review?.on]); // eslint-disable-line react-hooks/exhaustive-deps
+};
 
 export default function StaffWorkSummary() {
   const { admin, patchAdmin } = React.useContext(S.AdminDataContext);
@@ -51,7 +64,7 @@ export default function StaffWorkSummary() {
   return (
     <div className="page-crm">
       <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-        <S.SectionTitle sub="Every Monday, each Staffing teammate reports on their assigned clients. L2 and L3 also file one general report. The reporting person reviews and acknowledges it. L1 is exempt.">Work Summary</S.SectionTitle>
+        <S.SectionTitle sub="Every Monday, each Staffing teammate reports on their assigned clients. L2 and L3 also file one general report. HRM, BD and Accounts do not report. The reporting person reviews and acknowledges it. L1 is exempt.">Work Summary</S.SectionTitle>
         <div className="flex items-center gap-2">{genRequired && <button type="button" onClick={() => setGenEmail(me)} className="text-sm px-3.5 py-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-medium shadow-sm shadow-brand-200 inline-flex items-center gap-1.5"><span className="text-base leading-none">+</span>General report</button>}
           <select value={week} onChange={e => setWeek(e.target.value)} className="text-sm border border-slate-200 rounded-xl px-3 py-1.5 bg-white text-slate-700">{weeks.map(w => <option key={w} value={w}>{T.workWeekLabel(w)}{w === weeks[0] ? ' (this week)' : ''}</option>)}</select>
         </div>
@@ -59,6 +72,8 @@ export default function StaffWorkSummary() {
 
 
       {duty.pendingWeeks.length > 0 && <div className="mb-3"><Callout tone="bad">Your report is <span className="font-semibold animate-pulse">Pending</span> for {duty.pendingWeeks.map(w => T.workWeekLabel(w)).join(', ')}.{' '}{duty.pendingWeeks.filter(w => w !== week).length > 0 && <button type="button" className="underline font-medium" onClick={() => { setWeek(duty.pendingWeeks[duty.pendingWeeks.length - 1]); setTab('mine'); }}>Go to the oldest one</button>}</Callout></div>}
+
+      {duty.newRemarks.length > 0 && <div className="mb-3"><Callout>Your reporting person has added a remark on {duty.newRemarks.map((r: any) => <button key={r.id} type="button" className="underline font-medium mr-2" onClick={() => { setWeek(r.week); if (r.kind === 'general') setGenEmail(me); else { setTab('mine'); setOpenEmail(me); } }}>{r.kind === 'general' ? 'General report, ' : ''}{T.workWeekLabel(r.week)}</button>)}</Callout></div>}
 
       <div className="flex items-center gap-2 mb-3">
         {required && <button type="button" onClick={() => setTab('mine')} className={`text-sm px-3.5 py-1.5 rounded-full border transition ${tab === 'mine' ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>My report</button>}
@@ -85,7 +100,7 @@ export default function StaffWorkSummary() {
                       <S.Td className="tabular-nums">{d.st === 'Pending' ? '—' : t.filled}</S.Td>
                       <S.Td>{d.st === 'Pending' ? '—' : t.flagged ? <span className="inline-flex items-center gap-1 text-xs text-red-600 font-medium"><Ico n="flag" className="w-3.5 h-3.5" />{t.flagged}{t.keyFlagged ? ` · ${t.keyFlagged} key` : ''}</span> : <span className="text-xs text-slate-400">None</span>}</S.Td>
                       <S.Td className="text-xs">{rv}</S.Td>
-                      <S.Td><StatePill st={d.st} /></S.Td>
+                      <S.Td className="whitespace-nowrap"><StatePill st={d.st} /><RemarkIcon rec={d.rec} me={me} /></S.Td>
                     </tr>);
                 })}
                 {data.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-400">No teammates report to you.</td></tr>}
@@ -107,7 +122,7 @@ export default function StaffWorkSummary() {
                     <S.Td><div className="font-medium text-slate-800">{u?.name || userName(admin, em)}{em === me ? ' (you)' : ''}</div><div className="text-[11px] text-slate-400">{u?.designation || ''}</div></S.Td>
                     <S.Td className="tabular-nums">{st === 'Pending' ? '—' : rec.vacancies}</S.Td><S.Td className="tabular-nums">{st === 'Pending' ? '—' : rec.filled}</S.Td>
                     <S.Td>{st === 'Pending' ? '—' : (rec.flags || []).length ? <span className="text-xs text-red-600 font-medium">⚑ {rec.flags.length}</span> : <span className="text-xs text-slate-400">None</span>}</S.Td>
-                    <S.Td className="text-xs">{rec?.review?.by || (rvm ? userName(admin, rvm) : 'Any L1')}</S.Td><S.Td><StatePill st={st} /></S.Td>
+                    <S.Td className="text-xs">{rec?.review?.by || (rvm ? userName(admin, rvm) : 'Any L1')}</S.Td><S.Td className="whitespace-nowrap"><StatePill st={st} /><RemarkIcon rec={rec} me={me} /></S.Td>
                   </tr>); })}
             </tbody></table></div>
         </S.Card>)}
@@ -143,10 +158,11 @@ function ReportDrawer({ em, u, week, rec, allClients, onClose, upsert, logActivi
     logActivity({ module: 'Staffing', action: `Work Summary ${T.workWeekLabel(week)}: submitted by ${myName}` }); setErr(''); onClose();
   };
   const acknowledge = () => {
-    if (note.trim().length < T.WORK_MIN_TEXT) { setErr('Add a short review note before you acknowledge.'); return; }
+    if (note.trim().length < T.WORK_MIN_TEXT) { setErr('Add a short remark before you acknowledge.'); return; }
     upsert({ ...rec, review: { by: myName, byEmail: me, on: today, note: note.trim() } });
     logActivity({ module: 'Staffing', action: `Work Summary ${T.workWeekLabel(week)} of ${nm}: acknowledged` }); setErr(''); onClose();
   };
+  useMarkRemarkRead(rec, me, today, upsert);
   const reopen = () => { upsert({ ...rec, review: null }); logActivity({ module: 'Staffing', action: `Work Summary ${T.workWeekLabel(week)} of ${nm}: review reopened` }); onClose(); };
 
   return (
@@ -187,8 +203,8 @@ function ReportDrawer({ em, u, week, rec, allClients, onClose, upsert, logActivi
             </div>
           </Section>);
       })}
-      {st === 'Reviewed' && <Section title="Review" icon="check" tone="emerald"><div className="text-sm text-slate-700">{rec.review.note}</div><div className="text-xs text-slate-400 mt-1">Acknowledged by {rec.review.by} on {fmtDate(rec.review.on)}</div></Section>}
-      {canReview && st === 'Submitted' && <Section title="Your review" icon="check" hint="Required before you acknowledge"><textarea rows={3} className={inputCls} placeholder="Comments, follow-ups or decisions on this report" value={note} onChange={e => setNote(e.target.value)} /></Section>}
+      {st === 'Reviewed' && <Section title="Remark from reporting person" icon="check" tone="emerald"><div className="text-sm text-slate-700">{rec.review.note}</div><div className="text-xs text-slate-400 mt-1">Acknowledged by {rec.review.by} on {fmtDate(rec.review.on)}</div></Section>}
+      {canReview && st === 'Submitted' && <Section title="Your remark" icon="check" hint="Required before you acknowledge"><textarea rows={3} className={inputCls} placeholder="Comments, follow-ups or decisions on this report" value={note} onChange={e => setNote(e.target.value)} /></Section>}
       {clients.length === 0 && <Callout>No assigned clients for this teammate.</Callout>}
     </Drawer>
   );
@@ -203,8 +219,9 @@ function GeneralDrawer({ em, week, rec, onClose, upsert, logActivity, admin, me,
   const submit = () => { const e = T.workGeneralError(f); if (e) { setErr(e); return; }
     upsert({ id: T.workGenId(em, week), kind: 'general', email: em, name: myName, week, ...f, vacancies: Number(f.vacancies), filled: Number(f.filled), submittedOn: rec?.submittedOn || today, updatedOn: today, reviewer, review: null });
     logActivity({ module: 'Staffing', action: `General Work Summary ${T.workWeekLabel(week)}: submitted by ${myName}` }); onClose(); };
-  const acknowledge = () => { if (note.trim().length < T.WORK_MIN_TEXT) { setErr('Add a short review note before you acknowledge.'); return; }
+  const acknowledge = () => { if (note.trim().length < T.WORK_MIN_TEXT) { setErr('Add a short remark before you acknowledge.'); return; }
     upsert({ ...rec, review: { by: myName, byEmail: me, on: today, note: note.trim() } }); logActivity({ module: 'Staffing', action: `General Work Summary ${T.workWeekLabel(week)} of ${nm}: acknowledged` }); onClose(); };
+  useMarkRemarkRead(rec, me, today, upsert);
   const reopen = () => { upsert({ ...rec, review: null }); onClose(); };
   const ro = !canEdit; const v = ro ? (rec || f) : f;
   return (
@@ -229,8 +246,8 @@ function GeneralDrawer({ em, week, rec, onClose, upsert, logActivity, admin, me,
           </div></div>
         </div>
       </Section>}
-      {st === 'Reviewed' && <Section title="Review" icon="check" tone="emerald"><div className="text-sm text-slate-700">{rec.review.note}</div><div className="text-xs text-slate-400 mt-1">Acknowledged by {rec.review.by} on {fmtDate(rec.review.on)}</div></Section>}
-      {canReview && st === 'Submitted' && <Section title="Your review" icon="check" hint="Required before you acknowledge"><textarea rows={3} className={inputCls} placeholder="Comments, follow-ups or decisions on this report" value={note} onChange={e => setNote(e.target.value)} /></Section>}
+      {st === 'Reviewed' && <Section title="Remark from reporting person" icon="check" tone="emerald"><div className="text-sm text-slate-700">{rec.review.note}</div><div className="text-xs text-slate-400 mt-1">Acknowledged by {rec.review.by} on {fmtDate(rec.review.on)}</div></Section>}
+      {canReview && st === 'Submitted' && <Section title="Your remark" icon="check" hint="Required before you acknowledge"><textarea rows={3} className={inputCls} placeholder="Comments, follow-ups or decisions on this report" value={note} onChange={e => setNote(e.target.value)} /></Section>}
     </Drawer>
   );
 }

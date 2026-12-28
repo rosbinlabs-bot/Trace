@@ -916,9 +916,18 @@ export const staffResponsible = (c: any, duty: string, email: string): boolean =
 // ---- Weekly Work Summary (Staffing -> Work Summary) ----
 // Every Staffing teammate below L1 who has assigned clients reports each Monday. L1 and Super Admin are exempt.
 export const workClients = (email: string, admin: any): any[] => (Array.isArray(admin?.['staff:clients']) ? admin['staff:clients'] : []).filter((c: any) => (c.status === 'Active' || c.status === 'On hold') && staffAssigned(c, email));
+// Only Staffing operations roles file reports: Operations Manager, Staffing In-charge, Key Accounts Officer and
+// Site Supervisor (or a title the roles table maps to L2-L5). HRM, BD and Accounts never do, whatever their level.
+export const workOpsRole = (email: string, admin: any): boolean => {
+  const u = crmUser(email, admin); if (!u) return false;
+  const des = String(u.designation || '').trim().toLowerCase();
+  const own = staffRules(admin).find(r => r.kind === 'designation' && String(r.name || '').trim().toLowerCase() === des);
+  if (['BD', 'ACC', 'HRM'].includes(own?.role || '') || /^(hr|hrm|hr (manager|executive)|bd|business development.*|accounts?( manager| executive)?|accountant|finance.*)$/.test(des)) return false;
+  return STAFF_RECOMMENDED().some(r => r.kind === 'designation' && r.name.toLowerCase() === des) || staffRoleIds(email, admin).some(r => ['L2', 'L3', 'L4', 'L5'].includes(r));
+};
 export const workRequired = (email: string, admin: any): boolean => {
   if (!email || !crmUser(email, admin) || isSuperAdmin(email, admin) || isL1(email, admin)) return false;
-  return inDept(email, admin, 'staffing') && staffAnyAccess(email, admin) && workClients(email, admin).length > 0;
+  return inDept(email, admin, 'staffing') && staffAnyAccess(email, admin) && workOpsRole(email, admin) && workClients(email, admin).length > 0;
 };
 // The reviewer is the person's reporting manager in Staffing; '' means no manager is set, so any L1 reviews it.
 export const workReviewerOf = (email: string, admin: any): string => deptManagerOf(email, admin, 'staffing')?.email || '';
@@ -930,7 +939,7 @@ export const canReviewWork = (me: string, owner: string, admin: any): boolean =>
 // The general (overall) weekly report is for Staffing L2 and L3 (not L1), whether or not they have assigned clients.
 export const workGeneralRequired = (email: string, admin: any): boolean => {
   const u = crmUser(email, admin); if (!u || isSuperAdmin(email, admin) || isL1(email, admin)) return false;
-  if (!inDept(email, admin, 'staffing') || !staffAnyAccess(email, admin)) return false;
+  if (!inDept(email, admin, 'staffing') || !staffAnyAccess(email, admin) || !workOpsRole(email, admin)) return false;
   const lvl = deptLevelOf(u, admin, 'staffing') || u.level || designationHierarchyLevel(u.designation, admin) || '';
   return lvl === 'L2' || lvl === 'L3' || staffRoleIds(email, admin).some(r => r === 'L2' || r === 'L3');
 };
@@ -938,13 +947,16 @@ export const workGeneralTeam = (me: string, admin: any): string[] => ((admin?.us
 export const workRecords = (admin: any): any[] => Array.isArray(admin?.[WORK_KEY]) ? admin[WORK_KEY] : [];
 // Teammates whose weekly report this login has to read: their direct reports, or everyone for L1 / Super Admin.
 export const workTeam = (me: string, admin: any): string[] => ((admin?.users || []) as any[]).filter(u => u.status === 'Active' && u.type !== 'Client' && workRequired(u.email, admin) && (isSuperAdmin(me, admin) || isL1(me, admin) || workReviewerOf(u.email, admin) === (me || '').toLowerCase())).map(u => String(u.email).toLowerCase());
-// What this login has to do about Work Summaries: weeks still to submit, and submitted reports waiting for their review.
-export const workDuty = (email: string, admin: any, today: string = TODAY_ISO): { pendingWeeks: string[]; pendingGeneral: string[]; toReview: any[] } => {
+// What this login has to do about Work Summaries: weeks still to submit, submitted reports waiting for their review,
+// and remarks from their reporting person on their own reports that they have not opened yet.
+export const workDuty = (email: string, admin: any, today: string = TODAY_ISO): { pendingWeeks: string[]; pendingGeneral: string[]; toReview: any[]; newRemarks: any[] } => {
   const me = (email || '').toLowerCase(); const recs = workRecords(admin);
   const pendingWeeks = workRequired(email, admin) ? workWeeks(today).filter(w => workState(recs.find(r => r.id === workId(me, w))) === 'Pending') : [];
   const pendingGeneral = workGeneralRequired(email, admin) ? workWeeks(today).filter(w => workState(recs.find(r => r.id === workGenId(me, w))) === 'Pending') : [];
   const toReview = recs.filter(r => r.submittedOn && !r.review?.on && (r.kind === 'general' ? workGeneralRequired(r.email, admin) : workRequired(r.email, admin)) && canReviewWork(email, r.email, admin));
-  return { pendingWeeks, pendingGeneral, toReview };
+  const shown = workWeeks(today, 12);
+  const newRemarks = recs.filter(r => r.email === me && shown.includes(r.week) && r.review?.note && !r.review.seenOn && r.review.byEmail !== me);
+  return { pendingWeeks, pendingGeneral, toReview, newRemarks };
 };
 
 // Flash Messages (Administration -> Flash Messages, Super Admin only) -- announcements posted as a

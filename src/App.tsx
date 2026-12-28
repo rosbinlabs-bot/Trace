@@ -537,7 +537,9 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   const [visitDone, setVisitDone] = useState(false);
   const visitSeen = (() => { try { return sessionStorage.getItem(`trace-visitprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
   const showVisitPrompt = visitItems.length > 0 && !visitDone && !visitSeen;
-  const workDuty = role === 'client' || !email ? { pendingWeeks: [] as string[], pendingGeneral: [] as string[], toReview: [] as any[] } : S.workDuty(email, admin);
+  const workDuty = role === 'client' || !email ? { pendingWeeks: [] as string[], pendingGeneral: [] as string[], toReview: [] as any[], newRemarks: [] as any[] } : S.workDuty(email, admin);
+  // Work Summary menu badge: reports waiting for my acknowledgement, plus unread remarks on my own reports.
+  const workBadge = { total: workDuty.toReview.length + workDuty.newRemarks.length, stuck: workDuty.toReview.length + workDuty.newRemarks.length };
   const [workDone, setWorkDone] = useState(false);
   const workSeen = (() => { try { return sessionStorage.getItem(`trace-workprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
   const showWorkPrompt = new Date(S.TODAY_ISO + 'T00:00:00Z').getUTCDay() === 1 && (workDuty.pendingWeeks.length + workDuty.pendingGeneral.length > 0 || workDuty.toReview.length > 0) && !workDone && !workSeen && !showVisitPrompt;
@@ -607,6 +609,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                     : item.id==='issues' ? { total: openIssues, stuck: openIssues>0 ? 1 : 0 }
                     : item.id==='feedback' ? { total: feedbackOverdue, stuck: feedbackOverdue>0 ? 1 : 0 }
                     : item.id==='crmmous' ? { total: mouRem.length, stuck: mouRem.filter(r => r.overdue).length }
+                    : item.id==='staffworksummary' ? workBadge
                     : { total: 0, stuck: 0 };
                   return (
                   <NavLink
@@ -617,6 +620,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                       : item.id==='issues' ? `${item.label} — ${badgeCount.total} open issue${badgeCount.total===1?'':'s'}`
                       : item.id==='feedback' ? `${item.label} — ${badgeCount.total} overdue`
                       : item.id==='crmmous' ? `${item.label} — ${badgeCount.total} renewal reminder${badgeCount.total===1?'':'s'}`
+                      : item.id==='staffworksummary' ? `${item.label} — ${[workDuty.toReview.length ? `${workDuty.toReview.length} waiting for your acknowledgement` : '', workDuty.newRemarks.length ? `${workDuty.newRemarks.length} new remark${workDuty.newRemarks.length===1?'':'s'}` : ''].filter(Boolean).join(', ')}`
                       : `${item.label} — ${badgeCount.total} pending approval${badgeCount.total===1?'':'s'}${badgeCount.stuck>0?` (${badgeCount.stuck} stuck ${S.STUCK_APPROVAL_DAYS}+ days)`:''}`}
                     // Start fetching a screen's chunk on hover/keyboard-focus/touch -- well before the
                     // click lands, so by the time the route actually changes the code is usually already
@@ -805,6 +809,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                 const badgeCount = item.id === 'approvals' ? pendingApprovalsBadge
                   : item.id === 'communication' ? { total: pingUnread, stuck: pingUnread > 0 ? 1 : 0 }
                   : item.id === 'issues' ? { total: openIssues, stuck: openIssues > 0 ? 1 : 0 }
+                  : item.id === 'staffworksummary' ? workBadge
                   : { total: 0, stuck: 0 };
                 return (
                   <NavLink

@@ -337,4 +337,18 @@ describe('Weekly Work Summary', () => {
     const b: any = { ...a, 'staff:worklog': [{ id: T.workGenId('ops@x.com', '2026-12-14'), kind: 'general', email: 'ops@x.com', week: '2026-12-14', submittedOn: '2026-12-14' }] };
     expect(S.workDuty('ops@x.com', b, '2026-12-15').pendingGeneral).toEqual([]); expect(S.workDuty('boss@x.com', b, '2026-12-15').toReview.length).toBe(1);
   });
+  it('only Staffing operations roles file reports: HRM, BD and Accounts are left out even at level L2 or L3', () => {
+    const u = (email: string, designation: string) => ({ email, designation, level: 'L3', status: 'Active', type: 'Staff', name: email });
+    const a: any = { ...admin, users: [...admin.users, u('hr@x.com', 'HRM'), u('bd@x.com', 'BD'), u('acc@x.com', 'Accounts')],
+      staffAccess: { rules: [...admin.staffAccess.rules, { kind: 'level', name: 'L3', role: 'L3', scope: 'all', push: false, rights: { clients: 'View' } }] },
+      'staff:clients': [{ id: 'c1', name: 'Acme', status: 'Active', ownerEmail: 'hr@x.com', flow: [{ role: 'BD', people: ['bd@x.com'] }, { role: 'ACC', people: ['acc@x.com'] }] }] };
+    for (const e of ['hr@x.com', 'bd@x.com', 'acc@x.com']) { expect(S.workRequired(e, a)).toBe(false); expect(S.workGeneralRequired(e, a)).toBe(false); expect(S.workDuty(e, a, '2026-12-15').pendingGeneral).toEqual([]); }
+    expect(S.workGeneralTeam('boss@x.com', a)).toEqual(['inc@x.com']);
+  });
+  it('a reporting person remark counts as new for the sender until they open it', () => {
+    const rec = (review: any, week = '2026-12-14') => ({ id: `sup@x.com:${week}`, email: 'sup@x.com', week, submittedOn: week, rows: [], review });
+    const count = (review: any, who = 'sup@x.com') => S.workDuty(who, { ...admin, 'staff:worklog': [rec(review)] }, '2026-12-15').newRemarks.length;
+    const review = { by: 'Boss', byEmail: 'boss@x.com', on: '2026-12-15', note: 'Follow up on Acme' };
+    expect(count(review)).toBe(1); expect(count({ ...review, seenOn: '2026-12-15' })).toBe(0); expect(count(null)).toBe(0); expect(count(review, 'inc@x.com')).toBe(0);
+  });
 });
