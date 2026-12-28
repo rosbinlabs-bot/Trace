@@ -130,8 +130,8 @@ export function TicketDrawer({ t, side, email, admin, today, clientName, readOnl
 }
 
 // New ticket, raised by the client, or by the team for a client who called in.
-export function RaiseDrawer({ side, clients, onClose, onDone }: { side: Side; clients?: any[]; onClose: () => void; onDone: (id: string) => void }) {
-  const [f, setF] = React.useState<any>({ clientId: '', subject: '', category: C.TICKET_CATEGORIES[0], priority: 'Medium', text: '' });
+export function RaiseDrawer({ side, clients, category, onClose, onDone }: { side: Side; clients?: any[]; category?: string; onClose: () => void; onDone: (id: string) => void }) {
+  const [f, setF] = React.useState<any>({ clientId: clients?.length === 1 ? clients[0].id : '', subject: '', category: category || C.TICKET_CATEGORIES[0], priority: 'Medium', text: '' });
   const [err, setErr] = React.useState(''); const [busy, setBusy] = React.useState(false);
   const set = (p: any) => setF((x: any) => ({ ...x, ...p }));
   const save = async () => {
