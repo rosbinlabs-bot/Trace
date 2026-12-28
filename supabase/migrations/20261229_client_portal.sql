@@ -148,6 +148,8 @@ begin
   cl := coalesce(me->>'type','') = 'Client'; cid := public.app_portal_client();
   nm := coalesce(me->>'name', me->>'email'); em := lower(me->>'email'); side := case when cl then 'client' else 'team' end;
   if cl and cid is null then raise exception 'This login is not linked to a staffing client.'; end if;
+  -- Only logins an admin ticked may make changes; the rest are view only.
+  if cl and coalesce(me->>'portalAct','') <> 'true' then raise exception 'This login is view only. Ask your account manager for permission to raise or comment on issues.'; end if;
   if not cl and public.app_staff_any() < 1 then raise exception 'You do not have access to Staffing.'; end if;
   if length(txt) > 4000 then raise exception 'Please keep the text under 4000 characters.'; end if;
 

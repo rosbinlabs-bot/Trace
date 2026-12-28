@@ -16,8 +16,9 @@ const Row = ({ l, v }: { l: string; v: any }) => <div className="flex justify-be
 export const PORTAL_TABS = ['Overview', 'Headcount', 'Contract & terms', 'Hiring', 'Visits', 'Payroll', 'Billing', 'Issues'];
 
 // The Client Portal page itself. `preview` is a teammate looking at what the client sees: nothing can be changed there.
-export default function PortalView({ data, tickets, ticketError, email, admin, preview, initialTab }: { data: any; tickets: any[]; ticketError?: string; email: string; admin: any; preview?: boolean; initialTab?: string }) {
+export default function PortalView({ data, tickets, ticketError, email, admin, preview, viewOnly, initialTab }: { data: any; tickets: any[]; ticketError?: string; email: string; admin: any; preview?: boolean; viewOnly?: boolean; initialTab?: string }) {
   const today = S.TODAY_ISO;
+  const locked = preview || viewOnly; // no changes from this screen
   const c = data.client;
   const [tab, setTab] = React.useState(initialTab || 'Overview');
   const [open, setOpen] = React.useState(''); const [raising, setRaising] = React.useState(false);
@@ -48,14 +49,15 @@ export default function PortalView({ data, tickets, ticketError, email, admin, p
     <div>
       <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
         <div><h2 className="text-xl font-semibold text-slate-800">{c.name}</h2><p className="text-sm text-slate-500">{data.contact ? `Your contact: ${data.contact}` : 'Your deployment, contract and support in one place'}</p></div>
-        {!preview && <Btn onClick={() => setRaising(true)}>+ Raise an issue</Btn>}
+        {!locked && <Btn onClick={() => setRaising(true)}>+ Raise an issue</Btn>}
+        {viewOnly && <span className="text-xs text-slate-500 bg-white border border-slate-200 rounded-full px-3 py-1">View only</span>}
       </div>
       <div className="flex gap-1.5 overflow-x-auto mb-4 pb-1" role="tablist">
         {PORTAL_TABS.map(x => <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={`text-sm px-3.5 py-1.5 rounded-full border whitespace-nowrap transition ${tab === x ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{x}{x === 'Issues' && openCount > 0 && <span className={`ml-1.5 text-[11px] px-1.5 rounded-full ${waiting.length ? 'bg-red-500 text-white' : 'bg-slate-100 text-slate-600'}`}>{openCount}</span>}</button>)}
       </div>
 
       {tab === 'Overview' && <>
-        {waiting.length > 0 && <div className="mb-3"><Callout tone="warn">{waiting.length} resolution{waiting.length === 1 ? ' is' : 's are'} waiting for your confirmation: {waiting.map(t => <button key={t.id} type="button" className="underline font-medium mr-2" onClick={() => setOpen(t.id)}>{t.subject}</button>)}</Callout></div>}
+        {waiting.length > 0 && !viewOnly && <div className="mb-3"><Callout tone="warn">{waiting.length} resolution{waiting.length === 1 ? ' is' : 's are'} waiting for your confirmation: {waiting.map(t => <button key={t.id} type="button" className="underline font-medium mr-2" onClick={() => setOpen(t.id)}>{t.subject}</button>)}</Callout></div>}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
           <Kpi l="Deployed now" v={deployed} sub={`of ${required} required`} to="Headcount" tone={deployed < required ? 'text-amber-600' : 'text-emerald-600'} />
           <Kpi l="Contract" v={left === null ? '—' : left < 0 ? 'Ended' : `${left} days`} sub={c.contractEnd ? `${left !== null && left < 0 ? 'on' : 'left, till'} ${fmtDate(c.contractEnd)}` : 'No end date recorded'} to="Contract & terms" tone={left !== null && left <= 60 ? 'text-red-600' : ''} />
@@ -97,7 +99,7 @@ export default function PortalView({ data, tickets, ticketError, email, admin, p
         <Section title="Terms and conditions" icon="shield">{c.portalTerms ? <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{c.portalTerms}</p> : <Empty>The written terms have not been added here yet.</Empty>}</Section>
         <Section title="Sites and contacts" icon="pin">
           <Table head={['Site', 'Location', 'State']} rows={(c.sites || []).filter((x: any) => x.name || x.location).map((x: any) => [x.name, x.location, x.state])} empty="No sites recorded." />
-          <div className="mt-3"><Table head={['Your contact person', 'Designation', 'Phone', 'Email']} rows={(c.contacts || []).filter((x: any) => x.name).map((x: any) => [x.name, x.designation, x.phone, x.email])} empty="No contacts recorded." /></div>
+          <div className="mt-3"><Table head={['Level', 'Your contact person', 'Designation', 'Phone', 'Email']} rows={T.clientContacts(c).filter((x: any) => x.name).sort((a: any, b: any) => (a.level || 'L9').localeCompare(b.level || 'L9')).map((x: any) => [x.level || '—', x.name, x.designation, x.phone, x.email])} empty="No contacts recorded." /></div>
         </Section>
       </>}
 
@@ -132,7 +134,7 @@ export default function PortalView({ data, tickets, ticketError, email, admin, p
         <TicketTable list={mine} side="client" today={today} onOpen={setOpen} />
       </S.Card>}
 
-      {current && <TicketDrawer key={current.id} t={current} side="client" readOnly={preview} email={email} admin={admin} today={today} onClose={() => setOpen('')} />}
+      {current && <TicketDrawer key={current.id} t={current} side="client" readOnly={locked} email={email} admin={admin} today={today} onClose={() => setOpen('')} />}
       {raising && <RaiseDrawer side="client" onClose={() => setRaising(false)} onDone={id => { setRaising(false); setTab('Issues'); setOpen(id); }} />}
     </div>
   );

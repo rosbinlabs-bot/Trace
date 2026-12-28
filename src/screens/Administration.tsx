@@ -534,19 +534,27 @@ function UsersPanel(){
   // A Client-type login is hard-restricted (see deriveRole/CLIENT_NAV in shared.tsx and the route
   // table in App.tsx's Shell) to the Client Portal + Project Structure for exactly ONE tagged
   // project — no designation/permission level, since it never touches the staff permission ladder.
+  // A client login belongs to one PMS project or one Staffing client ('s:<id>'), never both. The unused key is
+  // left off altogether: an empty value could match other logins that are also empty.
+  const clientLink = (choice:string, portalAct?:boolean) => choice.startsWith('s:') ? { staffClient: choice.slice(2), portalAct: !!portalAct } : choice ? { project: choice } : {};
+  const staffClients:any[] = [...(admin['staff:clients']||[])].sort((a:any,b:any)=>String(a.name||'').localeCompare(String(b.name||'')));
+  const clientChoices = <>
+    <optgroup label="PMS projects">{projects.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>
+    <optgroup label="Staffing clients">{staffClients.map((c:any)=><option key={c.id} value={`s:${c.id}`}>{c.name}</option>)}</optgroup>
+  </>;
   const addClient = async () => {
     if(!canEditUsers) return;
     setErr('');
     const name = clientDraft.name.trim(), email = clientDraft.email.trim();
-    if(!name || !email || !clientDraft.projectId) { setErr('Name, email and a project are required.'); return; }
+    if(!name || !email || !clientDraft.projectId) { setErr('Name, email and a project or staffing client are required.'); return; }
     if(!clientDraft.password || clientDraft.password.length<8) { setErr('An 8+ character password is required.'); return; }
     if(admin.users.some((u:any)=>u.email.toLowerCase()===email.toLowerCase())) { setErr('A user with that email already exists.'); return; }
     setBusy('adding');
     try {
       await db.createUserAccount(email, clientDraft.password, name);
-      patchAdmin('users', (us:any[]) => [...us, { id:S.uid('USR'), name, email, type:'Client', project:clientDraft.projectId, status:'Active', joined: S.TODAY_ISO}]);
+      patchAdmin('users', (us:any[]) => [...us, { id:S.uid('USR'), name, email, type:'Client', ...clientLink(clientDraft.projectId, clientDraft.portalAct), status:'Active', joined: S.TODAY_ISO}]);
       logUser(`Added client login "${name}" (${email})`);
-      setClientDraft({ name:'', email:'', projectId:'', password: defaultPasswordFor('') }); setClientPwTouched(false); setAddMode(null);
+      setClientDraft({ name:'', email:'', projectId:'', portalAct:false, password: defaultPasswordFor('') }); setClientPwTouched(false); setAddMode(null);
     } catch(e:any) { setErr(e.message || 'Could not create the login.'); }
     setBusy(null);
   };
@@ -560,7 +568,8 @@ function UsersPanel(){
   // '' clears the override (back to the standard designation -> level mapping); any PERMISSION_LEVELS
   // value pins that account to that level regardless of designation.
   const setPermissionOverride = (id, level) => { if(!iAmSuperAdmin) return; patchAdmin('users', (us:any[]) => us.map(u=>u.id===id?{...u,permissionOverride:level||null}:u)); const u=admin.users.find((x:any)=>x.id===id); logUser(`${level?`Set custom permission override "${level}"`:'Cleared custom permission override'} for ${u?.name||id}`); };
-  const setClientProject = (id, projectId) => { if(!canEditUsers) return; patchAdmin('users', (us:any[]) => us.map(u=>u.id===id?{...u,project:projectId}:u)); };
+  const setClientProject = (id, choice) => { if(!canEditUsers) return; patchAdmin('users', (us:any[]) => us.map(u=>{ if(u.id!==id) return u; const { project, staffClient, portalAct, ...rest } = u; return { ...rest, ...clientLink(choice, portalAct) }; })); };
+  const setPortalAct = (id, on) => { if(!canEditUsers) return; patchAdmin('users', (us:any[]) => us.map(u=>u.id===id?{...u,portalAct:on}:u)); const u=admin.users.find((x:any)=>x.id===id); logUser(`${on?'Allowed':'Stopped'} "${u?.name||id}" ${on?'to raise and comment on':'raising and commenting on'} issues`); };
   const approveUser = (u:any) => { if(!canEditUsers) return; patchAdmin('users', (us:any[]) => us.map(x=>x.id===u.id?{...x,status:'Active'}:x)); logUser(`Approved pending signup for "${u.name}"`); };
   const toggleSuspend = async (u:any) => {
     if(!canEditUsers) return;
@@ -692,10 +701,10 @@ function UsersPanel(){
               <input autoComplete="off" value={clientDraft.name} onChange={e=>setClientDraftName(e.target.value)} placeholder="Client contact name" className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"/></div>
             <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400">Email</label>
               <input autoComplete="off" value={clientDraft.email} onChange={e=>setClientDraft(d=>({...d,email:e.target.value}))} placeholder="name@clientcompany.com" className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"/></div>
-            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400">Project</label>
-              <select value={clientDraft.projectId} onChange={e=>setClientDraft(d=>({...d,projectId:e.target.value}))} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500">
-                <option value="">Select project…</option>
-                {projects.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}
+            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400">Project or staffing client</label>
+              <select aria-label="Project or staffing client" value={clientDraft.projectId} onChange={e=>setClientDraft(d=>({...d,projectId:e.target.value}))} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500">
+                <option value="">Select…</option>
+                {clientChoices}
               </select></div>
             <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400">Temporary Password</label>
               <div className="flex gap-1">
@@ -707,7 +716,8 @@ function UsersPanel(){
               <button onClick={()=>{setAddMode(null);setErr('');}} className="flex-1 text-xs border border-slate-200 text-slate-500 rounded-lg px-3 py-2 hover:bg-slate-50">Cancel</button>
             </div>
           </div>
-          <div className="text-[11px] text-slate-400 mt-2">This login is hard-restricted to the Client Portal and Project Structure for the selected project only — no other screen, and no edit access anywhere in the app.</div>
+          {clientDraft.projectId.startsWith('s:') && <label className="flex items-center gap-2 mt-2 text-xs text-slate-700"><input type="checkbox" checked={!!clientDraft.portalAct} onChange={e=>setClientDraft(d=>({...d,portalAct:e.target.checked}))}/>Can raise issues, comment and confirm resolutions (leave unticked for view only)</label>}
+          <div className="text-[11px] text-slate-400 mt-2">{clientDraft.projectId.startsWith('s:') ? 'This login sees only that staffing client\u2019s portal, nothing else in the app.' : 'This login is hard-restricted to the Client Portal and Project Structure for the selected project only — no other screen, and no edit access anywhere in the app.'}</div>
         </S.Card>
       )}
 
@@ -885,7 +895,7 @@ function UsersPanel(){
             <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-200">
-                <tr><S.Th>Name</S.Th><S.Th>Email</S.Th><S.Th>Project</S.Th><S.Th>Access</S.Th><S.Th>Status</S.Th><S.Th>Joined</S.Th><S.Th>Actions</S.Th></tr>
+                <tr><S.Th>Name</S.Th><S.Th>Email</S.Th><S.Th>Project / Client</S.Th><S.Th>Access</S.Th><S.Th>Status</S.Th><S.Th>Joined</S.Th><S.Th>Actions</S.Th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {clientUsers.map((u:any)=>{
@@ -894,16 +904,15 @@ function UsersPanel(){
                   <tr key={u.id} className={rowCls(u, isEditing)}>
                     {NameEmailCells({u})}
                     <S.Td>
-                      {u.staffClient ? (
-                        <span className="text-xs text-slate-500">Staffing: {(admin['staff:clients']||[]).find((c:any)=>c.id===u.staffClient)?.name || 'client'}</span>
-                      ) : canEditUsers ? (
-                        <select value={u.project||''} onChange={e=>setClientProject(u.id, e.target.value)} className="border border-slate-200 rounded-lg px-1.5 py-1 text-xs max-w-[9rem] focus:outline-none focus:ring-2 focus:ring-violet-500">
-                          <option value="">— no project —</option>
-                          {projects.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}
+                      {canEditUsers ? (
+                        <select aria-label={`Project or staffing client for ${u.name}`} value={u.staffClient?`s:${u.staffClient}`:(u.project||'')} onChange={e=>setClientProject(u.id, e.target.value)} className="border border-slate-200 rounded-lg px-1.5 py-1 text-xs max-w-[11rem] focus:outline-none focus:ring-2 focus:ring-violet-500">
+                          <option value="">— none —</option>
+                          {clientChoices}
                         </select>
                       ) : (
-                        <span className="text-xs text-slate-500 truncate max-w-[9rem] inline-block">{projects.find((p:any)=>p.id===u.project)?.name || 'No project'}</span>
+                        <span className="text-xs text-slate-500 truncate max-w-[11rem] inline-block">{(u.staffClient ? staffClients.find((c:any)=>c.id===u.staffClient)?.name : projects.find((p:any)=>p.id===u.project)?.name) || 'None'}</span>
                       )}
+                      {u.staffClient && <label className="flex items-center gap-1.5 mt-1 text-[11px] text-slate-500"><input type="checkbox" checked={!!u.portalAct} disabled={!canEditUsers} onChange={e=>setPortalAct(u.id, e.target.checked)}/>Can raise and comment</label>}
                     </S.Td>
                     <S.Td><S.Badge cls="bg-slate-100 text-slate-500">Restricted</S.Badge></S.Td>
                     <S.Td>{StatusCell({u})}</S.Td>

@@ -553,7 +553,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   const ticketsOn = role === 'client' ? !!staffClient : !!email && S.staffAnyAccess(email, admin);
   const tickets = CP.useStaffTickets(ticketsOn);
   const myTicketScope = useStaffScope();
-  const ticketBadge = CP.ticketBadge(tickets.list, role === 'client' ? { client: true } : { scope: myTicketScope, email, ...CP.ticketCaps(email, admin) }, S.TODAY_ISO);
+  const ticketBadge = CP.ticketBadge(tickets.list, role === 'client' ? { client: true, viewOnly: !myProfile?.portalAct } : { scope: myTicketScope, email, ...CP.ticketCaps(email, admin) }, S.TODAY_ISO);
   const workSeen = (() => { try { return sessionStorage.getItem(`trace-workprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
   const showWorkPrompt = new Date(S.TODAY_ISO + 'T00:00:00Z').getUTCDay() === 1 && (workDuty.pendingWeeks.length + workDuty.pendingGeneral.length > 0 || workDuty.toReview.length > 0) && !workDone && !workSeen && !showVisitPrompt;
   const myPendingItems = role === 'client' ? S.clientPendingApprovals(projects, tree) : pmsClosed ? [] : S.myPendingApprovals(projects, tree, myProfile, admin);

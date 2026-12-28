@@ -29,8 +29,8 @@ export const ticketCaps = (email: string, admin: any) => {
 
 // Menu count. Client: resolutions waiting for their confirmation. Team: unresolved tickets in their clients,
 // red when one is overdue or is waiting for this person to act (approve, resolve, or their own assignment).
-export const ticketBadge = (list: any[], who: { client?: boolean; scope?: string[] | null; email?: string; resolver?: boolean; approver?: boolean }, today: string) => {
-  if (who.client) { const n = list.filter(t => t.status === 'Awaiting client').length; return { total: n, stuck: n }; }
+export const ticketBadge = (list: any[], who: { client?: boolean; viewOnly?: boolean; scope?: string[] | null; email?: string; resolver?: boolean; approver?: boolean }, today: string) => {
+  if (who.client) { const n = who.viewOnly ? 0 : list.filter(t => t.status === 'Awaiting client').length; return { total: n, stuck: n }; }
   const open = list.filter(t => isUnresolved(t) && (!who.scope || who.scope.includes(t.clientId)));
   const me = String(who.email || '').toLowerCase();
   const stuck = open.filter(t => {

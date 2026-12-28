@@ -7,7 +7,31 @@ export const STAFF_STATUS_TONE: Record<string, string> = {
 };
 export const STAFF_STATES = ['Kerala', 'Tamil Nadu', 'Karnataka'];
 export const FEE_MODELS = ['% of payroll cost', 'Fixed amount per worker per month'];
-export const ESCALATION_LEVELS = ['Level 1: contact person', 'Level 2: one level above', 'Level 3: ultimate contact'];
+// Client contact escalation levels by seniority: L1 is the most senior.
+export const CONTACT_LEVELS = ['L1', 'L2', 'L3', 'L4', 'L5'];
+// One contact list per client. Records saved before had a separate 3-slot escalation box (first contact,
+// one level above, ultimate contact); those are folded in here, so L3, L2 and L1.
+export const clientContacts = (c: any): any[] => {
+  const list: any[] = (Array.isArray(c?.contacts) ? c.contacts : []).map((x: any) => ({ ...x, level: x.level || '' }));
+  const key = (x: any) => String(x.email || x.name || '').trim().toLowerCase();
+  (Array.isArray(c?.escalation) ? c.escalation : []).forEach((e: any, i: number) => {
+    if (!key(e)) return;
+    const level = CONTACT_LEVELS[2 - i] || '';
+    const same = list.find(x => key(x) === key(e) || (x.name && String(x.name).trim().toLowerCase() === String(e.name || '').trim().toLowerCase()));
+    if (same) same.level = same.level || level; else list.push({ name: e.name || '', designation: e.designation || '', phone: e.phone || '', email: e.email || '', level });
+  });
+  return list;
+};
+const filled = (x: any) => ['name', 'designation', 'phone', 'email'].some(k => String(x?.[k] || '').trim());
+export const contactError = (list: any[]): string => {
+  for (const x of (list || []).filter(filled)) {
+    const name = String(x.name || '').trim();
+    if (!name) return 'Every contact person needs a name.';
+    if (!x.level) return `Choose an escalation level for ${name}.`;
+    if (x.email && !/^\S+@\S+\.\S+$/.test(String(x.email).trim())) return `Check the email address of ${name}.`;
+  }
+  return '';
+};
 export const STEP_STATUSES = ['Pending', 'In progress', 'Done'];
 
 export type StepDef = { title: string; required: boolean };
@@ -55,9 +79,8 @@ export const statusChangeError = (from: string, to: string, reason: string): str
 };
 
 export const blankStaffClient = (id: string, today: string) => ({
-  id, createdAt: today, status: 'Onboarding', name: '', contacts: [{ name: '', designation: '', phone: '', email: '' }], sites: [{ name: '', location: '', state: STAFF_STATES[0] }],
+  id, createdAt: today, status: 'Onboarding', name: '', contacts: [{ name: '', designation: '', phone: '', email: '', level: '' }], sites: [{ name: '', location: '', state: STAFF_STATES[0] }],
   gst: '', pan: '', contractStart: '', contractEnd: '', noticeDays: '', agreement: null, ownerEmail: '',
-  escalation: ESCALATION_LEVELS.map(() => ({ name: '', designation: '', phone: '', email: '' })),
   feeModel: FEE_MODELS[0], payrollPct: '', otherPct: '', perWorkerFee: '', paymentTermsDays: 30, cycleFrom: '', cycleTo: '',
   depts: [] as any[], countsUpdatedOn: '', countsUpdatedBy: '', headLog: [] as any[], statusLog: [] as any[], notes: '', portalTerms: '',
 });
@@ -72,7 +95,7 @@ export const staffClientFromDeal = (p: { id: string; today: string; opp: any; cl
   const loc = String(client?.location || lead?.location || '');
   const st = STAFF_STATES.find(s => loc.toLowerCase().includes(s.toLowerCase())) || STAFF_STATES[0];
   b.sites = [{ name: 'Main site', location: loc, state: st }];
-  if (contacts.length) b.contacts = contacts.map((c: any) => ({ name: c.name || '', designation: c.designation || '', phone: c.phone || '', email: c.email || '' }));
+  if (contacts.length) b.contacts = contacts.map((c: any) => ({ name: c.name || '', designation: c.designation || '', phone: c.phone || '', email: c.email || '', level: '' }));
   b.statusLog = [{ date: today, from: '', to: 'Onboarding', reason: 'Deal won in CRM and pushed to Staffing', by: '' }];
   return b;
 };

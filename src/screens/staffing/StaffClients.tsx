@@ -6,7 +6,7 @@ import ProcessFlow from './ProcessFlow';
 import { Drawer, Modal, Btn, ErrChip, Section, Grid, Seg, Money, AddLink, XBtn, MiniTiles, Toolbar, inputCls, fmtDate, L, FileBox, StatusPill, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
 import PortalLogins from './PortalLogins';
 
-const rowBlank = (k: string) => k === 'contacts' ? { name: '', designation: '', phone: '', email: '' } : { name: '', location: '', state: T.STAFF_STATES[0] };
+const rowBlank = (k: string) => k === 'contacts' ? { name: '', designation: '', phone: '', email: '', level: '' } : { name: '', location: '', state: T.STAFF_STATES[0] };
 
 export default function StaffClients() {
   const { admin } = React.useContext(S.AdminDataContext);
@@ -40,7 +40,7 @@ export default function StaffClients() {
   const due = list.filter(c => T.countsDue(c, today));
 
   const openNew = () => { setRec(T.blankStaffClient(S.uid('SCL'), today)); setIsNew(true); setErr(''); };
-  const openRow = (c: any) => { setRec(JSON.parse(JSON.stringify(c))); setIsNew(false); setErr(''); };
+  const openRow = (c: any) => { const r = JSON.parse(JSON.stringify(c)); r.contacts = T.clientContacts(r); delete r.escalation; setRec(r); setIsNew(false); setErr(''); };
   const close = () => { setRec(null); setErr(''); };
   const patch = (p: any) => setRec((r: any) => ({ ...r, ...p }));
   const setRow = (k: string, i: number, p: any) => patch({ [k]: rec[k].map((x: any, j: number) => j === i ? { ...x, ...p } : x) });
@@ -55,6 +55,8 @@ export default function StaffClients() {
       for (const k of ['payrollPct', 'otherPct']) { if (r[k] !== '' && !(Number(r[k]) >= 0 && Number(r[k]) <= 100)) return 'Fee percentages must be between 0 and 100.'; }
     } else if (r.perWorkerFee !== '' && !(Number(r.perWorkerFee) > 0)) return 'Enter the fixed amount per worker.';
     for (const k of ['cycleFrom', 'cycleTo']) { if (r[k] !== '' && !(Number(r[k]) >= 1 && Number(r[k]) <= 31)) return 'Payroll cycle days must be between 1 and 31.'; }
+    const badContact = T.contactError(r.contacts);
+    if (badContact) return badContact;
     const names = (r.depts || []).map((d: any) => String(d.name || '').trim().toLowerCase());
     if (names.some((n: string) => !n)) return 'Every department needs a name.';
     if (new Set(names).size !== names.length) return 'Two departments have the same name.';
@@ -183,32 +185,22 @@ export default function StaffClients() {
               <textarea rows={5} aria-label="Terms and conditions shown to the client" className={inputCls} value={rec.portalTerms || ''} onChange={e => patch({ portalTerms: e.target.value })} placeholder="Scope of service, replacement period, billing and notice terms…" />
             </Section>
 
-            {!isNew && <Section title="Client Portal logins" icon="user" hint="People at the client who can sign in">
-              <PortalLogins client={rec} />
-            </Section>}
-
-            <Section title="Contact people at the client" icon="user" right={cap.edit && <AddLink onClick={() => patch({ contacts: [...(rec.contacts || []), rowBlank('contacts')] })}>Add contact</AddLink>}>
+            <Section title="Contact people at the client" icon="user" hint="Add as many as you need. L1 is the most senior." right={cap.edit && <AddLink onClick={() => patch({ contacts: [...(rec.contacts || []), rowBlank('contacts')] })}>Add contact</AddLink>}>
               {(rec.contacts || []).map((p: any, i: number) => (
-                <div key={i} className="grid grid-cols-[1fr_1fr_1fr_1.3fr_1.75rem] gap-2 mb-2">
-                  <input className={inputCls} placeholder="Name" value={p.name} onChange={e => setRow('contacts', i, { name: e.target.value })} />
-                  <input className={inputCls} placeholder="Designation" value={p.designation} onChange={e => setRow('contacts', i, { designation: e.target.value })} />
-                  <input className={inputCls} placeholder="Phone" value={p.phone} onChange={e => setRow('contacts', i, { phone: e.target.value })} />
-                  <input className={inputCls} placeholder="Email" value={p.email} onChange={e => setRow('contacts', i, { email: e.target.value })} />
+                <div key={i} className="grid grid-cols-2 sm:grid-cols-[1.1fr_1fr_1fr_1.3fr_6rem_1.75rem] gap-2 mb-2">
+                  <input aria-label="Contact name" className={inputCls} placeholder="Name" value={p.name} onChange={e => setRow('contacts', i, { name: e.target.value })} />
+                  <input aria-label="Phone number" type="tel" className={inputCls} placeholder="Phone number" value={p.phone} onChange={e => setRow('contacts', i, { phone: e.target.value })} />
+                  <input aria-label="Email" type="email" className={inputCls} placeholder="Email" value={p.email} onChange={e => setRow('contacts', i, { email: e.target.value })} />
+                  <input aria-label="Designation" className={inputCls} placeholder="Designation" value={p.designation} onChange={e => setRow('contacts', i, { designation: e.target.value })} />
+                  <select aria-label="Escalation level" className={inputCls} value={p.level || ''} onChange={e => setRow('contacts', i, { level: e.target.value })}><option value="">Level</option>{T.CONTACT_LEVELS.map(l => <option key={l}>{l}</option>)}</select>
                   {cap.edit ? <XBtn onClick={() => patch({ contacts: rec.contacts.filter((_: any, j: number) => j !== i) })} /> : <span />}
                 </div>))}
               {!(rec.contacts || []).length && <div className="text-xs text-slate-400">No contacts added.</div>}
             </Section>
 
-            <Section title="Escalation matrix" icon="shield" hint="Who to call, in order">
-              {(rec.escalation || []).map((p: any, i: number) => (
-                <div key={i} className="mb-3 last:mb-0 flex gap-3">
-                  <div className="flex flex-col items-center pt-1"><span className="w-6 h-6 rounded-full bg-brand-500 text-white text-[11px] font-semibold flex items-center justify-center">{i + 1}</span>{i < (rec.escalation.length - 1) && <span className="flex-1 w-px bg-brand-200 mt-1" />}</div>
-                  <div className="flex-1 min-w-0"><div className="text-[11px] font-medium text-slate-500 mb-1">{T.ESCALATION_LEVELS[i]}</div>
-                    <div className="grid grid-cols-4 gap-2">
-                      {(['name', 'designation', 'phone', 'email'] as const).map(f => <input key={f} className={inputCls} placeholder={f[0].toUpperCase() + f.slice(1)} value={p[f]} onChange={e => patch({ escalation: rec.escalation.map((x: any, j: number) => j === i ? { ...x, [f]: e.target.value } : x) })} />)}
-                    </div></div>
-                </div>))}
-            </Section>
+            {!isNew && <Section title="Client Portal logins" icon="user" hint="People at the client who can sign in">
+              <PortalLogins client={rec} />
+            </Section>}
 
             <Section title="Sites and locations" icon="pin" right={cap.edit && <AddLink onClick={() => patch({ sites: [...(rec.sites || []), rowBlank('sites')] })}>Add site</AddLink>}>
               {(rec.sites || []).map((p: any, i: number) => (

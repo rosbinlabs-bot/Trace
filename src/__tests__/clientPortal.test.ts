@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as C from '../clientPortal';
+import * as T from '../staffing';
 
 const t = (over: any = {}) => ({ id: 'CT-0001', clientId: 'A', status: 'Open', due: '2026-12-31', ...over });
 const admin = { users: [
@@ -30,5 +31,21 @@ describe('client tickets', () => {
   });
   it('does not give resolve or approve rights to someone without Staffing access', () => {
     expect(C.ticketCaps('nobody@x.in', admin)).toMatchObject({ resolver: false, approver: false });
+  });
+});
+
+describe('client contacts', () => {
+  it('folds the old 3-slot escalation box into the contact list, L1 the most senior', () => {
+    const list = T.clientContacts({ contacts: [{ name: 'Anu', email: 'a@m.in' }, { name: '' }], escalation: [{ name: 'Anu', email: 'A@m.in' }, { name: 'Biju' }, { name: 'Chandran' }] });
+    expect(list.map((c: any) => [c.name, c.level])).toEqual([['Anu', 'L3'], ['', ''], ['Biju', 'L2'], ['Chandran', 'L1']]);
+  });
+  it('keeps levels already chosen', () => {
+    expect(T.clientContacts({ contacts: [{ name: 'Anu', level: 'L4' }] })[0].level).toBe('L4');
+  });
+  it('asks for a name and a level on every filled row', () => {
+    expect(T.contactError([{ name: '', phone: '98' }])).toContain('name');
+    expect(T.contactError([{ name: 'Anu' }])).toContain('level');
+    expect(T.contactError([{ name: 'Anu', level: 'L1', email: 'bad' }])).toContain('email');
+    expect(T.contactError([{ name: 'Anu', level: 'L1' }, { name: '' }])).toBe('');
   });
 });
