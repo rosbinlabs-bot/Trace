@@ -365,7 +365,7 @@ export const liveProjects = (projects: any[]) => (projects || []).filter((p: any
 // Shared Phase Management data (phase/milestone/sub task tree + activity notifications) lifted to
 // App level so both Phase Management and the Client Portal read/write the exact same records —
 // e.g. approving an item in Phase Management is what makes it appear for client sign-off in Portal.
-export const PhaseDataContext = React.createContext<any>({ tree:{}, setTree:()=>{}, notifications:[], addNotification:()=>{} });
+export const PhaseDataContext = React.createContext<any>({ tree:{}, setTree:()=>{}, notifications:[], history:[], addNotification:()=>{} });
 
 // Communication: one Slack-like channel per project (see screens/Communication.tsx). `messages` is
 // already scoped to projects the signed-in account can see (same isProjectScoped treatment as

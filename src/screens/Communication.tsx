@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import * as NS from '../noticeScope';
 import * as S from '../shared';
 import * as db from '../db';
 import { supabase } from '../supabaseClient';
@@ -371,10 +372,12 @@ function MessageRow({ m, onDownload, downloadingId, replyCount, onOpenThread, on
 export default function Communication() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { projects } = React.useContext(S.ProjectsDataContext);
+  const { projects: openProjects } = React.useContext(S.ProjectsDataContext);
   const { role } = React.useContext(S.RoleContext);
   const { admin } = React.useContext(S.AdminDataContext);
   const { email: myEmail, profile: myProfile } = React.useContext(S.CurrentUserContext);
+  // Only the channels of projects whose updates reach this person (see noticeScope.ts).
+  const projects = useMemo(() => NS.noticeProjects(openProjects, myEmail, admin), [openProjects, myEmail, admin]);
   const { addNotification, tree } = React.useContext(S.PhaseDataContext);
   const { messages, postMessage, markRead, readMap, seenMap } = React.useContext(S.CommDataContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);

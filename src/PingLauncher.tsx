@@ -1,4 +1,5 @@
 import React from 'react';
+import * as NS from './noticeScope';
 import * as S from './shared';
 
 // Floating "Ping" chat button (bottom-right corner, staff only). Shows the unread count, expands into a
@@ -62,9 +63,10 @@ const Avatar = ({ name, id, size = 'w-10 h-10 text-sm', team }: { name: string; 
 
 export default function PingLauncher({ raised, hidden, onOpenFull }: { raised?: boolean; hidden?: boolean; onOpenFull: () => void }) {
   const { messages, postMessage, markRead, readMap } = React.useContext(S.CommDataContext);
-  const { projects } = React.useContext(S.ProjectsDataContext);
+  const { projects: openProjects } = React.useContext(S.ProjectsDataContext);
   const { admin } = React.useContext(S.AdminDataContext);
   const { email, profile } = React.useContext(S.CurrentUserContext);
+  const projects = React.useMemo(() => NS.noticeProjects(openProjects, email, admin), [openProjects, email, admin]);
   const { role } = React.useContext(S.RoleContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
 

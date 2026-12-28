@@ -5,7 +5,7 @@ import * as db from '../db';
 
 export default function Portal(){
   const location = useLocation();
-  const { tree, setTree, addNotification, notifications } = React.useContext(S.PhaseDataContext);
+  const { tree, setTree, addNotification, history: notifications } = React.useContext(S.PhaseDataContext);
   const { logActivity } = React.useContext(S.ActivityLogContext);
   const { projects: allScopedProjects } = React.useContext(S.ProjectsDataContext);
   // Terminated projects never show in the Client Portal.

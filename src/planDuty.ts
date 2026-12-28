@@ -2,6 +2,7 @@
 // the project's L2 (the plan owner) is reminded on the 2nd and the 3rd, their reporting person and L1 are told too,
 // and from the 4th the system freezes it by itself. Pure rules so they are easy to test.
 import * as S from './shared';
+import { hasOversight } from './noticeScope';
 
 export const AUTO_FREEZE_DAY = 4;
 export const AUTO_NOTE_DAYS = 7; // how long a "frozen by the system" note stays in My Work and the bell
@@ -36,7 +37,7 @@ export const freezeBySystem = (pd: any, today: string, ownerNames: string[]) => 
 
 export const planDuties = (admin: any, projects: any[], plan: any, email: string, today: string = S.TODAY_ISO): PlanDuty[] => {
   const me = String(email || '').toLowerCase(); if (!me) return [];
-  const mk = today.slice(0, 7), day = dayOf(today), label = S.monthLabel(mk), l1 = S.isL1(email, admin);
+  const mk = today.slice(0, 7), day = dayOf(today), label = S.monthLabel(mk), l1 = hasOversight(email, admin);
   const out: PlanDuty[] = [];
   (projects || []).forEach(p => {
     if (S.isProjectInactive(p)) return;
@@ -62,4 +63,4 @@ export const planDuties = (admin: any, projects: any[], plan: any, email: string
 
 // Same items for the notification bell.
 export const planAlertItems = (admin: any, projects: any[], plan: any, email: string, today: string = S.TODAY_ISO): any[] =>
-  planDuties(admin, projects, plan, email, today).map(x => ({ id: `PLAN-${x.id}`, type: 'Plan Alert', when: today, priority: x.pri === 'High' ? 'high' : 'normal', local: true, forEmails: [email.toLowerCase()], message: `${x.title}. ${x.sub}`, to: x.to }));
+  planDuties(admin, projects, plan, email, today).map(x => ({ id: `PLAN-${x.id}`, type: 'Plan Alert', when: today, priority: x.pri === 'High' ? 'high' : 'normal', local: true, projectId: x.projectId, forEmails: [email.toLowerCase()], message: `${x.title}. ${x.sub}`, to: x.to }));

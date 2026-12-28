@@ -19,6 +19,7 @@ import PwaPrompts, { PushToggle, EmailAlertsToggle } from './PwaPrompts';
 import { triggerPush } from './pwa';
 import PingLauncher from './PingLauncher';
 import * as ST from './staffing';
+import * as NS from './noticeScope';
 import * as PD from './planDuty';
 
 // Every screen below is only needed once a session exists AND the person navigates to it, so each is
@@ -540,7 +541,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   const [workDone, setWorkDone] = useState(false);
   const workSeen = (() => { try { return sessionStorage.getItem(`trace-workprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
   const showWorkPrompt = new Date(S.TODAY_ISO + 'T00:00:00Z').getUTCDay() === 1 && (workDuty.pendingWeeks.length + workDuty.pendingGeneral.length > 0 || workDuty.toReview.length > 0) && !workDone && !workSeen && !showVisitPrompt;
-  const myPendingItems = role === 'client' ? S.clientPendingApprovals(projects, tree) : S.myPendingApprovals(projects, tree, myProfile, admin);
+  const myPendingItems = role === 'client' ? S.clientPendingApprovals(projects, tree) : pmsClosed ? [] : S.myPendingApprovals(projects, tree, myProfile, admin);
 
   return (
     <div className={theme === 'dark' ? 'dark' : ''}>
@@ -1617,48 +1618,21 @@ export default function App() {
       return { ...u, dept: u.dept ?? (t.dept || ''), capacity: u.capacity ?? (t.capacity || '40h/wk') };
     }));
   }, [loading, team, admin.users]);
-  // Same reasoning, for the header's notification bell (S.NotificationBell reads PhaseDataContext
-  // regardless of role, and it's rendered in Shell for every account) -- without this, a client would
-  // see activity/approval notifications from every OTHER project in the tenant too. Non-Admin staff get
-  // the same isProjectScoped treatment as risks/issues/deliverables/calendar above: a client status
-  // update (approve/request changes/remark from Client Portal, or a Client Approval sign-off) only
-  // reaches the notification bell for that project's own team (PM/Associate/Strategic Lead/Project
-  // Head/guests), not the whole org -- matched on projectId first, falling back to the `project` name
-  // field for notification types that only ever set that (e.g. Billing Due Soon). Notifications with
-  // neither field (org-wide admin notices like a new signup pending approval) stay unscoped for
-  // everyone who already sees the bell, same as Calendar's `!e.project ||` fallback above. Calendar
-  // reminders/cancellations for an event with no real project default `project` to the literal string
-  // 'General' (see Calendar.tsx) rather than leaving it blank -- treated as "no project" here too, so
-  // those general reminders don't silently disappear from every non-Admin's bell.
-  const hasNoProject = (n: any) => !n.projectId && (!n.project || n.project === 'General');
-  // Subscription reminders (audience:'admins', see the two effects above) are the one notification
-  // kind that must NOT reach everyone who happens to see the bell (unlike every other org-wide notice
-  // hasNoProject already lets through to any staff login) -- filtered out here for anyone whose role
-  // isn't 'admin' (Admin/Super Admin permission level, per S.deriveRole; clients are excluded below
-  // regardless since their branch never reaches this list at all).
-  const isAdminAudience = (n: any) => n.audience === 'admins';
+  // Notification bell. Who receives what is decided in one place, noticeScope.ts (also used for Ping and pop-ups).
+  // Clients keep their own rule: their one project only.
   const notifGroup: S.NotifGroup = role === 'client' ? 'clients' : 'teammates';
-  const visibleNotifications = (role === 'client' ? [] : S.crmEventReminders(admin, myEmail).concat(S.crmEventConfirmItems(admin, myEmail), S.staffAlertItems(admin, myEmail), PD.planAlertItems(admin, visibleProjects, monthlyPlan, myEmail))).concat((role === 'client'
-    ? notifications.filter((n: any) => n.projectId === myProfile?.project && !String(n.type || '').startsWith('Project Termina'))
-    : isProjectScoped
-      // isProjectScoped is only ever true for non-admin staff roles (see its own definition below),
-      // so an admin-audience notice never belongs here regardless of the exact role value.
-      ? notifications.filter((n: any) => !isAdminAudience(n) && (hasNoProject(n) || (n.projectId ? (visibleProjectIds.has(n.projectId) || S.isCommonChannel(n.projectId)) : visibleProjectNames.has(n.project))))
-      : notifications.filter((n: any) => !isAdminAudience(n) || role === 'admin'))
-    // Notices addressed to specific people (CRM calendar tags) are visible to those people only.
-    .filter((n: any) => !n.forEmails || n.forEmails.some((e: string) => (e || '').toLowerCase() === myEmail.toLowerCase())))
-    // Only notices for the departments (products) this person is tagged to: Staffing alerts need Staffing, project notices need PMS.
-    .filter((n: any) => {
-      if (role === 'client') return true;
-      const dm = S.deptMapOf(admin); const kindId = (k: string) => dm.departments.find(d => d.kind === k)?.id || k;
-      const t = String(n.type || '');
-      if (t === 'Staff Alert' || t === 'Staff') return S.inDept(myEmail, admin, kindId('staffing'));
-      if (t.startsWith('CRM Event')) return true; // addressed to the tagged people already (forEmails)
-      if (hasNoProject(n)) return true; // company-wide notices
-      return S.inDept(myEmail, admin, kindId('pms'));
-    })
+  const visibleNotifications = (role === 'client'
+    ? notifications.filter((n: any) => n.projectId === myProfile?.project && !String(n.type || '').startsWith('Project Termina') && n.audience !== 'admins'
+        && (!n.forEmails || n.forEmails.some((e: string) => (e || '').toLowerCase() === myEmail.toLowerCase())))
+    : S.crmEventReminders(admin, myEmail).concat(S.crmEventConfirmItems(admin, myEmail), S.staffAlertItems(admin, myEmail), PD.planAlertItems(admin, visibleProjects, monthlyPlan, myEmail), notifications)
+        .filter((n: any) => NS.canReceive(n, { email: myEmail, admin, role, projects })))
     // Administration -> Notifications: drop types switched off in-app for this person's group (teammate / client).
     .filter((n: any) => S.notifSetting(admin, n.type, notifGroup, 'inApp'));
+  // The record of what happened on a project (client remarks and the Portal's activity list) follows what the person
+  // may OPEN, not who is alerted: an Admin reviewing a project still sees its full history.
+  const projectHistory = role === 'client' ? visibleNotifications
+    : notifications.filter((n: any) => !n.forEmails && n.audience !== 'admins'
+        && (!isProjectScoped || (n.projectId ? visibleProjectIds.has(n.projectId) : visibleProjectNames.has(n.project))));
   const visibleRisks = isProjectScoped ? risks.filter((r: any) => visibleProjectNames.has(r.project)) : risks;
   const visibleIssues = isProjectScoped ? issues.filter((i: any) => visibleProjectNames.has(i.project)) : issues;
   // Invoices carry the project ID in `project`. Dashboard/Reports/Budget aggregate whatever list they
@@ -1689,6 +1663,9 @@ export default function App() {
   const visibleChannelMessages = (isProjectScoped
     ? channelMessages.filter((m: any) => (m.projectId ? (visibleProjectIds.has(m.projectId) || S.isCommonChannel(m.projectId)) : visibleProjectNames.has(m.project)))
     : channelMessages).filter((m: any) => S.pingGroupVisible(m.projectId, myEmail, admin));
+  // Project channels (and their unread counts) follow the same rule as project notifications.
+  const pingProjectIds = new Set(NS.noticeProjects(projects, myEmail, admin).map((p: any) => p.id));
+  const scopedChannelMessages = role === 'client' ? visibleChannelMessages : visibleChannelMessages.filter((m: any) => S.isCommonChannel(m.projectId) || pingProjectIds.has(m.projectId || projects.find((p: any) => p.name === m.project)?.id));
   const visibleCalendarEvents = isProjectScoped ? calendarEvents.filter((e: any) => !e.project || visibleProjectNames.has(e.project)) : calendarEvents;
 
   if (session === undefined) return <LoadingScreen />;
@@ -1713,8 +1690,8 @@ export default function App() {
           <S.AllProjectsDataContext.Provider value={{ projects }}>
           <S.ProjectsDataContext.Provider value={{ projects: visibleProjects, setProjects }}>
             <S.TeamDataContext.Provider value={{ team: liveTeam, setTeam: () => {} }}>
-              <S.PhaseDataContext.Provider value={{ tree: phaseTree, setTree: setPhaseTree, notifications: visibleNotifications, addNotification }}>
-                <S.CommDataContext.Provider value={{ messages: visibleChannelMessages, postMessage: postChannelMessage, readMap: pingReadMap, markRead: markPingRead, seenMap: channelSeen }}>
+              <S.PhaseDataContext.Provider value={{ tree: phaseTree, setTree: setPhaseTree, notifications: visibleNotifications, history: projectHistory, addNotification }}>
+                <S.CommDataContext.Provider value={{ messages: scopedChannelMessages, postMessage: postChannelMessage, readMap: pingReadMap, markRead: markPingRead, seenMap: channelSeen }}>
                 <S.GovernanceDataContext.Provider value={{ risks: visibleRisks, setRisks, issues: visibleIssues, setIssues, changes, setChanges }}>
                   <S.CalendarDataContext.Provider value={{ events: visibleCalendarEvents, setEvents: setCalendarEvents }}>
                     <S.LibraryDataContext.Provider value={{ docs: libraryDocs, setDocs: setLibraryDocs }}>

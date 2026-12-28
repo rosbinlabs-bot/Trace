@@ -6,7 +6,9 @@ import * as S from './shared';
 export default function GlobalSearch({ role }: { role: string }) {
   const navigate = useNavigate();
   const { tree } = React.useContext(S.PhaseDataContext);
-  const { projects } = React.useContext(S.ProjectsDataContext);
+  const { projects: openProjects } = React.useContext(S.ProjectsDataContext);
+  const { admin } = React.useContext(S.AdminDataContext);
+  const { email } = React.useContext(S.CurrentUserContext);
   const { team } = React.useContext(S.TeamDataContext);
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState('');
@@ -27,6 +29,8 @@ export default function GlobalSearch({ role }: { role: string }) {
   const index = React.useMemo(() => {
     if (!open) return [] as any[];
     const out: any[] = [];
+    // No PMS tag, no PMS records in search.
+    const projects = S.inDept(email, admin, 'pms') ? openProjects : [];
     projects.forEach((p: any) => {
       out.push({ t: 'Project', title: p.name, sub: p.industry || '', go: () => navigate('/projects', { state: { projectId: p.id } }) });
       (tree[p.id] || []).forEach((ph: any) => (ph.milestones || []).forEach((ms: any) => {
@@ -41,7 +45,7 @@ export default function GlobalSearch({ role }: { role: string }) {
     });
     (team || []).forEach((m: any) => out.push({ t: 'Person', title: m.name, sub: m.designation || '', go: () => navigate('/team') }));
     return out;
-  }, [open, projects, tree, team]);
+  }, [open, openProjects, admin, email, tree, team]);
 
   const results = React.useMemo(() => {
     const s = q.trim().toLowerCase();

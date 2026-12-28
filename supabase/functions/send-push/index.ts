@@ -115,11 +115,21 @@ Deno.serve(async (req) => {
     // 3. Recipients: people named in tags (the project roster), else the project's team; Admin/Super
     //    Admin people for admin-audience notices (and billing notices). Client contacts named in tags
     //    are resolved from the project's clients list.
-    const { data: adminRows } = await admin.from('admin_data').select('key, value').eq('tenant_id', tenantId).in('key', ['users', 'designationLevel', 'notifications']);
+    const { data: adminRows } = await admin.from('admin_data').select('key, value').eq('tenant_id', tenantId).in('key', ['users', 'designationLevel', 'designationHierarchyLevel', 'deptMap', 'notifications']);
     const users: any[] = (adminRows || []).find((r: any) => r.key === 'users')?.value || [];
     const levels: Record<string, string> = (adminRows || []).find((r: any) => r.key === 'designationLevel')?.value || {};
     const settings: any = (adminRows || []).find((r: any) => r.key === 'notifications')?.value || {};
-    const isAdminPerson = (usr: any) => /admin/i.test(String(usr?.permissionOverride || levels[usr?.designation] || ''));
+    const permissionOf = (usr: any) => String(usr?.permissionOverride || levels[usr?.designation] || '');
+    const isAdminPerson = (usr: any) => /admin/i.test(permissionOf(usr));
+    // Billing notices are not for every admin: the project team, Accounts, Super Admin and PMS L1 (mirrors src/noticeScope.ts).
+    const hierarchy: Record<string, string> = (adminRows || []).find((r: any) => r.key === 'designationHierarchyLevel')?.value || {};
+    const deptMap: any = (adminRows || []).find((r: any) => r.key === 'deptMap')?.value || {};
+    const mapOn = !!deptMap && Array.isArray(deptMap.members) && deptMap.enabled !== false;
+    const inList = (list: any[], usr: any, dept: string) => (list || []).some((m: any) => m.deptId === dept && norm(m.email) === norm(usr?.email));
+    const otherDeptOnly = (usr: any) => mapOn && !inList(deptMap.members, usr, 'pms') && (inList(deptMap.members, usr, 'staffing') || inList(deptMap.members, usr, 'bd'));
+    const billingExtra = (usr: any) => permissionOf(usr) === 'Super Admin'
+      || /(^|[^a-z])accounts?([^a-z]|$|ant)/i.test(`${usr?.dept || ''} ${usr?.designation || ''}`)
+      || ((usr?.level || hierarchy[usr?.designation]) === 'L1' && !otherDeptOnly(usr));
 
     const tagged = new Set<string>((n.tags || []).map((t: string) => norm(t)));
     let proj: any = null;
@@ -132,8 +142,10 @@ Deno.serve(async (req) => {
     const emails = new Set<string>();
     for (const usr of users) {
       if (usr?.status && usr.status !== 'Active') continue;
-      const wantAdmins = n.audience === 'admins' || n.type === 'Billing Due Soon';
-      if ((wantAdmins && isAdminPerson(usr)) || (n.audience !== 'admins' && tagged.has(norm(usr?.name)))) emails.add(norm(usr?.email));
+      // Someone taken out of PMS gets no project alerts.
+      if (n.projectId && n.type !== 'Billing Due Soon' && mapOn && inList(deptMap.excluded, usr, 'pms')) continue;
+      if ((n.audience === 'admins' && isAdminPerson(usr)) || (n.type === 'Billing Due Soon' && billingExtra(usr))
+        || (n.audience !== 'admins' && tagged.has(norm(usr?.name)))) emails.add(norm(usr?.email));
     }
     if (proj && n.audience !== 'admins') {
       for (const c of (proj.clients as any[]) || []) if (c?.email && tagged.has(norm(c.name))) emails.add(norm(c.email));
