@@ -4,6 +4,7 @@ import * as S from '../../shared';
 import * as T from '../../staffing';
 import ProcessFlow from './ProcessFlow';
 import { Drawer, Modal, Btn, ErrChip, Section, Grid, Seg, Money, AddLink, XBtn, MiniTiles, Toolbar, inputCls, fmtDate, L, FileBox, StatusPill, useStaffStore, useStaffCap, useActiveUsers, userName } from './StaffKit';
+import PortalLogins from './PortalLogins';
 
 const rowBlank = (k: string) => k === 'contacts' ? { name: '', designation: '', phone: '', email: '' } : { name: '', location: '', state: T.STAFF_STATES[0] };
 
@@ -177,6 +178,14 @@ export default function StaffClients() {
                 <L t="Payroll cycle ends on day" hint="A cycle of 26 to 25 runs from the 26th to the 25th of the next month."><input type="number" min={1} max={31} className={inputCls} value={rec.cycleTo ?? ''} onChange={e => patch({ cycleTo: e.target.value === '' ? '' : Number(e.target.value) })} placeholder="30, 25…" /></L>
               </Grid>
             </Section>
+
+            <Section title="Terms and conditions" icon="shield" hint="The client reads this in their portal">
+              <textarea rows={5} aria-label="Terms and conditions shown to the client" className={inputCls} value={rec.portalTerms || ''} onChange={e => patch({ portalTerms: e.target.value })} placeholder="Scope of service, replacement period, billing and notice terms…" />
+            </Section>
+
+            {!isNew && <Section title="Client Portal logins" icon="user" hint="People at the client who can sign in">
+              <PortalLogins client={rec} />
+            </Section>}
 
             <Section title="Contact people at the client" icon="user" right={cap.edit && <AddLink onClick={() => patch({ contacts: [...(rec.contacts || []), rowBlank('contacts')] })}>Add contact</AddLink>}>
               {(rec.contacts || []).map((p: any, i: number) => (

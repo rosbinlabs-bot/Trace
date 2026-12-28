@@ -548,3 +548,9 @@ export const deleteUserAccount = (email: string) => callManageUser({ action: 'de
 // currentEmail identifies which login to update; newEmail/newName are optional -- omit whichever didn't change.
 export const updateUserProfile = (currentEmail: string, updates: { name?: string; email?: string }) =>
   callManageUser({ action: 'updateProfile', email: currentEmail, newName: updates.name, newEmail: updates.email });
+
+// ---- Staffing Client Portal and Client Tickets (see supabase/migrations/20261229_client_portal.sql) ----
+const portalError = (e: any) => new Error(/does not exist|could not find the function|schema cache/i.test(e?.message || '') ? 'The Client Portal database update has not been run yet (20261229_client_portal.sql).' : e?.message || 'Something went wrong. Please try again.');
+export const staffPortalData = async (clientId?: string): Promise<any> => { const { data, error } = await supabase.rpc('staff_portal_data', { p_client: clientId || null }); if (error) throw portalError(error); return data; };
+export const staffTicketsList = async (): Promise<any[]> => { const { data, error } = await supabase.rpc('staff_tickets_list'); if (error) throw portalError(error); return Array.isArray(data) ? data : []; };
+export const staffTicketAction = async (action: string, id: string | null, data: Record<string, any> = {}): Promise<string> => { const { data: r, error } = await supabase.rpc('staff_ticket_action', { p_action: action, p_id: id, p_data: data }); if (error) throw portalError(error); return r as string; };

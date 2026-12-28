@@ -59,7 +59,7 @@ export const blankStaffClient = (id: string, today: string) => ({
   gst: '', pan: '', contractStart: '', contractEnd: '', noticeDays: '', agreement: null, ownerEmail: '',
   escalation: ESCALATION_LEVELS.map(() => ({ name: '', designation: '', phone: '', email: '' })),
   feeModel: FEE_MODELS[0], payrollPct: '', otherPct: '', perWorkerFee: '', paymentTermsDays: 30, cycleFrom: '', cycleTo: '',
-  depts: [] as any[], countsUpdatedOn: '', countsUpdatedBy: '', headLog: [] as any[], statusLog: [] as any[], notes: '',
+  depts: [] as any[], countsUpdatedOn: '', countsUpdatedBy: '', headLog: [] as any[], statusLog: [] as any[], notes: '', portalTerms: '',
 });
 
 // A staffing client made from a won CRM deal. Details already in CRM are carried over.

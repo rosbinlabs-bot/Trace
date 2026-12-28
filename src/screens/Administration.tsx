@@ -894,7 +894,9 @@ function UsersPanel(){
                   <tr key={u.id} className={rowCls(u, isEditing)}>
                     {NameEmailCells({u})}
                     <S.Td>
-                      {canEditUsers ? (
+                      {u.staffClient ? (
+                        <span className="text-xs text-slate-500">Staffing: {(admin['staff:clients']||[]).find((c:any)=>c.id===u.staffClient)?.name || 'client'}</span>
+                      ) : canEditUsers ? (
                         <select value={u.project||''} onChange={e=>setClientProject(u.id, e.target.value)} className="border border-slate-200 rounded-lg px-1.5 py-1 text-xs max-w-[9rem] focus:outline-none focus:ring-2 focus:ring-violet-500">
                           <option value="">— no project —</option>
                           {projects.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}

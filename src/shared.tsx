@@ -1608,6 +1608,8 @@ export const NAV = [
     { id:'staffreport', label:'Client Report' },
     { id:'staffworksummary', label:'Work Summary' },
     { id:'staffreports', label:'Reports' },
+    { id:'staffportal', label:'Client Portal' },
+    { id:'stafftickets', label:'Client Tickets' },
   ]},
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
@@ -1638,6 +1640,9 @@ export const CLIENT_NAV = [
     { id:'implementation', label:'Implementation Tracker' },
   ]},
 ];
+
+// A Staffing client's login (users row with staffClient) gets only its own portal -- no project pages.
+export const STAFF_CLIENT_NAV = [{ group:'Client', items:[{ id:'portal', label:'Client Portal' }] }];
 
 // Mobile sidebar/route restriction for STAFF accounts (Admin/Super Admin/Manager/Officer) -- the
 // desktop-oriented screens (Gantt, big data tables, Reports, Administration, etc.) aren't usable on
@@ -1690,6 +1695,8 @@ export const NAV_MODULE: any = {
   staffreport: null,
   staffworksummary: null,
   staffreports: null,
+  staffportal: null,
+  stafftickets: null,
   staffclients: null,
   staffonboarding: null,
   staffhiring: null,

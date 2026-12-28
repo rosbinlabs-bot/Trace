@@ -11,6 +11,8 @@ import OnsitePrompt from './OnsitePrompt';
 import { setErrorLogUser } from './errorLog';
 import { useMfaGate, MfaChallengeScreen, MfaSetupRow, IdleGuard } from './Security';
 import GlobalSearch from './GlobalSearch';
+import * as CP from './clientPortal';
+import { useStaffScope } from './screens/staffing/StaffKit';
 // Two-step sign-in is built but switched off for now. Set to true to show "Two-step sign-in" in the account menu again.
 const MFA_ENABLED = false;
 // Pages that had no entrance animation of their own: they get the automatic one (.page-auto in index.css).
@@ -80,6 +82,8 @@ const importScreen = {
   staffbilling: () => import('./screens/staffing/StaffBilling'),
   staffreport: () => import('./screens/staffing/StaffReport'),
   staffworksummary: () => import('./screens/staffing/StaffWorkSummary'),
+  staffportal: () => import('./screens/staffing/StaffPortal'),
+  stafftickets: () => import('./screens/staffing/StaffTickets'),
 };
 const SuperAdminPanel = lazy(() => import('./screens/SuperAdminPanel'));
 const Dashboard = lazy(importScreen.dashboard);
@@ -125,6 +129,9 @@ const StaffPayrolls = lazy(importScreen.staffpayrolls);
 const StaffBilling = lazy(importScreen.staffbilling);
 const StaffReport = lazy(importScreen.staffreport);
 const StaffWorkSummary = lazy(importScreen.staffworksummary);
+const StaffPortal = lazy(importScreen.staffportal);
+const StaffTickets = lazy(importScreen.stafftickets);
+const ClientPortalHome = lazy(() => import('./screens/portal/ClientPortalHome'));
 
 const THEME_STORAGE_KEY = 'rosbinTrace.theme.v1';
 const loadTheme = (): 'light' | 'dark' => {
@@ -476,11 +483,13 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // On mobile (isMobileStaff), swap to S.MOBILE_NAV instead -- the redirect effect just below is what
   // actually stops a typed/bookmarked URL from reaching a desktop-only screen, same role the <Gate>
   // route guards play for capability restrictions.
-  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'PMS' && !S.inDept(email, admin, 'pms')) return false; if (g.group === 'Staffing') { if (i.id === 'staffdashboard' || i.id === 'staffreports' || i.id === 'staffworksummary') return role !== 'client' && S.staffAnyAccess(email, admin); const sec = S.STAFF_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.staffCan(email, admin, sec.id, 'View'); } if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
+  // A Staffing client's login: linked to a staffing client, not to a project.
+  const staffClient: string = role === 'client' ? String(myProfile?.staffClient || '') : '';
+  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'PMS' && !S.inDept(email, admin, 'pms')) return false; if (g.group === 'Staffing') { if (['staffdashboard', 'staffreports', 'staffworksummary', 'staffportal', 'stafftickets'].includes(i.id)) return role !== 'client' && S.staffAnyAccess(email, admin); const sec = S.STAFF_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.staffCan(email, admin, sec.id, 'View'); } if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
   // Super Admin gets a 5th mobile tab (Budget) the rest of staff don't -- S.mobileNavFor picks the
   // right base list before the usual capability filter runs on top of it.
   const isSuperAdminAcct = role !== 'client' && S.isSuperAdmin(email, admin);
-  const navGroups = role === 'client' ? S.CLIENT_NAV
+  const navGroups = role === 'client' ? (staffClient ? S.STAFF_CLIENT_NAV : S.CLIENT_NAV)
     : (isMobileStaff ? S.mobileNavFor(isSuperAdminAcct) : S.NAV).map(navCapFilter).filter((g: any) => g.items.length > 0);
   const activeLabel = navGroups.flatMap((g: any) => g.items).find((i: any) => i.id === active)?.label;
   // Direct/typed/bookmarked URLs bypass the sidebar swap above, so this is the actual enforcement:
@@ -541,6 +550,10 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // Work Summary menu badge: reports waiting for my acknowledgement, plus unread remarks on my own reports.
   const workBadge = { total: workDuty.toReview.length + workDuty.newRemarks.length, stuck: workDuty.toReview.length + workDuty.newRemarks.length };
   const [workDone, setWorkDone] = useState(false);
+  const ticketsOn = role === 'client' ? !!staffClient : !!email && S.staffAnyAccess(email, admin);
+  const tickets = CP.useStaffTickets(ticketsOn);
+  const myTicketScope = useStaffScope();
+  const ticketBadge = CP.ticketBadge(tickets.list, role === 'client' ? { client: true } : { scope: myTicketScope, email, ...CP.ticketCaps(email, admin) }, S.TODAY_ISO);
   const workSeen = (() => { try { return sessionStorage.getItem(`trace-workprompt:${email.toLowerCase()}:${S.TODAY_ISO}`) === '1'; } catch { return false; } })();
   const showWorkPrompt = new Date(S.TODAY_ISO + 'T00:00:00Z').getUTCDay() === 1 && (workDuty.pendingWeeks.length + workDuty.pendingGeneral.length > 0 || workDuty.toReview.length > 0) && !workDone && !workSeen && !showVisitPrompt;
   const myPendingItems = role === 'client' ? S.clientPendingApprovals(projects, tree) : pmsClosed ? [] : S.myPendingApprovals(projects, tree, myProfile, admin);
@@ -610,6 +623,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                     : item.id==='feedback' ? { total: feedbackOverdue, stuck: feedbackOverdue>0 ? 1 : 0 }
                     : item.id==='crmmous' ? { total: mouRem.length, stuck: mouRem.filter(r => r.overdue).length }
                     : item.id==='staffworksummary' ? workBadge
+                    : (item.id==='stafftickets' || (item.id==='portal' && staffClient)) ? ticketBadge
                     : { total: 0, stuck: 0 };
                   return (
                   <NavLink
@@ -620,6 +634,8 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                       : item.id==='issues' ? `${item.label} — ${badgeCount.total} open issue${badgeCount.total===1?'':'s'}`
                       : item.id==='feedback' ? `${item.label} — ${badgeCount.total} overdue`
                       : item.id==='crmmous' ? `${item.label} — ${badgeCount.total} renewal reminder${badgeCount.total===1?'':'s'}`
+                      : item.id==='stafftickets' ? `${item.label} — ${badgeCount.total} unresolved${badgeCount.stuck ? `, ${badgeCount.stuck} need attention` : ''}`
+                      : item.id==='portal' ? `${item.label} — ${badgeCount.total} waiting for your confirmation`
                       : item.id==='staffworksummary' ? `${item.label} — ${[workDuty.toReview.length ? `${workDuty.toReview.length} waiting for your acknowledgement` : '', workDuty.newRemarks.length ? `${workDuty.newRemarks.length} new remark${workDuty.newRemarks.length===1?'':'s'}` : ''].filter(Boolean).join(', ')}`
                       : `${item.label} — ${badgeCount.total} pending approval${badgeCount.total===1?'':'s'}${badgeCount.stuck>0?` (${badgeCount.stuck} stuck ${S.STUCK_APPROVAL_DAYS}+ days)`:''}`}
                     // Start fetching a screen's chunk on hover/keyboard-focus/touch -- well before the
@@ -725,7 +741,8 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                 // send them, so it shows a lockout message in place of the screen rather than redirecting.
                 <>
                   <Route path="/" element={<Navigate to="/portal" replace />} />
-                  <Route path="/portal" element={<ClientGate admin={admin} email={email}><Portal /></ClientGate>} />
+                  <Route path="/portal" element={<ClientGate admin={admin} email={email}>{staffClient ? <ClientPortalHome /> : <Portal />}</ClientGate>} />
+                  {!staffClient && <>
                   <Route path="/structure" element={<ClientGate admin={admin} email={email}><ProjectStructure /></ClientGate>} />
                   {/* Added 2026-08-31: Monthly Plan and Calendar, scoped to the client's one tagged
                       project via the same visibleProjects/visibleCalendarEvents context filtering
@@ -740,6 +757,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                       one tagged project, and the screen has no edit controls at all (pure read-only
                       status cards), so no extra view-only gating was needed inside the screen itself. */}
                   <Route path="/implementation" element={<ClientGate admin={admin} email={email}><Implementation /></ClientGate>} />
+                  </>}
                   <Route path="*" element={<Navigate to="/portal" replace />} />
                 </>
               ) : (
@@ -764,6 +782,8 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/staffvisits" element={<StaffGate section="visits" admin={admin} email={email}><StaffVisits /></StaffGate>} />
                   <Route path="/staffpayrolls" element={<StaffGate section="payrolls" admin={admin} email={email}><StaffPayrolls /></StaffGate>} />
                   <Route path="/staffbilling" element={<StaffGate section="billing" admin={admin} email={email}><StaffBilling /></StaffGate>} />
+                  <Route path="/staffportal" element={S.staffAnyAccess(email, admin) ? <StaffPortal /> : <Navigate to="/dashboard" replace />} />
+                  <Route path="/stafftickets" element={S.staffAnyAccess(email, admin) ? <StaffTickets /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/staffworksummary" element={role !== 'client' && S.staffAnyAccess(email, admin) ? <StaffWorkSummary /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/staffreport" element={<StaffGate section="report" admin={admin} email={email}><StaffReport /></StaffGate>} />
                   <Route path="/projects" element={<Gate module={S.NAV_MODULE.projects} admin={admin} email={email}><ProjectMaster /></Gate>} />
@@ -810,6 +830,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   : item.id === 'communication' ? { total: pingUnread, stuck: pingUnread > 0 ? 1 : 0 }
                   : item.id === 'issues' ? { total: openIssues, stuck: openIssues > 0 ? 1 : 0 }
                   : item.id === 'staffworksummary' ? workBadge
+                  : (item.id === 'portal' && staffClient) ? ticketBadge
                   : { total: 0, stuck: 0 };
                 return (
                   <NavLink
@@ -1627,7 +1648,7 @@ export default function App() {
   // Clients keep their own rule: their one project only.
   const notifGroup: S.NotifGroup = role === 'client' ? 'clients' : 'teammates';
   const visibleNotifications = (role === 'client'
-    ? notifications.filter((n: any) => n.projectId === myProfile?.project && !String(n.type || '').startsWith('Project Termina') && n.audience !== 'admins'
+    ? notifications.filter((n: any) => !!myProfile?.project && n.projectId === myProfile.project && !String(n.type || '').startsWith('Project Termina') && n.audience !== 'admins'
         && (!n.forEmails || n.forEmails.some((e: string) => (e || '').toLowerCase() === myEmail.toLowerCase())))
     : S.crmEventReminders(admin, myEmail).concat(S.crmEventConfirmItems(admin, myEmail), S.staffAlertItems(admin, myEmail), PD.planAlertItems(admin, visibleProjects, monthlyPlan, myEmail), notifications)
         .filter((n: any) => NS.canReceive(n, { email: myEmail, admin, role, projects })))
