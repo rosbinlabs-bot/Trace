@@ -12,10 +12,10 @@ export function Count({ to }: { to: number }) {
   const [n, setN] = React.useState(() => still() ? to : 0);
   React.useEffect(() => {
     if (still()) { setN(to); return; }
-    let raf = 0; const start = performance.now();
-    const step = (now: number) => { const p = Math.max(0, Math.min(1, (now - start) / 800)); setN(Math.round(to * (1 - Math.pow(1 - p, 3)))); if (p < 1) raf = requestAnimationFrame(step); };
+    let raf = 0, start = -1; // timed from the first frame, so it cannot depend on which clock the frames use
+    const step = (now: number) => { if (start < 0) start = now; const p = Math.min(1, (now - start) / 800); setN(Math.round(to * (1 - Math.pow(1 - p, 3)))); if (p < 1) raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step);
-    const done = setTimeout(() => setN(to), 1000); // frames stop in background tabs; the true number must still show
+    const done = setTimeout(() => { cancelAnimationFrame(raf); setN(to); }, 1000); // frames stop in background tabs; the true number must still show
     return () => { cancelAnimationFrame(raf); clearTimeout(done); };
   }, [to]);
   return <>{n}</>;
