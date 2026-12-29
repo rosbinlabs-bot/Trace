@@ -71,6 +71,7 @@ const importScreen = {
   crmproposals: () => import('./screens/crm/CrmProposals'),
   crmmous: () => import('./screens/crm/CrmMous'),
   crmcalendar: () => import('./screens/crm/CrmCalendar'),
+  crmreports: () => import('./screens/crm/CrmReports'),
   staffdashboard: () => import('./screens/staffing/StaffDashboard'),
   mktdashboard: () => import('./screens/marketing/MktDashboard'),
   mktcalendar: () => import('./screens/marketing/MktCalendar'),
@@ -128,6 +129,7 @@ const CrmClients = lazy(importScreen.crmclients);
 const CrmProposals = lazy(importScreen.crmproposals);
 const CrmMous = lazy(importScreen.crmmous);
 const CrmCalendar = lazy(importScreen.crmcalendar);
+const CrmReports = lazy(importScreen.crmreports);
 const StaffDashboard = lazy(importScreen.staffdashboard);
 const StaffReports = lazy(importScreen.staffreports);
 const StaffClients = lazy(importScreen.staffclients);
@@ -495,7 +497,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
   // route guards play for capability restrictions.
   // A Staffing client's login: linked to a staffing client, not to a project.
   const staffClient: string = role === 'client' ? String(myProfile?.staffClient || '') : '';
-  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'PMS' && !S.inDept(email, admin, 'pms')) return false; if (g.group === 'Staffing') { if (['staffdashboard', 'staffreports', 'staffworksummary', 'staffportal', 'stafftickets'].includes(i.id)) return role !== 'client' && S.staffAnyAccess(email, admin); const sec = S.STAFF_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.staffCan(email, admin, sec.id, 'View'); } if (g.group === 'Marketing') { const sec = S.MKT_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.mktCan(email, admin, sec.id, 'View'); } if (g.group === 'CRM') { const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
+  const navCapFilter = (g: any) => ({ ...g, items: g.items.filter((i: any) => { if (g.group === 'PMS' && !S.inDept(email, admin, 'pms')) return false; if (g.group === 'Staffing') { if (['staffdashboard', 'staffreports', 'staffworksummary', 'staffportal', 'stafftickets'].includes(i.id)) return role !== 'client' && S.staffAnyAccess(email, admin); const sec = S.STAFF_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.staffCan(email, admin, sec.id, 'View'); } if (g.group === 'Marketing') { const sec = S.MKT_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.mktCan(email, admin, sec.id, 'View'); } if (g.group === 'CRM') { if (i.id === 'crmreports') return role !== 'client' && S.crmAnyAccess(email, admin); const sec = S.CRM_SECTIONS.find(x => x.nav === i.id); return role !== 'client' && !!sec && S.crmCan(email, admin, sec.id, 'View'); } if (i.id === 'feedback') return S.feedbackCapsFor(email, admin).view; const mod = S.NAV_MODULE[i.id]; return !mod || S.capAtLeast(S.capabilityFor(mod, email, admin), 'View'); }) });
   // Super Admin gets a 5th mobile tab (Budget) the rest of staff don't -- S.mobileNavFor picks the
   // right base list before the usual capability filter runs on top of it.
   const isSuperAdminAcct = role !== 'client' && S.isSuperAdmin(email, admin);
@@ -783,6 +785,7 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/crmproposals" element={<CrmGate section="proposals" admin={admin} email={email}><CrmProposals /></CrmGate>} />
                   <Route path="/crmmous" element={<CrmGate section="mous" admin={admin} email={email}><CrmMous /></CrmGate>} />
                   <Route path="/crmcalendar" element={<CrmGate section="calendar" admin={admin} email={email}><CrmCalendar /></CrmGate>} />
+                  <Route path="/crmreports" element={S.crmAnyAccess(email, admin) ? <CrmReports /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/mktdashboard" element={role !== 'client' && S.mktCan(email, admin, 'dashboard', 'View') ? <MktDashboard /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/mktcalendar" element={role !== 'client' && S.mktCan(email, admin, 'calendar', 'View') ? <MktCalendar /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/mktads" element={role !== 'client' && S.mktCan(email, admin, 'ads', 'View') ? <MktAds /> : <Navigate to="/dashboard" replace />} />

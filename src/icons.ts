@@ -49,6 +49,7 @@ export const ICON_PATHS = {
   crmclients: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/>',
   crmproposals: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   crmmous: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 15l2 2 4-4"/>',
+  crmreports: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M8 16v-3M12 16V9M16 16v-5"/>',
   crmcalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   mktcalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h3"/>',
   mktads: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',

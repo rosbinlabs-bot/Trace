@@ -23,28 +23,28 @@ const chartTooltipStyle = { fontSize: 12, borderRadius: 8, border: '1px solid #e
 
 // Vertical bar chart, one or more series over a categorical x-axis -- monthly trend buckets, status
 // mixes, per-department comparisons. `bars` = [{key, color, name?}].
-export const BarChartMini = ({data, xKey, bars, height=220}: any) => (
+export const BarChartMini = ({data, xKey, bars, height=220, stacked, format}: any) => (
   <ResponsiveContainer width="100%" height={height}>
     <BarChart data={data} margin={{top:6, right:10, left:-16, bottom:0}}>
       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false}/>
       <XAxis dataKey={xKey} tick={chartAxisTick} tickLine={false} axisLine={{stroke:'#e2e8f0'}}/>
-      <YAxis tick={chartAxisTick} tickLine={false} axisLine={false} allowDecimals={false}/>
-      <Tooltip contentStyle={chartTooltipStyle}/>
+      <YAxis tick={chartAxisTick} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={format} width={format?72:60}/>
+      <Tooltip contentStyle={chartTooltipStyle} formatter={format}/>
       {bars.length>1 && <Legend wrapperStyle={{fontSize:11}}/>}
-      {bars.map((b:any)=><Bar key={b.key} dataKey={b.key} name={b.name||b.key} fill={b.color} radius={[4,4,0,0]} maxBarSize={38}/>)}
+      {bars.map((b:any)=><Bar key={b.key} dataKey={b.key} name={b.name||b.key} fill={b.color} stackId={stacked?'s':undefined} stroke={stacked?'#fff':undefined} radius={stacked?0:[4,4,0,0]} maxBarSize={38}/>)}
     </BarChart>
   </ResponsiveContainer>
 );
 
 // Horizontal bar chart -- ranked lists (top clients by revenue, overdue count by project, headroom
 // by person) where the category label is too long to sit under a vertical bar.
-export const HBarChartMini = ({data, xKey, barKey, color='#3b5bdb', height, name}: any) => (
+export const HBarChartMini = ({data, xKey, barKey, color='#3b5bdb', height, name, format}: any) => (
   <ResponsiveContainer width="100%" height={height || Math.max(140, data.length*36)}>
     <BarChart data={data} layout="vertical" margin={{top:4, right:28, left:8, bottom:0}}>
       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false}/>
-      <XAxis type="number" tick={chartAxisTick} tickLine={false} axisLine={{stroke:'#e2e8f0'}} allowDecimals={false}/>
+      <XAxis type="number" tick={chartAxisTick} tickLine={false} axisLine={{stroke:'#e2e8f0'}} allowDecimals={false} tickFormatter={format}/>
       <YAxis type="category" dataKey={xKey} tick={chartAxisTick} tickLine={false} axisLine={false} width={130}/>
-      <Tooltip contentStyle={chartTooltipStyle}/>
+      <Tooltip contentStyle={chartTooltipStyle} formatter={format}/>
       <Bar dataKey={barKey} name={name||barKey} fill={color} radius={[0,4,4,0]} maxBarSize={22}/>
     </BarChart>
   </ResponsiveContainer>

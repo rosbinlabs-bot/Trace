@@ -1614,6 +1614,7 @@ export const NAV = [
     { id:'crmproposals', label:'Proposals' },
     { id:'crmmous', label:'MoU' },
     { id:'crmcalendar', label:'CRM Calendar' },
+    { id:'crmreports', label:'CRM Reports' },
   ]},
   { group:'PMS', items:[
     { id:'dashboard', label:'Dashboard' },
@@ -1739,6 +1740,7 @@ export const NAV_MODULE: any = {
   crmproposals: null,
   crmmous: null,
   crmcalendar: null,
+  crmreports: null,
   mktdashboard: null, mktcalendar: null, mktads: null, mktleads: null, mktinbox: null,
   staffdashboard: null,
   staffreport: null,
