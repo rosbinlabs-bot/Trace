@@ -73,6 +73,10 @@ const importScreen = {
   crmcalendar: () => import('./screens/crm/CrmCalendar'),
   staffdashboard: () => import('./screens/staffing/StaffDashboard'),
   mktdashboard: () => import('./screens/marketing/MktDashboard'),
+  mktcalendar: () => import('./screens/marketing/MktCalendar'),
+  mktads: () => import('./screens/marketing/MktAds'),
+  mktleads: () => import('./screens/marketing/MktLeads'),
+  mktinbox: () => import('./screens/marketing/MktInbox'),
   staffreports: () => import('./screens/staffing/StaffReports'),
   staffclients: () => import('./screens/staffing/StaffClients'),
   staffonboarding: () => import('./screens/staffing/StaffOnboarding'),
@@ -89,6 +93,10 @@ const importScreen = {
 const SuperAdminPanel = lazy(() => import('./screens/SuperAdminPanel'));
 const Dashboard = lazy(importScreen.dashboard);
 const MktDashboard = lazy(importScreen.mktdashboard);
+const MktCalendar = lazy(importScreen.mktcalendar);
+const MktAds = lazy(importScreen.mktads);
+const MktLeads = lazy(importScreen.mktleads);
+const MktInbox = lazy(importScreen.mktinbox);
 const ProjectMaster = lazy(importScreen.projects);
 const ProjectStructure = lazy(importScreen.structure);
 const Phases = lazy(importScreen.phases);
@@ -776,6 +784,10 @@ function Shell({ email, myProfile, onSignOut, inactivityDays }: { email: string;
                   <Route path="/crmmous" element={<CrmGate section="mous" admin={admin} email={email}><CrmMous /></CrmGate>} />
                   <Route path="/crmcalendar" element={<CrmGate section="calendar" admin={admin} email={email}><CrmCalendar /></CrmGate>} />
                   <Route path="/mktdashboard" element={role !== 'client' && S.mktCan(email, admin, 'dashboard', 'View') ? <MktDashboard /> : <Navigate to="/dashboard" replace />} />
+                  <Route path="/mktcalendar" element={role !== 'client' && S.mktCan(email, admin, 'calendar', 'View') ? <MktCalendar /> : <Navigate to="/dashboard" replace />} />
+                  <Route path="/mktads" element={role !== 'client' && S.mktCan(email, admin, 'ads', 'View') ? <MktAds /> : <Navigate to="/dashboard" replace />} />
+                  <Route path="/mktleads" element={role !== 'client' && S.mktCan(email, admin, 'leads', 'View') ? <MktLeads /> : <Navigate to="/dashboard" replace />} />
+                  <Route path="/mktinbox" element={role !== 'client' && S.mktCan(email, admin, 'inbox', 'View') ? <MktInbox /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/staffreports" element={S.staffAnyAccess(email, admin) ? <StaffReports /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/staffdashboard" element={S.staffAnyAccess(email, admin) ? <StaffDashboard /> : <Navigate to="/dashboard" replace />} />
                   <Route path="/staffclients" element={<StaffGate section="clients" admin={admin} email={email}><StaffClients /></StaffGate>} />

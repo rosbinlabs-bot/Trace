@@ -109,3 +109,53 @@ export function SortTable<T>({ cols, rows, start, rowKey, limit, empty = 'Nothin
       {!!limit && rows.length > limit && <button type="button" onClick={() => setAll(!all)} className="mt-3 text-xs font-medium text-indigo-600 hover:underline">{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
     </div>);
 }
+
+export const Hero = ({ title, note, badge, children }: { title: string; note: React.ReactNode; badge?: React.ReactNode; children?: React.ReactNode }) => (
+  <div className="cp-in relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-800 text-white p-5 sm:p-6">
+    <div aria-hidden className="absolute -top-24 -right-16 w-72 h-72 rounded-full bg-fuchsia-500/20 blur-3xl" />
+    <div className="relative flex flex-wrap items-start justify-between gap-4">
+      <div><h1 className="text-xl sm:text-2xl font-semibold">{title}</h1><p className="text-sm text-white/70 mt-1">{note}</p>{badge}</div>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  </div>);
+
+export const Stat = ({ label, value, change, i = 0, children }: { label: string; value: React.ReactNode; change?: React.ReactNode; i?: number; children?: React.ReactNode }) => (
+  <div style={{ animationDelay: `${i * 60}ms` }} className="cp-in rounded-2xl border border-slate-200/70 bg-white shadow-sm overflow-hidden">
+    <div className="px-4 py-3"><div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-500">{label}</span>{change}</div>
+      <div className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums text-slate-900 mt-1">{value}</div></div>
+    {children}
+  </div>);
+
+export const Problem = ({ children }: { children: React.ReactNode }) => <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{children}</div>;
+export const Nothing = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <div className="py-10 text-center"><p className="text-sm font-semibold text-slate-700">{title}</p><p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">{children}</p></div>);
+
+export const NoBrand = () => <Panel title="No brand assigned yet"><p className="text-sm text-slate-500">You are in Marketing but no brand is assigned to you. Ask an administrator to tick HSJB or TEEMAR for you under Administration, Roles &amp; Permissions, Marketing, Permissions.</p></Panel>;
+
+export function BrandPick({ mine, value, onChange }: { mine: string[]; value: string; onChange: (v: string) => void }) {
+  return mine.length > 1 ? <Segments dark label="Brand" value={value} onChange={onChange} options={[{ id: 'all', name: 'Both' }, ...mine.map(id => ({ id, name: brandName(id) }))]} />
+    : <span className="self-center text-sm font-medium">{brandName(mine[0])}</span>;
+}
+
+// The signed-in person's brands and rights on a Marketing page.
+export function useMkt(section: string) {
+  const { admin } = React.useContext(S.AdminDataContext);
+  const { email } = React.useContext(S.CurrentUserContext) as any;
+  return { mine: S.mktBrands(email, admin), edit: S.mktCan(email, admin, section, 'Edit'), full: S.mktCan(email, admin, section, 'Full') };
+}
+
+// One value per day. Separate charts for separate units, never two scales on one.
+export function DayBars({ rows, color, format }: { rows: { date: string; value: number }[]; color: string; format: (n: number) => string }) {
+  const top = Math.max(1, ...rows.map(r => r.value));
+  const [at, setAt] = React.useState<number | null>(null);
+  const hit = at === null ? null : rows[at];
+  return (
+    <div>
+      <p className="text-xs text-slate-500 h-4 mb-2 tabular-nums">{hit ? <>{day(hit.date)}: <b className="text-slate-800">{format(hit.value)}</b></> : <>Highest day: {format(Math.max(0, ...rows.map(r => r.value)))}</>}</p>
+      <div className="flex items-end gap-px h-32 border-b border-slate-200" onPointerLeave={() => setAt(null)}>{rows.map((r, i) => (
+        <div key={r.date} onPointerEnter={() => setAt(i)} className="flex-1 h-full flex items-end">
+          <div className="w-full rounded-t" style={{ height: `${r.value / top * 100}%`, minHeight: r.value ? 2 : 0, background: color, opacity: at === null || at === i ? 1 : .45 }} />
+        </div>))}</div>
+      <div className="flex justify-between mt-1.5 text-[10px] text-slate-400"><span>{day(rows[0].date)}</span><span>{day(rows[rows.length - 1].date)}</span></div>
+    </div>);
+}

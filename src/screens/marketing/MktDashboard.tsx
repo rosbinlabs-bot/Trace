@@ -2,9 +2,11 @@ import React from 'react';
 import * as S from '../../shared';
 import * as M from '../../marketing';
 import { Donut } from '../mywork/Charts';
-import { Panel, Segments, Change, Spark, AreaChart, WeekBars, SortTable, num, short, day, brandName, channel, type Col } from './MktParts';
+import * as D from '../../mktData';
+import MktConnect from './MktConnect';
+import { Panel, Segments, Problem, NoBrand, useMkt, Change, Spark, AreaChart, WeekBars, SortTable, num, short, day, brandName, channel, type Col } from './MktParts';
 
-// Marketing results dashboard. Stage 1a shows made-up figures (marketing.sampleData) until Meta is connected.
+// Marketing results dashboard. Shows stored Meta figures; until there are any, clearly labelled sample figures.
 const PERIODS = [7, 30, 90].map(p => ({ id: p, name: `${p} days` }));
 const METRICS: { id: keyof M.Totals; label: string; color: string }[] = [{ id: 'followers', label: 'Followers', color: '#4f46e5' }, { id: 'reach', label: 'Reach', color: '#0891b2' }, { id: 'engagement', label: 'Engagement', color: '#059669' }, { id: 'posts', label: 'Posts published', color: '#d97706' }];
 type PostRow = ReturnType<typeof M.postsIn>[number];
@@ -14,18 +16,33 @@ const RateBar = ({ v, top }: { v: number | null; top: number }) => v === null ? 
   <span className="inline-flex items-center gap-2 justify-end"><span className="hidden sm:block w-16 h-1.5 rounded-full bg-slate-100 overflow-hidden"><span className="block h-full rounded-full bg-indigo-500" style={{ width: `${v / (top || 1) * 100}%` }} /></span><b className="w-10">{v}%</b></span>);
 
 export default function MktDashboard() {
-  const { admin } = React.useContext(S.AdminDataContext);
-  const { email } = React.useContext(S.CurrentUserContext) as any;
-  const mine = S.mktBrands(email, admin);
+  const { mine, full } = useMkt('dashboard');
+  const live = D.useLoad(async () => {
+    const since = M.addDays(S.TODAY_ISO, -180);
+    const [days, posts, log] = await Promise.all([
+      D.rows<M.DailyRec>('mkt_daily', q => q.gte('date', since).order('date')),
+      D.rows<M.Post>('mkt_posts', q => q.gte('date', since).order('date', { ascending: false })),
+      D.rows('mkt_sync_log'),
+    ]);
+    return { days, posts, log };
+  });
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState('');
+  const [connect, setConnect] = React.useState(false);
+  const refresh = async () => {
+    setBusy(true); setFailed('');
+    try { await D.call('mkt-sync', { action: 'sync' }); await live.reload(); } catch (e: any) { setFailed(e.message); }
+    setBusy(false);
+  };
   const [brand, setBrand] = React.useState('all');
   const [period, setPeriod] = React.useState(30);
   const [metric, setMetric] = React.useState<'reach' | 'engagement'>('reach');
   const [only, setOnly] = React.useState('all');
   const brands = mine.includes(brand) ? [brand] : mine;
-  const data = React.useMemo(() => M.sampleData(S.TODAY_ISO), []);
+  const real = !!live.data?.days.some(r => mine.includes(r.brand));
+  const data = React.useMemo(() => real ? M.liveData(live.data!.days, live.data!.posts) : M.sampleData(S.TODAY_ISO), [real, live.data]);
 
-  if (!mine.length) return (
-    <Panel title="No brand assigned yet"><p className="text-sm text-slate-500">You are in Marketing but no brand is assigned to you. Ask an administrator to tick HSJB or TEEMAR for you under Administration, Roles &amp; Permissions, Marketing, Permissions.</p></Panel>);
+  if (!mine.length) return <NoBrand />;
 
   const s = M.summarize(data, brands, period, S.TODAY_ISO);
   const trends = M.daily(data, brands, period, S.TODAY_ISO);
@@ -36,6 +53,8 @@ export default function MktDashboard() {
   const byChannel = M.CHANNELS.map(c => ({ label: c.name, color: c.color, value: accounts.filter(a => a.channel === c.id).reduce((x, a) => x + a.reach, 0) }));
   const reachTotal = byChannel.reduce((a, p) => a + p.value, 0);
   const topRate = Math.max(1, ...posts.map(p => p.rate || 0)), topAccRate = Math.max(1, ...accounts.map(a => a.rate || 0));
+  const log = (live.data?.log || []).filter((l: any) => brands.includes(l.brand));
+  const synced = log.map((l: any) => l.ran_at).sort().pop();
   const reachNote = s.change.reach === null ? 'No earlier period to compare with yet.' : s.change.reach === 0 ? `Reach is level with the ${period} days before.` : `Reach is ${s.change.reach > 0 ? 'up' : 'down'} ${Math.abs(s.change.reach)}% on the ${period} days before.`;
 
   const accountCols: Col<M.Account>[] = [
@@ -65,15 +84,23 @@ export default function MktDashboard() {
           <div>
             <h1 className="text-xl sm:text-2xl font-semibold">Marketing results</h1>
             <p className="text-sm text-white/70 mt-1">{reachNote}</p>
-            <span className="inline-block mt-3 rounded-full bg-amber-300 text-amber-950 text-[11px] font-semibold px-2.5 py-1">Sample figures: Meta is not connected yet</span>
+            {live.loading ? null : real
+              ? <span className="inline-block mt-3 rounded-full bg-white/15 text-[11px] font-medium px-2.5 py-1">{synced ? `Updated ${new Date(synced).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Live figures'}</span>
+              : <span className="inline-block mt-3 rounded-full bg-amber-300 text-amber-950 text-[11px] font-semibold px-2.5 py-1">Sample figures: no Meta figures yet</span>}
           </div>
           <div className="flex flex-wrap gap-2">
             {mine.length > 1 ? <Segments dark label="Brand" value={brand} onChange={setBrand} options={[{ id: 'all', name: 'Both' }, ...mine.map(id => ({ id, name: brandName(id) }))]} />
               : <span className="self-center text-sm font-medium">{brandName(mine[0])}</span>}
             <Segments dark label="Period" value={period} onChange={setPeriod} options={PERIODS} />
+            <button type="button" disabled={busy} onClick={refresh} className="text-xs font-medium rounded-xl bg-white/10 hover:bg-white/20 px-3 py-2 disabled:opacity-60">{busy ? 'Refreshing…' : 'Refresh from Meta'}</button>
+            {full && <button type="button" aria-expanded={connect} onClick={() => setConnect(!connect)} className="text-xs font-semibold rounded-xl bg-white text-slate-900 px-3 py-2">Accounts</button>}
           </div>
         </div>
       </div>
+
+      {(failed || live.error) && <Problem>{failed || live.error}</Problem>}
+      {log.filter((l: any) => !l.ok).map((l: any) => <Problem key={l.brand}><b>{brandName(l.brand)}:</b> some figures could not be read. {l.note}</Problem>)}
+      {connect && <MktConnect brands={mine} />}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {METRICS.map((m, i) => (

@@ -99,3 +99,81 @@ export function byWeekday(data: MktData, brands: string[], days: number, today: 
 
 export const postsIn = (data: MktData, brands: string[], days: number, today: string) =>
   data.posts.filter(p => brands.includes(p.brand) && inPeriod(p.date, days, today)).map(p => ({ ...p, rate: rate(p.engagement, p.reach) }));
+
+// ---------- Live figures ----------
+export type DailyRec = { brand: string; channel: Channel; date: string; followers: number | null; reach: number | null; engagement: number | null };
+// Stored figures can have gaps. Followers are a level, so the last known count carries forward.
+export function liveData(daily: DailyRec[], posts: Post[]): MktData {
+  const last: Record<string, number> = {};
+  const days = [...daily].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).map(r => {
+    const k = r.brand + r.channel;
+    if (r.followers != null) last[k] = r.followers;
+    return { brand: r.brand, channel: r.channel, date: r.date, followers: last[k] || 0, reach: r.reach || 0, engagement: r.engagement || 0 };
+  });
+  return { days, posts };
+}
+
+// ---------- Ad results ----------
+export type AdRow = { brand: string; campaign_id: string; campaign: string; date: string; spend: number; impressions: number; reach: number; clicks: number; leads: number };
+export type AdTotals = { spend: number; impressions: number; clicks: number; leads: number; costPerLead: number | null; ctr: number | null };
+const adTotals = (rows: AdRow[]): AdTotals => {
+  const sum = (k: 'spend' | 'impressions' | 'clicks' | 'leads') => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+  const spend = Math.round(sum('spend') * 100) / 100, impressions = sum('impressions'), clicks = sum('clicks'), leads = sum('leads');
+  return { spend, impressions, clicks, leads, costPerLead: leads ? Math.round(spend / leads) : null, ctr: impressions ? Math.round(clicks / impressions * 10000) / 100 : null };
+};
+export function adSummary(rows: AdRow[], brands: string[], days: number, today: string) {
+  const mine = rows.filter(r => brands.includes(r.brand) && inPeriod(r.date, days, today));
+  const prevEnd = addDays(today, -days);
+  const prev = rows.filter(r => brands.includes(r.brand) && inPeriod(r.date, days, prevEnd));
+  const now = adTotals(mine), before = adTotals(prev);
+  const by = new Map<string, AdRow[]>();
+  mine.forEach(r => { const k = `${r.brand}|${r.campaign_id}`; by.set(k, [...(by.get(k) || []), r]); });
+  return {
+    now,
+    change: { spend: pct(now.spend, before.spend), leads: pct(now.leads, before.leads), costPerLead: pct(now.costPerLead || 0, before.costPerLead || 0), ctr: pct(now.ctr || 0, before.ctr || 0) },
+    campaigns: [...by.entries()].map(([key, list]) => ({ key, brand: list[0].brand, campaign: list[0].campaign, ...adTotals(list) })),
+    series: Array.from({ length: days }, (_, i) => { const date = addDays(today, -(days - 1 - i)); const on = mine.filter(r => r.date === date); return { date, spend: adTotals(on).spend, leads: adTotals(on).leads }; }),
+  };
+}
+
+// ---------- Content calendar ----------
+export type PostStatus = 'draft' | 'pending' | 'approved' | 'publishing' | 'published' | 'failed';
+export type Planned = { id?: string; brand: string; channels: Channel[]; caption: string; media_url: string | null; publish_at: string; status: PostStatus; created_by?: string; approved_by?: string | null; error?: string | null };
+export const STATUS: Record<PostStatus, { name: string; tone: string }> = {
+  draft: { name: 'Draft', tone: 'bg-slate-100 text-slate-700' }, pending: { name: 'Waiting for approval', tone: 'bg-amber-100 text-amber-800' },
+  approved: { name: 'Approved', tone: 'bg-indigo-100 text-indigo-800' }, publishing: { name: 'Publishing', tone: 'bg-sky-100 text-sky-800' },
+  published: { name: 'Published', tone: 'bg-emerald-100 text-emerald-800' }, failed: { name: 'Failed', tone: 'bg-red-100 text-red-800' },
+};
+// What stops this post from being saved with the given status, or '' when it is fine.
+export function checkPost(p: Planned, status: PostStatus, now: number): string {
+  if (!p.channels.length) return 'Choose Facebook, Instagram or both.';
+  if (!p.publish_at || Number.isNaN(Date.parse(p.publish_at))) return 'Choose the date and time.';
+  if (status === 'draft') return '';
+  if (!p.caption.trim() && !p.media_url) return 'Write the text or add a picture.';
+  if (p.channels.includes('instagram') && !p.media_url) return 'Instagram needs a picture.';
+  if (p.channels.includes('instagram') && p.caption.length > 2200) return 'Instagram allows up to 2,200 characters.';
+  if (Date.parse(p.publish_at) < now - 60000) return 'That time has already passed.';
+  return '';
+}
+// The month as whole weeks, Monday first. ym is 'YYYY-MM'.
+export function monthGrid(ym: string): string[][] {
+  const first = `${ym}-01`;
+  const start = addDays(first, -((new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const weeks: string[][] = [];
+  for (let d = start; !weeks.length || d.slice(0, 7) === ym; d = addDays(d, 7)) weeks.push(Array.from({ length: 7 }, (_, i) => addDays(d, i)));
+  return weeks;
+}
+
+// ---------- WhatsApp chats ----------
+export type Msg = { id: string; brand: string; contact: string; contact_name: string | null; direction: 'in' | 'out'; body: string | null; status: string | null; at: string; sent_by?: string | null };
+export type Thread = { key: string; brand: string; contact: string; name: string; messages: Msg[]; last: Msg; waiting: boolean; canReply: boolean };
+// WhatsApp allows a free reply only within 24 hours of the customer's last message.
+export function threads(msgs: Msg[], now: number): Thread[] {
+  const by = new Map<string, Msg[]>();
+  [...msgs].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).forEach(m => { const k = `${m.brand}|${m.contact}`; by.set(k, [...(by.get(k) || []), m]); });
+  return [...by.entries()].map(([key, list]) => {
+    const last = list[list.length - 1], lastIn = [...list].reverse().find(m => m.direction === 'in');
+    return { key, brand: last.brand, contact: last.contact, name: list.map(m => m.contact_name).filter(Boolean).pop() || `+${last.contact}`, messages: list, last,
+      waiting: last.direction === 'in', canReply: !!lastIn && now - Date.parse(lastIn.at) < 24 * 3600000 };
+  }).sort((a, b) => Date.parse(b.last.at) - Date.parse(a.last.at));
+}

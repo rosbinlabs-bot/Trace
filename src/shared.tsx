@@ -795,7 +795,15 @@ export const crmSectionOfKey = (key: string) => key === 'crm:locations' ? 'leads
 // Closed to everyone but Super Admin until the person is mapped to the Marketing department.
 export const MKT_ACCESS_KEY = 'mktAccess';
 export const BRANDS: { id: string; name: string }[] = [{ id: 'hsjb', name: 'HSJB' }, { id: 'teemar', name: 'TEEMAR' }];
-export const MKT_SECTIONS: { id: string; label: string; nav: string }[] = [{ id: 'dashboard', label: 'Results Dashboard', nav: 'mktdashboard' }];
+export const MKT_SECTIONS: { id: string; label: string; nav: string }[] = [
+  { id: 'dashboard', label: 'Results Dashboard', nav: 'mktdashboard' },
+  { id: 'calendar', label: 'Content Calendar', nav: 'mktcalendar' },
+  { id: 'ads', label: 'Ad Reports', nav: 'mktads' },
+  { id: 'leads', label: 'Leads', nav: 'mktleads' },
+  { id: 'inbox', label: 'WhatsApp Inbox', nav: 'mktinbox' },
+];
+// Without a saved permission table, L1 and L2 have everything; others draft posts and answer chats but don't see ad spend. Mirrors app_mkt_rank() in SQL.
+export const MKT_DEFAULT: Record<string, string> = { dashboard: 'View', calendar: 'Edit', ads: 'None', leads: 'View', inbox: 'Edit' };
 export const mktRules = (admin: any): CrmRule[] => Array.isArray(admin?.[MKT_ACCESS_KEY]?.rules) ? admin[MKT_ACCESS_KEY].rules : [];
 export const mktRight = (email: string, admin: any, section: string): string => {
   const u = crmUser(email, admin); if (!u) return 'None';
@@ -804,8 +812,8 @@ export const mktRight = (email: string, admin: any, section: string): string => 
   const ov = deptOverrideOf(u, admin, 'marketing'); if (ov) return CRM_RIGHTS[CRM_RIGHT_RANK[ov.rights?.[section] || 'None'] || 0];
   const des = String(u.designation || '').trim().toLowerCase();
   const lvl = deptLevelOf(u, admin, 'marketing') || u.level || designationHierarchyLevel(u.designation, admin) || '';
-  // Until a permission table is saved: L1 and L2 have everything, other mapped people can view.
-  if (!Array.isArray(admin?.[MKT_ACCESS_KEY]?.rules)) return lvl === 'L1' || lvl === 'L2' ? 'Full' : 'View';
+  // Until a permission table is saved, the defaults above apply.
+  if (!Array.isArray(admin?.[MKT_ACCESS_KEY]?.rules)) return lvl === 'L1' || lvl === 'L2' ? 'Full' : MKT_DEFAULT[section] || 'None';
   let best = 0;
   mktRules(admin).filter(r => r.kind === 'designation' ? String(r.name || '').trim().toLowerCase() === des : r.name === lvl)
     .forEach(r => { best = Math.max(best, CRM_RIGHT_RANK[r.rights?.[section] || 'None'] || 0); });
@@ -1646,6 +1654,10 @@ export const NAV = [
   ]},
   { group:'Marketing', items:[
     { id:'mktdashboard', label:'Results Dashboard' },
+    { id:'mktcalendar', label:'Content Calendar' },
+    { id:'mktads', label:'Ad Reports' },
+    { id:'mktleads', label:'Leads' },
+    { id:'mktinbox', label:'WhatsApp Inbox' },
   ]},
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
@@ -1727,7 +1739,7 @@ export const NAV_MODULE: any = {
   crmproposals: null,
   crmmous: null,
   crmcalendar: null,
-  mktdashboard: null,
+  mktdashboard: null, mktcalendar: null, mktads: null, mktleads: null, mktinbox: null,
   staffdashboard: null,
   staffreport: null,
   staffworksummary: null,

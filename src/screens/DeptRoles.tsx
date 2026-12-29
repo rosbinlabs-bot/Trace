@@ -255,10 +255,10 @@ function MktPermPane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
   const members = users.filter(u => S.inDept(u.email, viewAdmin, d.id) && !S.isSuperAdmin(u.email, admin));
   const list = S.deptDesignations(admin, d);
   const rowOf = (n: string) => rules.find(r => r.kind === 'designation' && lc(r.name) === lc(n));
-  const levelDefault = (u: any) => ['L1', 'L2'].includes(S.deptLevelOf(u, viewAdmin, d.id) || u.level || '') ? 'Full' : 'View';
+  const isHead = (u: any) => ['L1', 'L2'].includes(S.deptLevelOf(u, viewAdmin, d.id) || u.level || '');
   // What a designation gets before the table is first saved, so that saving one cell does not take rights from the other rows.
-  const fallback = (n: string) => members.some(u => lc(u.designation) === lc(n) && levelDefault(u) === 'Full') ? 'Full' : 'View';
-  const rightsOf = (n: string, sec: string) => saved ? (rowOf(n)?.rights?.[sec] || 'None') : fallback(n);
+  const fallback = (n: string, sec: string) => members.some(u => lc(u.designation) === lc(n) && isHead(u)) ? 'Full' : S.MKT_DEFAULT[sec] || 'None';
+  const rightsOf = (n: string, sec: string) => saved ? (rowOf(n)?.rights?.[sec] || 'None') : fallback(n, sec);
   const setRight = (name: string, sec: string, right: string) => {
     if (!canEdit) return;
     const next = list.map(n => ({ kind: 'designation' as const, name: n, push: false, rights: Object.fromEntries(S.MKT_SECTIONS.map(x => [x.id, n === name && x.id === sec ? right : rightsOf(n, x.id)])) }));
@@ -273,7 +273,7 @@ function MktPermPane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
   return (<>
     <S.Card className="p-4 overflow-x-auto">
       <div className="font-semibold text-slate-800 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> {d.name} permissions</div>
-      <div className="text-xs text-slate-400 mt-0.5 mb-3">Super Admin always has full rights. None hides the page, View reads, Edit adds and changes, Full also deletes.{!saved && ' Until you change something here, L1 and L2 have Full and other people in Marketing have View.'}</div>
+      <div className="text-xs text-slate-400 mt-0.5 mb-3">Super Admin always has full rights. None hides the page, View reads, Edit adds and changes, Full also deletes.{!saved && ' Until you change something here, L1 and L2 have Full. Others view results and leads, draft posts and answer chats, but do not see ad reports.'}</div>
       <table className="w-full text-sm"><thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Designation</S.Th>{S.MKT_SECTIONS.map(x => <S.Th key={x.id}>{x.label}</S.Th>)}</tr></thead>
         <tbody className="divide-y divide-slate-100">
           {list.map(n => <tr key={n}><S.Td className="font-medium">{n}</S.Td>{S.MKT_SECTIONS.map(x => <S.Td key={x.id}><select aria-label={`${n}: ${x.label}`} disabled={!canEdit} value={rightsOf(n, x.id)} onChange={e => setRight(n, x.id, e.target.value)} className={chip}>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></S.Td>)}</tr>)}
