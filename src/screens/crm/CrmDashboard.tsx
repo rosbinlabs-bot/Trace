@@ -4,7 +4,8 @@ import * as S from '../../shared';
 import * as C from '../../crm';
 import * as P from '../../products';
 import { crmReminders, missingKeyAccounts } from '../../crmReminders';
-import { MiniTiles, Pill, fmtMoney, fmtDate, useStore, useLeadSync } from './CrmKit';
+import ServiceSummary from './ServiceSummary';
+import { Pill, fmtMoney, fmtDate, useStore, useLeadSync } from './CrmKit';
 
 const dayDiff = (a: string, b: string) => Math.round((+new Date(a) - +new Date(b)) / 86400000);
 // One calm blue family plus greys, to match the other CRM pages.
@@ -92,6 +93,8 @@ export default function CrmDashboard() {
   const today = S.TODAY_ISO;
   const hasProject = (o: any) => o.projectId && (projects || []).some((p: any) => p.id === o.projectId);
 
+  const products = React.useMemo<P.Product[]>(() => Array.isArray(adminData?.[P.PRODUCTS_KEY]) ? adminData[P.PRODUCTS_KEY] : [], [adminData]);
+
   const open = opps.filter(C.openOpp), mouDeals = opps.filter(o => o.stage === 'MoU'), won = opps.filter(o => o.stage === 'Won'), lost = opps.filter(o => o.stage === 'Lost');
   const qualified = leads.filter(l => l.stage === 'Qualified').length;
   const closed = won.length + lost.length;
@@ -124,14 +127,7 @@ export default function CrmDashboard() {
           {months.map(m => <option key={m} value={m}>{label(m)}</option>)}
         </select>
       </div>
-      <MiniTiles tiles={[
-        { l: 'Leads', v: String(leads.length), bar: 'bg-slate-300', sub: `${qualified} qualified${leads.length ? ` (${Math.round(qualified / leads.length * 100)}%)` : ''}` },
-        { l: 'Open deals', v: String(open.length), bar: 'bg-blue-400', sub: `Total value ${fmtMoney(sum(open))}` },
-        { l: 'MoU value', v: fmtMoney(sum(mouDeals)), bar: 'bg-violet-400', sub: `${mouDeals.length} deal(s) at MoU stage` },
-        { l: 'Won deals', v: String(won.length), bar: 'bg-emerald-500', sub: closed ? `Win rate ${Math.round(won.length / closed * 100)}%` : 'No closed deals yet' },
-        { l: 'Won value', v: fmtMoney(sum(won)), bar: 'bg-emerald-400', sub: `${won.length} won` },
-        { l: 'Missing key accounts', v: String(noKey.length), bar: noKey.length ? 'bg-red-400' : 'bg-slate-300', sub: noKey.length ? noKey.slice(0, 4).map(c => c.name).join(', ') : 'Every won client has one' },
-      ]} />
+      <ServiceSummary leads={leads} opps={opps} products={products} right={noKey.length > 0 && <span title={noKey.slice(0, 6).map(c => c.name).join(', ')} className="text-[11px] px-2 py-0.5 rounded-full bg-red-50 text-red-600">{noKey.length} won client{noKey.length === 1 ? '' : 's'} without a key account manager</span>} />
 
       <div className="grid lg:grid-cols-5 gap-3 mb-3">
         <Panel i={0} className="lg:col-span-3" title="Sales funnel" sub={funnelView === 'total' ? 'Cumulative: everything that reached each step' : 'Where things stand right now'}
