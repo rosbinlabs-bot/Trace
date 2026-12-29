@@ -28,3 +28,22 @@ describe('marketing figures', () => {
     expect(x.top.length).toBe(5);
   });
 });
+
+describe('marketing breakdowns', () => {
+  it('gives one row per brand and channel with its own figures', () => {
+    const rows = M.accounts(data, ['hsjb', 'teemar'], 2, '2026-01-12');
+    expect(rows.map((r) => [r.brand, r.channel, r.reach, r.followers])).toEqual([['hsjb', 'facebook', 150, 120], ['teemar', 'facebook', 999, 999]]);
+    expect(rows[0].trend).toEqual([70, 80]);
+  });
+  it('gives daily totals for the chosen brands only', () => {
+    expect(M.daily(data, ['hsjb'], 2, '2026-01-12')).toEqual({ followers: [110, 120], reach: [70, 80], engagement: [1, 1], posts: [1, 1] });
+  });
+  it('averages post engagement by weekday', () => {
+    const w = M.byWeekday(data, ['hsjb'], 2, '2026-01-12'); // 11 Jan 2026 is a Sunday
+    expect(w.find((x) => x.day === 'Sun')).toEqual({ day: 'Sun', posts: 1, average: 5 });
+    expect(w.find((x) => x.day === 'Mon')).toEqual({ day: 'Mon', posts: 1, average: 9 });
+  });
+  it('has no rate when nothing was reached', () => {
+    expect([M.rate(5, 0), M.rate(9, 200)]).toEqual([null, 4.5]);
+  });
+});
