@@ -19,6 +19,7 @@ export default function PortalView({ data, tickets, ticketError, email, admin, p
   const today = S.TODAY_ISO;
   const locked = preview || viewOnly; // no changes from this screen
   const c = data.client;
+  const canRaise = !preview || S.isSuperAdmin(email, admin); // only the client or a Super Admin raises complaints
   const [tab, setTab] = React.useState(initialTab || 'Overview');
   const [open, setOpen] = React.useState(''); const [raising, setRaising] = React.useState<string | null>(null);
   const [month, setMonth] = React.useState(''); const [why, setWhy] = React.useState(false);
@@ -53,7 +54,7 @@ export default function PortalView({ data, tickets, ticketError, email, admin, p
       <div className="text-[11px] text-slate-500 flex items-center justify-between">{sub}<span className="text-brand-600 opacity-0 group-hover:opacity-100 transition">View →</span></div>
     </button>);
   const picked = history.find(h => h.m === month) || history[0];
-  const raiseLabel = preview ? 'Raise for this client' : 'Raise a ticket';
+  const raiseLabel = 'Raise Complaint';
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -65,7 +66,7 @@ export default function PortalView({ data, tickets, ticketError, email, admin, p
             <h2 className="text-2xl sm:text-3xl font-semibold mt-1">{c.name}</h2>
             <p className="text-sm opacity-90 mt-1">{data.contact ? `Your account manager: ${data.contact}` : 'Your deployment, contract and support in one place'}</p>
             <div className="flex gap-2 flex-wrap mt-4">
-              <button type="button" onClick={() => raise()} className={`cp-btn bg-white text-slate-900 font-semibold text-sm rounded-xl px-4 py-2.5 ${viewOnly ? 'opacity-70' : ''}`}>+ {raiseLabel}</button>
+              {canRaise && <button type="button" onClick={() => raise()} className={`cp-btn bg-white text-slate-900 font-semibold text-sm rounded-xl px-4 py-2.5 ${viewOnly ? 'opacity-70' : ''}`}>+ {raiseLabel}</button>}
               <button type="button" onClick={() => setTab('Issues')} className="cp-btn border border-white/40 text-white text-sm rounded-xl px-4 py-2.5">My tickets{openCount ? ` (${openCount} open)` : ''}</button>
               {viewOnly && <span className="self-center text-xs border border-white/30 rounded-full px-3 py-1">View only</span>}
             </div>
@@ -87,15 +88,15 @@ export default function PortalView({ data, tickets, ticketError, email, admin, p
           <Kpi i={0} icon="users" l="Deployed now" v={deployed} sub={`of ${required} required`} to="Headcount" tone={deployed < required ? 'text-amber-600' : 'text-emerald-600'} />
           <Kpi i={1} icon="file" l="Contract" v={left === null ? '—' : left < 0 ? 'Ended' : `${left} days`} sub={c.contractEnd ? `${left !== null && left < 0 ? 'on' : 'till'} ${fmtDate(c.contractEnd)}` : 'No end date'} to="Contract & terms" tone={left !== null && left <= 60 ? 'text-red-600' : ''} />
           <Kpi i={2} icon="user" l="Open vacancies" v={vacancies} sub="being hired" to="Hiring" />
-          <Kpi i={3} icon="flag" l="Open tickets" v={openCount} sub={waiting.length ? `${waiting.length} waiting for you` : 'raised by you'} to="Issues" tone={waiting.length ? 'text-red-600' : ''} />
+          <Kpi i={3} icon="flag" l="Open tickets" v={openCount} sub={waiting.length ? `${waiting.length} waiting for you` : preview ? 'not yet closed' : 'raised by you'} to="Issues" tone={waiting.length ? 'text-red-600' : ''} />
         </div>
-        <Card title="Need help? Raise a ticket" icon="flag" delay={200}>
+        {canRaise && <Card title="Need help? Raise a complaint" icon="flag" delay={200}>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             {QUICK.map(([cat, text, icon]) => <button key={cat} type="button" onClick={() => raise(cat)} className="cp-lift group rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center">
               <span className="mx-auto w-10 h-10 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-2 transition group-hover:scale-110 group-hover:-rotate-6"><Ico n={icon} className="w-5 h-5" /></span>
               <span className="block text-xs font-medium text-slate-700">{text}</span></button>)}
           </div>
-        </Card>
+        </Card>}
         <div className="grid lg:grid-cols-2 gap-x-4">
           <Card title="By department" icon="users" delay={260}>
             {depts.map((d, i) => { const p = Math.min(100, Number(d.required) ? (Number(d.deployed) || 0) / Number(d.required) * 100 : 0); return <div key={d.id} className="mb-3"><div className="flex justify-between text-sm mb-1"><span className="text-slate-700">{d.name}</span><span className="tabular-nums text-slate-500">{Number(d.deployed) || 0} / {Number(d.required) || 0}</span></div><div className="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div className={`cp-bar h-full rounded-full ${p < 100 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${p}%`, animationDelay: `${300 + i * 90}ms` }} /></div></div>; })}
@@ -168,13 +169,13 @@ export default function PortalView({ data, tickets, ticketError, email, admin, p
 
       {tab === 'Issues' && <>
         {ticketError && <div className="mb-3"><Callout tone="bad">{ticketError}</Callout></div>}
-        <TicketCards list={mine} today={today} onOpen={setOpen} onRaise={() => raise()} raiseLabel={raiseLabel} />
+        <TicketCards list={mine} today={today} onOpen={setOpen} onRaise={canRaise ? () => raise() : undefined} raiseLabel={raiseLabel} />
       </>}
       </div>
 
-      <div className="sticky bottom-4 flex justify-end pointer-events-none mt-2">
+      {canRaise && <div className="sticky bottom-4 flex justify-end pointer-events-none mt-2">
         <button type="button" onClick={() => raise()} aria-label={raiseLabel} className={`cp-fab pointer-events-auto rounded-full bg-brand-600 text-white text-sm font-semibold pl-4 pr-5 py-3 flex items-center gap-2 ${viewOnly ? 'opacity-70' : ''}`}><span className="text-lg leading-none">+</span>{raiseLabel}</button>
-      </div>
+      </div>}
 
       {current && <TicketDrawer key={current.id} t={current} side="client" readOnly={locked} email={email} admin={admin} today={today} onClose={() => setOpen('')} />}
       {raising !== null && <RaiseDrawer side={preview ? 'team' : 'client'} clients={preview ? [{ id: c.id, name: c.name }] : undefined} category={raising || undefined} onClose={() => setRaising(null)} onDone={id => { setRaising(null); setTab('Issues'); setOpen(id); }} />}

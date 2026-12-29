@@ -154,6 +154,7 @@ begin
   if length(txt) > 4000 then raise exception 'Please keep the text under 4000 characters.'; end if;
 
   if p_action = 'raise' then
+    if not cl and not public.app_is_super_admin() then raise exception 'Only the client or a Super Admin can raise a complaint.'; end if;
     if not cl then cid := p_data->>'clientId'; end if;
     if not exists (select 1 from jsonb_array_elements(public.app_staff_rows('staff:clients')) x where x->>'id' = cid) then raise exception 'Choose a client.'; end if;
     if length(trim(coalesce(p_data->>'subject',''))) < 3 then raise exception 'Give the issue a short title.'; end if;

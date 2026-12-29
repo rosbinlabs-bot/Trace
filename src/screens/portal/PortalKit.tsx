@@ -78,7 +78,7 @@ const FILTERS: [string, (t: any) => boolean][] = [['All', () => true], ['Open', 
 const STEP_NAMES = ['Raised', 'Being worked on', 'Under review', 'Your confirmation', 'Closed'];
 
 // The client's tickets as cards with a progress line.
-export function TicketCards({ list, today, onOpen, onRaise, raiseLabel }: { list: any[]; today: string; onOpen: (id: string) => void; onRaise: () => void; raiseLabel: string }) {
+export function TicketCards({ list, today, onOpen, onRaise, raiseLabel }: { list: any[]; today: string; onOpen: (id: string) => void; onRaise?: () => void; raiseLabel: string }) {
   const [filter, setFilter] = React.useState('All'); const [q, setQ] = React.useState('');
   const test = FILTERS.find(f => f[0] === filter)![1];
   const shown = list.filter(t => test(t) && `${t.id} ${t.subject} ${t.category}`.toLowerCase().includes(q.trim().toLowerCase())).slice().reverse();
@@ -100,8 +100,8 @@ export function TicketCards({ list, today, onOpen, onRaise, raiseLabel }: { list
       {!shown.length && <div className="cp-in rounded-2xl border border-dashed border-slate-200 bg-white text-center py-10 px-4">
         <span className="cp-float mx-auto w-14 h-14 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-3"><Ico n="flag" className="w-6 h-6" /></span>
         <div className="text-sm font-medium text-slate-700">{list.length ? 'No tickets match' : 'No tickets yet'}</div>
-        <div className="text-xs text-slate-400 mb-3">Raise one and follow every step here.</div>
-        <button type="button" onClick={onRaise} className="cp-btn rounded-xl bg-brand-500 text-white text-sm font-medium px-4 py-2">+ {raiseLabel}</button>
+        {onRaise && <><div className="text-xs text-slate-400 mb-3">Raise one and follow every step here.</div>
+        <button type="button" onClick={onRaise} className="cp-btn rounded-xl bg-brand-500 text-white text-sm font-medium px-4 py-2">+ {raiseLabel}</button></>}
       </div>}
     </div>
   );

@@ -142,7 +142,7 @@ export function RaiseDrawer({ side, clients, category, onClose, onDone }: { side
     try { onDone(await C.ticketAction('raise', null, f)); } catch (e: any) { setErr(e.message); setBusy(false); }
   };
   return (
-    <Drawer icon="flag" title="Raise an issue" sub={side === 'client' ? 'Tell us what is wrong. You can follow every step here.' : 'Record an issue a client reported to you.'} onClose={onClose}
+    <Drawer icon="flag" title="Raise Complaint" sub={side === 'client' ? 'Tell us what is wrong. You can follow every step here.' : 'Record an issue a client reported to you.'} onClose={onClose}
       footer={<><Btn onClick={save} disabled={busy}>Submit</Btn><Btn kind="ghost" onClick={onClose}>Cancel</Btn><ErrChip>{err}</ErrChip></>}>
       <div className="space-y-3">
         {side === 'team' && <L t="Client *"><select className={inputCls} value={f.clientId} onChange={e => set({ clientId: e.target.value })}><option value="">Choose a client</option>{(clients || []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>}

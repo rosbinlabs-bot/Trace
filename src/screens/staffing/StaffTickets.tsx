@@ -27,7 +27,7 @@ export default function StaffTickets() {
     <div className="page-crm">
       <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
         <S.SectionTitle sub="The Staffing In-charge or Operations Manager resolves, L1 approves, then the client confirms.">Client Tickets</S.SectionTitle>
-        <Btn onClick={() => setRaising(true)}>+ Raise for a client</Btn>
+        {S.isSuperAdmin(email, admin) && <Btn onClick={() => setRaising(true)}>+ Raise Complaint</Btn>}
       </div>
       {error && <div className="mb-3"><Callout tone="bad">{error}</Callout></div>}
       <MiniTiles tiles={[
