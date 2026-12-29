@@ -16,7 +16,7 @@ const otherDeptOnly = (u: any, admin: any): boolean => {
   const pms = m.departments.find((d) => d.kind === 'pms'); if (!pms) return false;
   const explicit = m.members.some((x) => x.deptId === pms.id && low(x.email) === low(u.email))
     || Object.keys(m.designations[pms.id] || {}).some((x) => low(x) === low(u.designation)) || S.deptByUserDept(u, pms);
-  return !explicit && m.departments.some((d) => (d.kind === 'staffing' || d.kind === 'bd') && S.inDept(u.email, admin, d.id));
+  return !explicit && m.departments.some((d) => (d.kind === 'staffing' || d.kind === 'bd' || d.kind === 'marketing') && S.inDept(u.email, admin, d.id));
 };
 const pmsId = (admin: any) => S.deptMapOf(admin).departments.find((d) => d.kind === 'pms')?.id || 'pms';
 const inPms = (email: string, admin: any) => S.inDept(email, admin, pmsId(admin));

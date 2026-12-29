@@ -678,11 +678,12 @@ const crmUser = (email: string, admin: any) => {
 // Super Admin and L1 are mapped to every department automatically (L2 is not: map L2 people like anyone else). Saved as admin_data 'deptMap'.
 export const DEPT_MAP_KEY = 'deptMap';
 export const DEPT_LEVELS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7'];
-export type AccessDept = { id: string; name: string; kind: 'pms' | 'staffing' | 'bd' | 'custom'; levels: Record<string, string>; everyone?: boolean };
+export type AccessDept = { id: string; name: string; kind: 'pms' | 'staffing' | 'bd' | 'marketing' | 'custom'; levels: Record<string, string>; everyone?: boolean };
 export const DEFAULT_ACCESS_DEPTS = (): AccessDept[] => [
   { id: 'pms', name: 'PMS', kind: 'pms', levels: {}, everyone: true },
   { id: 'staffing', name: 'Staffing', kind: 'staffing', levels: {} },
   { id: 'bd', name: 'Business Development', kind: 'bd', levels: {} },
+  { id: 'marketing', name: 'Marketing', kind: 'marketing', levels: {} },
 ];
 export type DeptMember = { email: string; deptId: string; level: string };
 // Per-person permission exceptions (replace the level's rights for that person in that department) and the reporting structure
@@ -714,6 +715,7 @@ export const deptByUserDept = (u: any, d: AccessDept | undefined): boolean => {
   if (d.kind === 'staffing') return /staffing/.test(x);
   if (d.kind === 'bd') return /(^|[^a-z])bd([^a-z]|$)|business development/.test(x);
   if (d.kind === 'pms') return x === 'pms';
+  if (d.kind === 'marketing') return /marketing/.test(x);
   return false;
 };
 export const inDept = (email: string, admin: any, deptId: string): boolean => {
@@ -744,6 +746,7 @@ export const deptDesignations = (admin: any, d: AccessDept): string[] => {
     Object.keys(m.designations[d.id] || {}).forEach(add);
     if (d.kind === 'staffing') staffRules(admin).filter(r => r.kind === 'designation').forEach(r => add(r.name));
     if (d.kind === 'bd') crmRules(admin).filter(r => r.kind === 'designation').forEach(r => add(r.name));
+    if (d.kind === 'marketing') mktRules(admin).filter(r => r.kind === 'designation').forEach(r => add(r.name));
   }
   // People mapped to the department by name bring their designation in, so it always has a row in the permissions table.
   m.members.filter(x => x.deptId === d.id).forEach(x => add((admin?.users || []).find((u: any) => String(u.email || '').toLowerCase() === String(x.email || '').toLowerCase())?.designation));
@@ -787,6 +790,36 @@ export const crmCanPush = (email: string, admin: any): boolean => {
 };
 export const crmAnyAccess = (email: string, admin: any) => CRM_SECTIONS.some(x => crmCan(email, admin, x.id, 'View'));
 export const crmSectionOfKey = (key: string) => key === 'crm:locations' ? 'leads' : (CRM_SECTIONS.find(x => x.key === key)?.id || '');
+
+// Marketing (the company's own Meta accounts): same idea as CRM and Staffing, plus a brand list per person.
+// Closed to everyone but Super Admin until the person is mapped to the Marketing department.
+export const MKT_ACCESS_KEY = 'mktAccess';
+export const BRANDS: { id: string; name: string }[] = [{ id: 'hsjb', name: 'HSJB' }, { id: 'teemar', name: 'TEEMAR' }];
+export const MKT_SECTIONS: { id: string; label: string; nav: string }[] = [{ id: 'dashboard', label: 'Results Dashboard', nav: 'mktdashboard' }];
+export const mktRules = (admin: any): CrmRule[] => Array.isArray(admin?.[MKT_ACCESS_KEY]?.rules) ? admin[MKT_ACCESS_KEY].rules : [];
+export const mktRight = (email: string, admin: any, section: string): string => {
+  const u = crmUser(email, admin); if (!u) return 'None';
+  if (isSuperAdmin(email, admin)) return 'Full';
+  if (!deptMapOf(admin).enabled || !inDept(email, admin, 'marketing')) return 'None';
+  const ov = deptOverrideOf(u, admin, 'marketing'); if (ov) return CRM_RIGHTS[CRM_RIGHT_RANK[ov.rights?.[section] || 'None'] || 0];
+  const des = String(u.designation || '').trim().toLowerCase();
+  const lvl = deptLevelOf(u, admin, 'marketing') || u.level || designationHierarchyLevel(u.designation, admin) || '';
+  // Until a permission table is saved: L1 and L2 have everything, other mapped people can view.
+  if (!Array.isArray(admin?.[MKT_ACCESS_KEY]?.rules)) return lvl === 'L1' || lvl === 'L2' ? 'Full' : 'View';
+  let best = 0;
+  mktRules(admin).filter(r => r.kind === 'designation' ? String(r.name || '').trim().toLowerCase() === des : r.name === lvl)
+    .forEach(r => { best = Math.max(best, CRM_RIGHT_RANK[r.rights?.[section] || 'None'] || 0); });
+  return CRM_RIGHTS[best];
+};
+export const mktCan = (email: string, admin: any, section: string, min: 'View' | 'Edit' | 'Full') => (CRM_RIGHT_RANK[mktRight(email, admin, section)] || 0) >= CRM_RIGHT_RANK[min];
+export const mktAnyAccess = (email: string, admin: any) => MKT_SECTIONS.some(x => mktCan(email, admin, x.id, 'View'));
+export const mktBrands = (email: string, admin: any): string[] => {
+  const all = BRANDS.map(b => b.id);
+  if (isSuperAdmin(email, admin)) return all;
+  if (!mktAnyAccess(email, admin)) return [];
+  const mine: string[] = admin?.[MKT_ACCESS_KEY]?.brands?.[String(email || '').toLowerCase()] || [];
+  return all.filter(id => mine.includes(id));
+};
 
 // Staffing (contract labour) roles & permissions: the same idea as CRM. Super Admin always has full rights; everyone else gets
 // what Administration -> Roles & Permissions -> "Staffing roles & permissions" gives their designation or hierarchy level, per page.
