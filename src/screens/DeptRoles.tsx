@@ -46,7 +46,7 @@ export function DeptSetupCard({ canEdit }: { canEdit: boolean }) {
       <div className="font-semibold text-slate-800 mb-1 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> Departments &amp; mapping switch</div>
       <div className="text-xs text-slate-400 mb-3">Each department has its own tab with its levels, designations, reporting structure, permissions and people. Nothing is automatic except Super Admin, who always has full access. L1, L2 and the rest mean whatever you decide for that department.</div>
       <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 mb-4">
-        <div className="text-xs text-slate-600">Access follows the department tabs: Staffing and CRM show only for people in them, with the rights set in each tab, and PMS follows the PMS tab. There is no on/off switch.</div>
+        <div className="text-xs text-slate-600">Access follows the department tabs: Staffing, CRM and Marketing show only for people in them, with the rights set in each tab, and PMS follows the PMS tab. There is no on/off switch.</div>
         {canEdit && <button onClick={fill} className="mt-2 text-xs bg-white border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50">Add everyone who has Staffing or CRM access today</button>}
       </div>
       {msg && <div className="text-xs text-red-600 mb-2">{msg}</div>}
@@ -55,7 +55,7 @@ export function DeptSetupCard({ canEdit }: { canEdit: boolean }) {
           <div key={d.id} className="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2">
             {editName?.id === d.id
               ? <input autoFocus value={editName.v} onChange={e => setEditName({ id: d.id, v: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') renameDept(d.id, editName.v); if (e.key === 'Escape') setEditName(null); }} className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-sm" />
-              : <span className="flex-1 text-sm font-medium text-slate-800">{d.name}<span className="ml-2 text-[10px] font-normal text-slate-400">{d.kind === 'pms' ? 'menu: PMS' : d.kind === 'staffing' ? 'menu: Staffing' : d.kind === 'bd' ? 'menu: CRM' : 'custom'}</span></span>}
+              : <span className="flex-1 text-sm font-medium text-slate-800">{d.name}<span className="ml-2 text-[10px] font-normal text-slate-400">{d.kind === 'pms' ? 'menu: PMS' : d.kind === 'staffing' ? 'menu: Staffing' : d.kind === 'bd' ? 'menu: CRM' : d.kind === 'marketing' ? 'menu: Marketing' : 'custom'}</span></span>}
             {canEdit && (editName?.id === d.id
               ? <><button onClick={() => renameDept(d.id, editName.v)} className="text-xs text-brand-600">Save</button><button onClick={() => setEditName(null)} className="text-xs text-slate-400">Cancel</button></>
               : <><button onClick={() => setEditName({ id: d.id, v: d.name })} className="text-xs text-slate-400 hover:text-brand-600">Rename</button>{d.kind === 'custom' && <button onClick={() => delDept(d)} className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button>}</>)}
@@ -79,7 +79,7 @@ export function DeptTab({ deptId, canEdit, pmsMatrix, pingCard }: { deptId: stri
   return (
     <div className="space-y-3">
       <S.Card className="p-4">
-        <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-slate-800">{d.name}</span><span className="text-[10px] text-slate-400">{d.kind === 'pms' ? 'menu: PMS' : d.kind === 'staffing' ? 'menu: Staffing' : d.kind === 'bd' ? 'menu: CRM' : 'custom department'}</span>
+        <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-slate-800">{d.name}</span><span className="text-[10px] text-slate-400">{d.kind === 'pms' ? 'menu: PMS' : d.kind === 'staffing' ? 'menu: Staffing' : d.kind === 'bd' ? 'menu: CRM' : d.kind === 'marketing' ? 'menu: Marketing' : 'custom department'}</span>
           <span className="ml-auto flex flex-wrap gap-1.5 text-[11px] text-slate-500"><span className="bg-slate-100 rounded-full px-2 py-0.5">{S.deptDesignations(admin, d).length || (d.kind === 'pms' ? S.designationsList(admin).length : 0)} designations</span><span className="bg-slate-100 rounded-full px-2 py-0.5">{S.DEPT_LEVELS.filter(l => l in d.levels || Object.values(m.designations[d.id] || {}).includes(l)).length} levels</span><span className="bg-slate-100 rounded-full px-2 py-0.5">{(admin?.users || []).filter((u: any) => u.status === 'Active' && u.type !== 'Client' && S.inDept(u.email, admin, d.id)).length} people</span></span></div>
         <div className="text-xs text-slate-400 mt-1">Same four steps for every department: list the designations, set up the levels, set the permissions, then add the users.</div>
       </S.Card>
@@ -93,6 +93,7 @@ export function DeptTab({ deptId, canEdit, pmsMatrix, pingCard }: { deptId: stri
           ? <>{pmsMatrix}</>
           : (d.kind === 'staffing' || d.kind === 'bd')
             ? <><DeptPermTable d={d} canEdit={canEdit} /><PersonExceptions d={d} canEdit={canEdit} /></>
+            : d.kind === 'marketing' ? <><MktPermPane d={d} canEdit={canEdit} /><PersonExceptions d={d} canEdit={canEdit} /></>
             : <S.Card className="p-4 text-xs text-slate-500">This department has no menu pages of its own yet, so there are no permissions to set. Its designations, levels and users are kept in the other sub-tabs.</S.Card>}
         {channel && pingCard && pingCard(channel)}
       </>}
@@ -113,7 +114,7 @@ export function renameDesignationAll(admin: any, patchAdmin: (k: string, v: any)
     if (cur.desigList) next.desigList = Object.fromEntries(Object.entries(cur.desigList).map(([k, l]: any) => [k, Array.isArray(l) ? l.map(sw) : l]));
     if (cur.designations) next.designations = Object.fromEntries(Object.entries(cur.designations).map(([k, o]: any) => [k, Object.fromEntries(Object.entries(o || {}).map(([n, lv]) => [sw(n), lv]))]));
     return next; });
-  [S.STAFF_ACCESS_KEY, S.CRM_ACCESS_KEY].forEach(key => patchAdmin(key, (cur: any) => Array.isArray(cur?.rules) ? { ...cur, rules: cur.rules.map((r: any) => r.kind === 'designation' && r.name === oldName ? { ...r, name: v } : r) } : cur));
+  [S.STAFF_ACCESS_KEY, S.CRM_ACCESS_KEY, S.MKT_ACCESS_KEY].forEach(key => patchAdmin(key, (cur: any) => Array.isArray(cur?.rules) ? { ...cur, rules: cur.rules.map((r: any) => r.kind === 'designation' && r.name === oldName ? { ...r, name: v } : r) } : cur));
   patchAdmin(S.PING_ACCESS_KEY, (cur: any) => { if (!cur?.channels) return cur; return { ...cur, channels: Object.fromEntries(Object.entries(cur.channels).map(([k, l]: any) => [k, Array.isArray(l) ? l.map((r: any) => r.kind === 'designation' && r.name === oldName ? { ...r, name: v } : r) : l])) }; });
 }
 
@@ -137,8 +138,8 @@ function DeptLevelsPane({ d, canEdit, part }: { d: S.AccessDept; canEdit: boolea
   const addExisting = (v: string) => { if (v && !list.some(x => x.toLowerCase() === v.toLowerCase())) setList([...list, v], `designation ${v} added`); };
   const removeDesig = (n: string) => { if (!window.confirm(`Take "${n}" out of ${d.name}? People with this designation stop being in ${d.name} through it, and its permission row is removed. The designation itself stays in the company list.`)) return;
     const des = { ...(m.designations[d.id] || {}) }; delete des[n];
-    const key = d.kind === 'staffing' ? S.STAFF_ACCESS_KEY : d.kind === 'bd' ? S.CRM_ACCESS_KEY : ''; const rules: S.CrmRule[] = d.kind === 'staffing' ? S.staffRules(admin) : d.kind === 'bd' ? S.crmRules(admin) : [];
-    if (key) patchAdmin(key, { rules: rules.filter(r => !(r.kind === 'designation' && lc(r.name) === lc(n))) });
+    const key = d.kind === 'staffing' ? S.STAFF_ACCESS_KEY : d.kind === 'bd' ? S.CRM_ACCESS_KEY : d.kind === 'marketing' ? S.MKT_ACCESS_KEY : ''; const rules: S.CrmRule[] = d.kind === 'staffing' ? S.staffRules(admin) : d.kind === 'bd' ? S.crmRules(admin) : d.kind === 'marketing' ? S.mktRules(admin) : [];
+    if (key && (d.kind !== 'marketing' || rules.length)) patchAdmin(key, { ...(admin as any)?.[key], rules: rules.filter(r => !(r.kind === 'designation' && lc(r.name) === lc(n))) });
     save({ desigList: { ...m.desigList, [d.id]: list.filter(x => x !== n) }, designations: { ...m.designations, [d.id]: des } }, `designation ${n} removed`); logActivity({ module: 'Administration', action: `${d.name}: designation ${n} removed` }); };
   const setLevelName = (l: string, v: string) => save({ departments: m.departments.map(x => x.id === d.id ? { ...x, levels: { ...x.levels, [l]: v } } : x) }, `${d.name} ${l} named "${v}"`);
   // A level is in use when it has a name, was added here, has a designation mapped to it or has a person at it. Delete takes it out of all of those (people stay in the department, without a level).
@@ -245,6 +246,51 @@ function DeptPermTable({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
   );
 }
 
+// Marketing permissions (designation rows) and which brands each person handles.
+function MktPermPane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
+  const { admin, patchAdmin, users, viewAdmin } = useDept(canEdit);
+  const { logActivity } = React.useContext(S.ActivityLogContext);
+  const cfg: any = (admin as any)?.[S.MKT_ACCESS_KEY] || {};
+  const saved = Array.isArray(cfg.rules), rules = S.mktRules(admin);
+  const members = users.filter(u => S.inDept(u.email, viewAdmin, d.id) && !S.isSuperAdmin(u.email, admin));
+  const list = S.deptDesignations(admin, d);
+  const rowOf = (n: string) => rules.find(r => r.kind === 'designation' && lc(r.name) === lc(n));
+  const levelDefault = (u: any) => ['L1', 'L2'].includes(S.deptLevelOf(u, viewAdmin, d.id) || u.level || '') ? 'Full' : 'View';
+  // What a designation gets before the table is first saved, so that saving one cell does not take rights from the other rows.
+  const fallback = (n: string) => members.some(u => lc(u.designation) === lc(n) && levelDefault(u) === 'Full') ? 'Full' : 'View';
+  const rightsOf = (n: string, sec: string) => saved ? (rowOf(n)?.rights?.[sec] || 'None') : fallback(n);
+  const setRight = (name: string, sec: string, right: string) => {
+    if (!canEdit) return;
+    const next = list.map(n => ({ kind: 'designation' as const, name: n, push: false, rights: Object.fromEntries(S.MKT_SECTIONS.map(x => [x.id, n === name && x.id === sec ? right : rightsOf(n, x.id)])) }));
+    patchAdmin(S.MKT_ACCESS_KEY, (v: any) => ({ ...(v || {}), rules: [...(v?.rules || []).filter((r: any) => !(r.kind === 'designation' && list.some(n => lc(n) === lc(r.name)))), ...next] }));
+    logActivity({ module: 'Administration', action: `${d.name} permissions: ${name} = ${right}` });
+  };
+  const toggleBrand = (u: any, brand: string) => {
+    if (!canEdit) return;
+    patchAdmin(S.MKT_ACCESS_KEY, (v: any) => { const cur: string[] = v?.brands?.[lc(u.email)] || []; return { ...(v || {}), brands: { ...(v?.brands || {}), [lc(u.email)]: cur.includes(brand) ? cur.filter(x => x !== brand) : [...cur, brand] } }; });
+    logActivity({ module: 'Administration', action: `${d.name}: brands of ${u.name} changed` });
+  };
+  return (<>
+    <S.Card className="p-4 overflow-x-auto">
+      <div className="font-semibold text-slate-800 flex items-center gap-2"><S.Icon name="shield" className="w-4 h-4 text-slate-400"/> {d.name} permissions</div>
+      <div className="text-xs text-slate-400 mt-0.5 mb-3">Super Admin always has full rights. None hides the page, View reads, Edit adds and changes, Full also deletes.{!saved && ' Until you change something here, L1 and L2 have Full and other people in Marketing have View.'}</div>
+      <table className="w-full text-sm"><thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Designation</S.Th>{S.MKT_SECTIONS.map(x => <S.Th key={x.id}>{x.label}</S.Th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100">
+          {list.map(n => <tr key={n}><S.Td className="font-medium">{n}</S.Td>{S.MKT_SECTIONS.map(x => <S.Td key={x.id}><select aria-label={`${n}: ${x.label}`} disabled={!canEdit} value={rightsOf(n, x.id)} onChange={e => setRight(n, x.id, e.target.value)} className={chip}>{S.CRM_RIGHTS.map(c => <option key={c} value={c}>{c}</option>)}</select></S.Td>)}</tr>)}
+          {!list.length && <tr><S.Td colSpan={S.MKT_SECTIONS.length + 1} className="text-center text-xs text-slate-400 py-6">Add designations in the Designations sub-tab first.</S.Td></tr>}
+        </tbody></table>
+    </S.Card>
+    <S.Card className="p-4">
+      <div className="text-sm font-semibold text-slate-800">Brands each person handles</div>
+      <div className="text-xs text-slate-400 mb-3">A person sees figures only for the brands ticked here. Super Admin always sees both.</div>
+      <div className="space-y-1">{members.map(u => <div key={u.id || u.email} className="flex items-center gap-4 text-xs bg-slate-50 rounded-lg px-2.5 py-1.5">
+        <span className="flex-1 truncate text-slate-700">{u.name} <span className="text-slate-400">· {u.designation || 'no designation'}</span></span>
+        {S.BRANDS.map(b => <label key={b.id} className="flex items-center gap-1.5 text-slate-600"><input type="checkbox" disabled={!canEdit} checked={(cfg.brands?.[lc(u.email)] || []).includes(b.id)} onChange={() => toggleBrand(u, b.id)} />{b.name}</label>)}</div>)}
+        {!members.length && <div className="text-xs text-slate-400">Add people in the Users sub-tab first.</div>}</div>
+    </S.Card>
+  </>);
+}
+
 function DeptReportingPane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
   const { admin, m, users, viewAdmin, save } = useDept(canEdit);
   const members = users.filter(u => S.inDept(u.email, viewAdmin, d.id));
@@ -300,6 +346,7 @@ function DeptPeoplePane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
             {d.kind !== 'pms' && !auto ? <select disabled={!canEdit} value={mem ? mem.level : lv} onChange={e => mapUser(u, true, e.target.value)} className={chip}><option value="">level…</option>{S.DEPT_LEVELS.map(l => <option key={l} value={l}>{lvLabel(d, l)}</option>)}</select>
               : <span className="text-slate-500">{lv ? lvLabel(d, lv) : 'no level'}</span>}
             {(d.kind === 'staffing' || d.kind === 'bd') && !(d.kind === 'staffing' ? S.staffAnyAccess(u.email, viewAdmin) : S.crmAnyAccess(u.email, viewAdmin)) && <span title={`No permission row matches ${u.designation || 'this person'} in ${d.name} yet. Set it in the Permissions sub-tab.`} className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">no pages yet</span>}
+            {d.kind === 'marketing' && !S.mktAnyAccess(u.email, viewAdmin) && <span title={`No permission row matches ${u.designation || 'this person'} in ${d.name} yet. Set it in the Permissions sub-tab.`} className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">no pages yet</span>}
             <span className="text-[10px] text-slate-400 w-28 text-right">{auto ? 'always (Super Admin)' : mem ? 'mapped' : via ? 'by designation' : byDept ? 'by department' : d.kind === 'pms' ? 'everyone' : ''}</span>
             {canEdit && !auto ? <button onClick={() => (mem && !via && !byDept && d.kind !== 'pms') ? mapUser(u, false) : takeOut(u)} title="Remove from this department" className="text-slate-300 hover:text-red-500"><S.Icon name="trash" className="w-3.5 h-3.5"/></button> : <span className="w-3.5" />}
           </div>))}
@@ -316,8 +363,8 @@ function DeptPeoplePane({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
 // Per-person exceptions: replaces the level's rights for that one person in this department.
 function PersonExceptions({ d, canEdit }: { d: S.AccessDept; canEdit: boolean }) {
   const { admin, m, users, viewAdmin, save } = useDept(canEdit);
-  const sections = d.kind === 'staffing' ? S.STAFF_SECTIONS : S.CRM_SECTIONS;
-  const rightFn = d.kind === 'staffing' ? S.staffRight : S.crmRight;
+  const sections: { id: string; label: string }[] = d.kind === 'staffing' ? S.STAFF_SECTIONS : d.kind === 'marketing' ? S.MKT_SECTIONS : S.CRM_SECTIONS;
+  const rightFn = d.kind === 'staffing' ? S.staffRight : d.kind === 'marketing' ? S.mktRight : S.crmRight;
   const mine = m.overrides.filter(x => x.deptId === d.id);
   const candidates = users.filter(u => S.inDept(u.email, viewAdmin, d.id) && !S.isSuperAdmin(u.email, admin) && !mine.some(x => lc(x.email) === lc(u.email)));
   const sel = 'text-xs font-medium rounded-full px-2 py-1 border-0 disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-brand-400';

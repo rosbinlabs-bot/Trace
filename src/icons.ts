@@ -50,6 +50,7 @@ export const ICON_PATHS = {
   crmproposals: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   crmmous: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 15l2 2 4-4"/>',
   crmcalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  mktdashboard: '<path d="M3 11v2a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1z"/><path d="M19 9a4 4 0 0 1 0 6"/>',
   staffdashboard: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
   staffreports: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   staffportal: '<path d="M3 5h18v14H3z"/><path d="M3 9h18M8 9v10"/>',

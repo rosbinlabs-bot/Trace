@@ -1644,6 +1644,9 @@ export const NAV = [
     { id:'staffportal', label:'Client Portal' },
     { id:'stafftickets', label:'Client Tickets' },
   ]},
+  { group:'Marketing', items:[
+    { id:'mktdashboard', label:'Results Dashboard' },
+  ]},
   { group:'Collaboration', items:[
     { id:'communication', label:'Ping' },
   ]},
@@ -1724,6 +1727,7 @@ export const NAV_MODULE: any = {
   crmproposals: null,
   crmmous: null,
   crmcalendar: null,
+  mktdashboard: null,
   staffdashboard: null,
   staffreport: null,
   staffworksummary: null,
