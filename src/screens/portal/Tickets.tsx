@@ -1,7 +1,7 @@
 import React from 'react';
 import * as S from '../../shared';
 import * as C from '../../clientPortal';
-import { Drawer, Btn, ErrChip, Section, Callout, L, Grid, Seg, inputCls, fmtDate, userName, useActiveUsers } from '../staffing/StaffKit';
+import { Drawer, Btn, ErrChip, Section, Callout, L, inputCls, fmtDate, userName, useActiveUsers } from '../staffing/StaffKit';
 
 export type Side = 'client' | 'team';
 const when = (at: string) => `${fmtDate(String(at).slice(0, 10))} ${String(at).slice(11, 16)}`;
@@ -130,29 +130,5 @@ export function TicketDrawer({ t, side, email, admin, today, clientName, readOnl
 }
 
 // New ticket, raised by the client, or by the team for a client who called in.
-export function RaiseDrawer({ side, clients, category, onClose, onDone }: { side: Side; clients?: any[]; category?: string; onClose: () => void; onDone: (id: string) => void }) {
-  const [f, setF] = React.useState<any>({ clientId: clients?.length === 1 ? clients[0].id : '', subject: '', category: category || C.TICKET_CATEGORIES[0], priority: 'Medium', text: '' });
-  const [err, setErr] = React.useState(''); const [busy, setBusy] = React.useState(false);
-  const set = (p: any) => setF((x: any) => ({ ...x, ...p }));
-  const save = async () => {
-    if (side === 'team' && !f.clientId) return setErr('Choose a client.');
-    if (f.subject.trim().length < 3) return setErr('Give the issue a short title.');
-    if (f.text.trim().length < 5) return setErr('Describe the issue.');
-    setBusy(true); setErr('');
-    try { onDone(await C.ticketAction('raise', null, f)); } catch (e: any) { setErr(e.message); setBusy(false); }
-  };
-  return (
-    <Drawer icon="flag" title="Raise Complaint" sub={side === 'client' ? 'Tell us what is wrong. You can follow every step here.' : 'Record an issue a client reported to you.'} onClose={onClose}
-      footer={<><Btn onClick={save} disabled={busy}>Submit</Btn><Btn kind="ghost" onClick={onClose}>Cancel</Btn><ErrChip>{err}</ErrChip></>}>
-      <div className="space-y-3">
-        {side === 'team' && <L t="Client *"><select className={inputCls} value={f.clientId} onChange={e => set({ clientId: e.target.value })}><option value="">Choose a client</option>{(clients || []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>}
-        <L t="Short title *"><input className={inputCls} maxLength={150} placeholder="e.g. Night shift short by two people" value={f.subject} onChange={e => set({ subject: e.target.value })} /></L>
-        <Grid cols={2}>
-          <L t="About"><select className={inputCls} value={f.category} onChange={e => set({ category: e.target.value })}>{C.TICKET_CATEGORIES.map(x => <option key={x}>{x}</option>)}</select></L>
-          <L t="Priority" hint={`We aim to resolve it in ${C.PRIORITY_DAYS[f.priority]} days.`}><Seg options={['High', 'Medium', 'Low']} value={f.priority} onChange={v => set({ priority: v })} /></L>
-        </Grid>
-        <L t="What happened *"><textarea rows={5} className={inputCls} maxLength={4000} placeholder="Where, when and who was affected" value={f.text} onChange={e => set({ text: e.target.value })} /></L>
-      </div>
-    </Drawer>
-  );
-}
+
+export { RaiseDrawer } from './RaiseForm';
