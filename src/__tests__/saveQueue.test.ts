@@ -90,3 +90,33 @@ describe('reason shown to the user', () => {
     expect(friendlyReason({ message: 'JWT expired' })).toMatch(/sign-in/i);
   });
 });
+
+describe('a change the database refuses', () => {
+  const denied = () => Promise.reject({ code: '42501', message: 'new row violates row-level security policy' });
+
+  it('is dropped and reported, and does not hold up other records', async () => {
+    const saved: string[] = [];
+    const ch = createSaveChannel(async (e) => { for (const k of e.keys()) { if (k === 'users') return denied(); saved.push(k); } }, 700, true);
+    ch.record('users', 1, 2);
+    ch.record('onsite:C:x', 1, 2);
+    await tick();
+    expect(saved).toEqual(['onsite:C:x']);
+    expect(saveState()).toMatchObject({ waiting: false, failed: false, refused: true });
+  });
+
+  it('is not retried for a one-off write either', async () => {
+    let calls = 0;
+    await saveOnce(() => { calls++; return denied(); });
+    await retryAll();
+    expect(calls).toBe(1);
+    expect(saveState()).toMatchObject({ waiting: false, refused: true });
+  });
+
+  it('with each, an offline failure keeps only the record that failed', async () => {
+    const ch = createSaveChannel(async (e) => { if (e.has('a')) return offline(); }, 700, true);
+    ch.record('a', 1, 2);
+    ch.record('b', 1, 2);
+    await tick();
+    expect(saveState()).toMatchObject({ waiting: true, failed: true, refused: false });
+  });
+});

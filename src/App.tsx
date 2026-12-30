@@ -212,7 +212,7 @@ function ClientGate({ admin, email, children }: { admin: any; email: string; chi
 // on its next scheduled day next month, from any device, the moment it's acknowledged. More than one
 // undismissed message queues one at a time rather than racing -- dismissing the first re-renders
 // with the next one still in the queue.
-function FlashMessageGate({ admin, myProfile, patchAdmin, role }: { admin: any; myProfile: any; patchAdmin: (key: string, updater: any) => void; role: string }) {
+function FlashMessageGate({ admin, myProfile, patchAdmin, role }: { admin: any; myProfile: any; patchAdmin: (key: string, updater: any, quiet?: boolean) => void; role: string }) {
   const queue = S.pendingFlashMessages(admin, myProfile, role);
   const current = queue[0];
   if (!current || !myProfile) return null;
@@ -223,7 +223,7 @@ function FlashMessageGate({ admin, myProfile, patchAdmin, role }: { admin: any; 
     const dismissId = isRepeat ? `${current.id}::${S.TODAY_ISO.slice(0, 7)}` : current.id;
     patchAdmin('users', (us: any[]) => us.map((u: any) => u.id === myProfile.id
       ? { ...u, dismissedFlashIds: [...(u.dismissedFlashIds || []), dismissId] }
-      : u));
+      : u), true);   // quiet: only a Super Admin's dismissal can be stored, so others must not get a warning
   };
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[100] p-4">
@@ -1471,12 +1471,14 @@ export default function App() {
   }, []);
   const [adminChannel] = useState(() => createSaveChannel(async (entries) => {
     for (const [key, c] of entries) await db.saveAdminKey(key, c.mine, c.base);
-  }));
-  const patchAdmin = (key: string, updater: any) => {
+  }, 700, true));
+  // `quiet`: housekeeping the person did not ask to save. Tried once; a refusal is only logged.
+  const patchAdmin = (key: string, updater: any, quiet?: boolean) => {
     setAdminState((a: any) => {
       const nextVal = typeof updater === 'function' ? updater(a[key]) : updater;
       recentLocalEditRef.current.admin[key] = Date.now();
-      adminChannel.record(key, a[key], nextVal);
+      if (quiet) db.saveAdminKey(key, nextVal, a[key]).catch((e) => console.warn('Not stored:', e));
+      else adminChannel.record(key, a[key], nextVal);
       return { ...a, [key]: nextVal };
     });
   };
@@ -1598,7 +1600,7 @@ export default function App() {
           ? `Subscription renewal was due ${admin.billing.cycleEnd} (${Math.abs(d)}d overdue).`
           : `Subscription renews on ${admin.billing.cycleEnd} (${d}d away). Click "Payment Received" in Administration -> Billing once paid.`,
       });
-      patchAdmin('billing', (b: any) => ({ ...b, reminderSentForCycleEnd: b.cycleEnd }));
+      patchAdmin('billing', (b: any) => ({ ...b, reminderSentForCycleEnd: b.cycleEnd }), true);
     }
   }, [loading, tenantId, admin.billing?.cycleEnd, admin.billing?.reminderSentForCycleEnd]);
 
@@ -1610,7 +1612,7 @@ export default function App() {
         type: 'Subscription Payment Overdue', audience: 'admins', priority: 'high',
         message: `Subscription payment is now ${d}d overdue (cycle ended ${admin.billing.cycleEnd}). The rest of the app is read-only for everyone until payment is received.`,
       });
-      patchAdmin('billing', (b: any) => ({ ...b, dueSentForCycleEnd: b.cycleEnd }));
+      patchAdmin('billing', (b: any) => ({ ...b, dueSentForCycleEnd: b.cycleEnd }), true);
     }
   }, [loading, tenantId, admin.billing?.cycleEnd, admin.billing?.dueSentForCycleEnd]);
 
@@ -1675,7 +1677,7 @@ export default function App() {
       const t = legacyByName[u.name];
       if (!t) return u;
       return { ...u, dept: u.dept ?? (t.dept || ''), capacity: u.capacity ?? (t.capacity || '40h/wk') };
-    }));
+    }), true);
   }, [loading, team, admin.users]);
   // Notification bell. Who receives what is decided in one place, noticeScope.ts (also used for Ping and pop-ups).
   // Clients keep their own rule: their one project only.
