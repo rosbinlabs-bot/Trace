@@ -232,9 +232,16 @@ export async function loadAll() {
     const r = await supabase.rpc('client_visible_users');
     if (!r.error && Array.isArray(r.data)) adminData.users = r.data;
   }
+  // Clients can't read the projects table either (it carries fees, cost and receipts): the database
+  // serves their own project through this RPC, with only what their screens use. Same test as above.
+  let projectRows: any[] = projects.data || [];
+  if (!(admin.data || []).some((row: any) => row.key === 'users')) {
+    const r = await supabase.rpc('client_projects');
+    if (!r.error && Array.isArray(r.data)) projectRows = r.data;
+  }
 
   return {
-    projects: (projects.data || []).map(projectFromDb),
+    projects: projectRows.map(projectFromDb),
     tree,
     risks: (risks.data || []).map(riskFromDb),
     issues: (issues.data || []).map(issueFromDb),
