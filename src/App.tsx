@@ -6,6 +6,7 @@ import { crmSettings as CRM_SET } from './crm'
 import CrmReminderPrompt from './CrmReminderPrompt';
 import * as db from './db';
 import { createSaveChannel, saveOnce, saveState, retryAll, resetSaves } from './saveQueue';
+import { ROW_LISTS, rowListKey, changedIds, putRow, dropRow } from './rowLists';
 import { supabase } from './supabaseClient';
 import Login from './Login';
 import OnsitePrompt from './OnsitePrompt';
@@ -1382,11 +1383,20 @@ export default function App() {
             return next;
           }
           const row = payload.new;
+          if (ROW_LISTS[row.key]) return prev;   // these come from their own table; the old list value is stale
           // Same self-echo guard as phase_trees/monthly_plans -- Company/Billing/Project Settings
           // etc. are each one JSON blob per admin_data key, same architecture, same race.
           if (Date.now() - (recentLocalEditRef.current.admin[row.key] || 0) < SELF_ECHO_WINDOW_MS) return prev;
           return { ...prev, [row.key]: row.value };
         });
+      },
+      crm_leads: (payload: any) => {
+        const gone = payload.eventType === 'DELETE';
+        const row = gone ? payload.old : payload.new;
+        if (!row?.id || row.tenant_id !== tenantId) return;
+        const key = rowListKey('crm_leads');
+        if (Date.now() - (recentLocalEditRef.current.admin[`${key}::${row.id}`] || 0) < SELF_ECHO_WINDOW_MS) return;
+        setAdminState((prev: any) => ({ ...prev, [key]: gone ? dropRow(prev[key], row.id) : putRow(prev[key], row.data) }));
       },
       app_settings: (payload: any) => {
         if (payload.eventType === 'DELETE') return;
@@ -1477,6 +1487,7 @@ export default function App() {
     setAdminState((a: any) => {
       const nextVal = typeof updater === 'function' ? updater(a[key]) : updater;
       recentLocalEditRef.current.admin[key] = Date.now();
+      if (ROW_LISTS[key]) changedIds(a[key], nextVal).forEach((id) => { recentLocalEditRef.current.admin[`${key}::${id}`] = Date.now(); });
       if (quiet) db.saveAdminKey(key, nextVal, a[key]).catch((e) => console.warn('Not stored:', e));
       else adminChannel.record(key, a[key], nextVal);
       return { ...a, [key]: nextVal };

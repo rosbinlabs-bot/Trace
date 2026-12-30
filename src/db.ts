@@ -15,6 +15,7 @@
 import { supabase } from './supabaseClient';
 import { merge3 } from './merge';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_ADMIN_DATA } from './shared';
+import { ROW_LISTS, changedIds, planRowSave } from './rowLists';
 
 // Atomically reserves the next sequential display ID for this account's tenant (e.g. 'R-004',
 // 'IS-012') via the next_seq_id() Postgres function -- a real per-tenant counter row locked and
@@ -151,6 +152,17 @@ const eventToDb = (e: any) => ({ tenant_id: TENANT_ID, id: e.id, event_date: e.d
 const docToDb = (d: any) => ({ tenant_id: TENANT_ID, id: d.id, name: d.name, industry: d.industry, used_in: d.usedIn, function: d.function, added_on: d.addedOn || null, file_path: d.filePath || null, file_name: d.fileName || null, file_size: d.fileSize || null, uploaded_at: d.uploadedAt || null, status: d.status || 'Pending Approval', uploaded_by: d.uploadedBy || null });
 
 /* ============================ initial load ============================ */
+// Every row of a one-row-per-record list, in the order the records were added (the server returns at most 1000 a call).
+async function loadRowList(table: string): Promise<any[]> {
+  const out: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from(table).select('data').order('seq').range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data || []).map((r: any) => r.data));
+    if ((data || []).length < 1000) return out;
+  }
+}
+
 export async function loadAll() {
   const [projects, phaseTrees, risks, issues, changes, events, docs, deliverables, team, admin, settings, notifications, invoices, monthlyPlans, channelMessages, channelSeenRows] = await Promise.all([
     supabase.from('projects').select('*').order('created_at'),
@@ -203,6 +215,8 @@ export async function loadAll() {
   // the Administration and Project Master screens read these fields unguarded.
   const adminData: any = { ...DEFAULT_ADMIN_DATA };
   (admin.data || []).forEach((row: any) => { adminData[row.key] = row.value; });
+  const rowLists = await Promise.all(Object.entries(ROW_LISTS).map(async ([key, table]) => [key, await loadRowList(table)] as const));
+  rowLists.forEach(([key, list]) => { adminData[key] = list; });
   // Clients can't read the full 'users' row (it lists every account in the tenant) -- the database
   // hides it from them and serves just themselves + their own project's people through this RPC.
   // For everyone else the row is present and this never runs. If the RPC isn't deployed yet the
@@ -411,9 +425,36 @@ export async function syncMonthlyPlan(prevPlan: any, nextPlan: any) {
   }
 }
 
+const refusedError = () => Object.assign(new Error('permission denied'), { code: '42501' });
+
+async function saveRowList(table: string, base: any, value: any) {
+  const ids = changedIds(base, value);
+  if (!ids.length) return;
+  const server: any[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from(table).select('data').eq('tenant_id', TENANT_ID).in('id', ids.slice(i, i + 100));
+    if (error) throw error;
+    server.push(...(data || []).map((r: any) => r.data));
+  }
+  const { upserts, deletes } = planRowSave(base, value, server);
+  if (upserts.length) {
+    const at = new Date().toISOString();
+    const { error } = await supabase.from(table).upsert(upserts.map((x) => ({ tenant_id: TENANT_ID, id: x.id, data: x, updated_at: at })), { onConflict: 'tenant_id,id' });
+    if (error) throw error;
+  }
+  for (let i = 0; i < deletes.length; i += 100) {
+    const part = deletes.slice(i, i + 100);
+    const { data, error } = await supabase.from(table).delete().eq('tenant_id', TENANT_ID).in('id', part).select('id');
+    if (error) throw error;
+    // a delete the database does not allow removes nothing and reports no error
+    if ((data || []).length < part.length) throw refusedError();
+  }
+}
+
 // `base` = the value this browser had before the edit. When given, the save is merged with whatever is on the server now
 // (see merge.ts) so concurrent edits to different parts of the same record are both kept.
 export async function saveAdminKey(key: string, value: any, base?: any) {
+  if (ROW_LISTS[key]) return saveRowList(ROW_LISTS[key], base, value);
   let out = value;
   if (base !== undefined && value !== null && typeof value === 'object') {
     const { data, error: readError } = await supabase.from('admin_data').select('value').eq('tenant_id', TENANT_ID).eq('key', key).maybeSingle();
@@ -529,7 +570,7 @@ async function callManageUser(payload: any) {
 export type RealtimeTable =
   | 'projects' | 'phase_trees' | 'risks' | 'issues' | 'change_requests' | 'calendar_events'
   | 'library_docs' | 'deliverables' | 'team' | 'admin_data' | 'app_settings' | 'notifications' | 'invoices'
-  | 'monthly_plans' | 'channel_messages' | 'channel_seen';
+  | 'monthly_plans' | 'channel_messages' | 'channel_seen' | 'crm_leads';
 
 export function subscribeRealtime(tenantId: string, handlers: Partial<Record<RealtimeTable, (payload: any) => void>>) {
   const channel = supabase.channel(`tenant-live-${tenantId}`);
@@ -539,6 +580,8 @@ export function subscribeRealtime(tenantId: string, handlers: Partial<Record<Rea
       { event: '*', schema: 'public', table, filter: `tenant_id=eq.${tenantId}` },
       handlers[table] as any
     );
+    // deletes cannot be filtered by company, so row lists listen for them separately (the handler checks tenant_id)
+    if (Object.values(ROW_LISTS).includes(table)) channel.on('postgres_changes' as any, { event: 'DELETE', schema: 'public', table }, handlers[table] as any);
   });
   channel.subscribe();
   return () => { supabase.removeChannel(channel); };
