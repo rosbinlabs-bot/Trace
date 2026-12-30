@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { changedIds, planRowSave, putRow, dropRow } from '../rowLists';
+import { changedIds, planRowSave, putRow, dropRow, groupRows, listKeyOf } from '../rowLists';
 
 const A = { id: 'A', name: 'a', phone: '1' };
 const B = { id: 'B', name: 'b' };
@@ -30,5 +30,21 @@ describe('row lists', () => {
     expect(putRow([A], B)).toEqual([A, B]);
     expect(putRow([A, B], { ...A, name: 'x' })[0].name).toBe('x');
     expect(dropRow([A, B], 'A')).toEqual([B]);
+  });
+});
+
+describe('staffing lists in the shared table', () => {
+  it('sorts rows into their lists, with an empty list for those without rows', () => {
+    const out = Object.fromEntries(groupRows([{ list: 'staff:moves', data: { id: 'a' } }, { list: 'staff:clients', data: { id: 'b' } }, { list: 'staff:moves', data: { id: 'c' } }]));
+    expect(out['staff:moves']).toEqual([{ id: 'a' }, { id: 'c' }]);
+    expect(out['staff:clients']).toEqual([{ id: 'b' }]);
+    expect(out['staff:visits']).toEqual([]);
+    expect(Object.keys(out)).toHaveLength(11);
+    expect(out['staff:config']).toBeUndefined();
+  });
+  it('names the list a row belongs to', () => {
+    expect(listKeyOf('staff_rows', { list: 'staff:visits', id: '1' })).toBe('staff:visits');
+    expect(listKeyOf('staff_rows', { list: 'crm:leads', id: '1' })).toBeUndefined();
+    expect(listKeyOf('crm_opps', { id: '1' })).toBe('crm:opps');
   });
 });

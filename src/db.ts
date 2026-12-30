@@ -16,7 +16,7 @@ import { supabase } from './supabaseClient';
 import { merge3 } from './merge';
 import { selectAll } from './paging';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_ADMIN_DATA } from './shared';
-import { ROW_LISTS, changedIds, planRowSave } from './rowLists';
+import { ROW_LISTS, ROW_TABLES, SHARED_TABLE, groupRows, changedIds, planRowSave } from './rowLists';
 
 // Atomically reserves the next sequential display ID for this account's tenant (e.g. 'R-004',
 // 'IS-012') via the next_seq_id() Postgres function -- a real per-tenant counter row locked and
@@ -165,7 +165,11 @@ async function loadRowList(table: string): Promise<any[]> {
 }
 
 export async function loadAll() {
-  const rowListsLoading = Promise.all(Object.entries(ROW_LISTS).map(async ([key, table]) => [key, await loadRowList(table)] as const));
+  const ownTable = Promise.all(Object.entries(ROW_LISTS).filter(([, table]) => table !== SHARED_TABLE)
+    .map(async ([key, table]) => [key, await loadRowList(table)] as [string, any[]]));
+  const sharedTable = selectAll(() => supabase.from(SHARED_TABLE).select('list,data').order('seq'))
+    .then(({ data, error }) => { if (error) throw error; return groupRows(data || []); });
+  const rowListsLoading = Promise.all([ownTable, sharedTable]).then(([a, b]) => [...a, ...b]);
   rowListsLoading.catch(() => {}); // reported where it is awaited below
   const [projects, phaseTrees, risks, issues, changes, events, docs, deliverables, team, admin, settings, notifications, invoices, monthlyPlans, channelMessages, channelSeenRows] = await Promise.all([
     selectAll(() => supabase.from('projects').select('*').order('created_at').order('id')),
@@ -430,24 +434,28 @@ export async function syncMonthlyPlan(prevPlan: any, nextPlan: any) {
 
 const refusedError = () => Object.assign(new Error('permission denied'), { code: '42501' });
 
-async function saveRowList(table: string, base: any, value: any) {
+async function saveRowList(key: string, base: any, value: any) {
+  const table = ROW_LISTS[key];
+  const shared = table === SHARED_TABLE;
+  // the shared table holds several lists, so every read and delete stays inside this one
+  const scoped = (q: any) => (shared ? q.eq('list', key) : q);
   const ids = changedIds(base, value);
   if (!ids.length) return;
   const server: any[] = [];
   for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await supabase.from(table).select('data').eq('tenant_id', TENANT_ID).in('id', ids.slice(i, i + 100));
+    const { data, error } = await scoped(supabase.from(table).select('data').eq('tenant_id', TENANT_ID)).in('id', ids.slice(i, i + 100));
     if (error) throw error;
     server.push(...(data || []).map((r: any) => r.data));
   }
   const { upserts, deletes } = planRowSave(base, value, server);
   if (upserts.length) {
     const at = new Date().toISOString();
-    const { error } = await supabase.from(table).upsert(upserts.map((x) => ({ tenant_id: TENANT_ID, id: x.id, data: x, updated_at: at })), { onConflict: 'tenant_id,id' });
+    const { error } = await supabase.from(table).upsert(upserts.map((x) => ({ tenant_id: TENANT_ID, ...(shared ? { list: key } : {}), id: x.id, data: x, updated_at: at })), { onConflict: shared ? 'tenant_id,list,id' : 'tenant_id,id' });
     if (error) throw error;
   }
   for (let i = 0; i < deletes.length; i += 100) {
     const part = deletes.slice(i, i + 100);
-    const { data, error } = await supabase.from(table).delete().eq('tenant_id', TENANT_ID).in('id', part).select('id');
+    const { data, error } = await scoped(supabase.from(table).delete().eq('tenant_id', TENANT_ID)).in('id', part).select('id');
     if (error) throw error;
     // a delete the database does not allow removes nothing and reports no error
     if ((data || []).length < part.length) throw refusedError();
@@ -457,7 +465,7 @@ async function saveRowList(table: string, base: any, value: any) {
 // `base` = the value this browser had before the edit. When given, the save is merged with whatever is on the server now
 // (see merge.ts) so concurrent edits to different parts of the same record are both kept.
 export async function saveAdminKey(key: string, value: any, base?: any) {
-  if (ROW_LISTS[key]) return saveRowList(ROW_LISTS[key], base, value);
+  if (ROW_LISTS[key]) return saveRowList(key, base, value);
   let out = value;
   if (base !== undefined && value !== null && typeof value === 'object') {
     const { data, error: readError } = await supabase.from('admin_data').select('value').eq('tenant_id', TENANT_ID).eq('key', key).maybeSingle();
@@ -573,7 +581,7 @@ async function callManageUser(payload: any) {
 export type RealtimeTable =
   | 'projects' | 'phase_trees' | 'risks' | 'issues' | 'change_requests' | 'calendar_events'
   | 'library_docs' | 'deliverables' | 'team' | 'admin_data' | 'app_settings' | 'notifications' | 'invoices'
-  | 'monthly_plans' | 'channel_messages' | 'channel_seen' | `crm_${string}`;
+  | 'monthly_plans' | 'channel_messages' | 'channel_seen' | `crm_${string}` | 'staff_rows';
 
 export function subscribeRealtime(tenantId: string, handlers: Partial<Record<RealtimeTable, (payload: any) => void>>) {
   const channel = supabase.channel(`tenant-live-${tenantId}`);
@@ -584,7 +592,7 @@ export function subscribeRealtime(tenantId: string, handlers: Partial<Record<Rea
       handlers[table] as any
     );
     // deletes cannot be filtered by company, so row lists listen for them separately (the handler checks tenant_id)
-    if (Object.values(ROW_LISTS).includes(table)) channel.on('postgres_changes' as any, { event: 'DELETE', schema: 'public', table }, handlers[table] as any);
+    if (ROW_TABLES.includes(table)) channel.on('postgres_changes' as any, { event: 'DELETE', schema: 'public', table }, handlers[table] as any);
   });
   channel.subscribe();
   return () => { supabase.removeChannel(channel); };

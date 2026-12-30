@@ -6,7 +6,7 @@ import { crmSettings as CRM_SET } from './crm'
 import CrmReminderPrompt from './CrmReminderPrompt';
 import * as db from './db';
 import { createSaveChannel, saveOnce, saveState, retryAll, resetSaves } from './saveQueue';
-import { ROW_LISTS, changedIds, putRow, dropRow } from './rowLists';
+import { ROW_LISTS, ROW_TABLES, listKeyOf, changedIds, putRow, dropRow } from './rowLists';
 import { supabase } from './supabaseClient';
 import Login from './Login';
 import OnsitePrompt from './OnsitePrompt';
@@ -1390,11 +1390,12 @@ export default function App() {
           return { ...prev, [row.key]: row.value };
         });
       },
-      // lists with one row per record (CRM): patch just that record
-      ...Object.fromEntries(Object.entries(ROW_LISTS).map(([key, table]) => [table, (payload: any) => {
+      // lists with one row per record (CRM, Staffing): patch just that record
+      ...Object.fromEntries(ROW_TABLES.map((table) => [table, (payload: any) => {
         const gone = payload.eventType === 'DELETE';
         const row = gone ? payload.old : payload.new;
-        if (!row?.id || row.tenant_id !== tenantId) return;
+        const key = listKeyOf(table, row);
+        if (!key || !row?.id || row.tenant_id !== tenantId) return;
         if (Date.now() - (recentLocalEditRef.current.admin[`${key}::${row.id}`] || 0) < SELF_ECHO_WINDOW_MS) return;
         setAdminState((prev: any) => ({ ...prev, [key]: gone ? dropRow(prev[key], row.id) : putRow(prev[key], row.data) }));
       }])),
