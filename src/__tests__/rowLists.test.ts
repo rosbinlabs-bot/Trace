@@ -19,6 +19,10 @@ describe('row lists', () => {
     expect(planRowSave([A, B], [A], [])).toEqual({ upserts: [], deletes: [] });
     expect(planRowSave([A, B], [A, B], [A])).toEqual({ upserts: [], deletes: [] });
   });
+  it('deletes a record even when the database returns its fields in another order', () => {
+    expect(planRowSave([A], [], [{ phone: '1', name: 'a', id: 'A' }])).toEqual({ upserts: [], deletes: ['A'] });
+    expect(changedIds([A], [{ phone: '1', name: 'a', id: 'A' }])).toEqual([]);
+  });
   it('does not delete a record a teammate edited meanwhile', () => {
     expect(planRowSave([B], [], [{ ...B, name: 'edited' }])).toEqual({ upserts: [], deletes: [] });
   });

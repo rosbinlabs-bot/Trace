@@ -7,7 +7,10 @@
 // are merged item by item (so adding / removing / editing different items never collides); if we both changed the very
 // same field, mine wins (I am the one saving).
 
-const same = (a: any, b: any) => a === b || JSON.stringify(a) === JSON.stringify(b);
+// The database hands fields back in its own order, so two copies of one record must compare equal whatever the order.
+const canon = (v: any): string | undefined => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+export const same = (a: any, b: any) => a === b || canon(a) === canon(b);
 const isObj = (v: any) => v && typeof v === 'object' && !Array.isArray(v);
 const isIdArray = (v: any) => Array.isArray(v) && v.length > 0 && v.every((x) => isObj(x) && x.id !== undefined);
 
