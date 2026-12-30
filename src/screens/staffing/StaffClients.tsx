@@ -66,7 +66,7 @@ export default function StaffClients() {
   const save = () => {
     const bad = validate(rec); if (bad) { setErr(bad); return; }
     const out = { ...rec, name: String(rec.name).trim(), gst: String(rec.gst || '').trim().toUpperCase(), pan: String(rec.pan || '').trim().toUpperCase(), updatedAt: today };
-    store.upsert(out);
+    store.upsert(T.withHeadLog(store.list.find(c => c.id === out.id), out, today, me));
     logActivity({ module: 'Staffing', action: `${isNew ? 'Added' : 'Updated'} client "${out.name}"` });
     close();
   };

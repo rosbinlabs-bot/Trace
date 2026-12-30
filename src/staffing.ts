@@ -153,7 +153,12 @@ export const openingError = (o: any): string => {
 // ---- Deployment ----
 export const MOVE_TYPES = ['Joined', 'Left', 'Replaced'];
 // Deployed count at the end of a month for one department: the last weekly update in that month, else carried from earlier months.
-export const closingAt = (client: any, deptId: string, month: string): number | null => {
+// Pass `today` so the running month shows the client's actual deployed count; earlier months come from the history.
+export const closingAt = (client: any, deptId: string, month: string, today?: string): number | null => {
+  if (today && month === monthOf(today)) {
+    const now = (client?.depts || []).find((d: any) => d.id === deptId)?.deployed;
+    if (now !== undefined && now !== null && now !== '') return Number(now) || 0;
+  }
   const log = (Array.isArray(client?.headLog) ? client.headLog : []).filter((l: any) => monthOf(l.date) <= month && l.counts && l.counts[deptId] !== undefined);
   if (!log.length) return null;
   return Number(log[log.length - 1].counts[deptId]) || 0;
@@ -362,7 +367,7 @@ export const REPORT_ROLES: { id: string; label: string }[] = [{ id: 'L4', label:
 export type ReportFlag = { tone: 'bad' | 'warn' | 'ok'; text: string };
 export const buildClientReport = (a: { client: any; month: string; today: string; openings: any[]; moves: any[]; visits: any[]; payrolls: any[]; invoices: any[]; receipts: any[] }) => {
   const { client: c, month, today } = a; const id = c.id; const asOf = month === monthOf(today) ? today : monthEnd(month);
-  const depts = (c.depts || []).map((d: any) => { const cl = closingAt(c, d.id, month); const prev = closingAt(c, d.id, addMonth(month, -1)); return { id: d.id, name: d.name, required: Number(d.required) || 0, closing: cl, opening: prev, joined: movesIn(a.moves, id, month, 'Joined', d.id), left: movesIn(a.moves, id, month, 'Left', d.id), replaced: movesIn(a.moves, id, month, 'Replaced', d.id) }; });
+  const depts = (c.depts || []).map((d: any) => { const cl = closingAt(c, d.id, month, today); const prev = closingAt(c, d.id, addMonth(month, -1), today); return { id: d.id, name: d.name, required: Number(d.required) || 0, closing: cl, opening: prev, joined: movesIn(a.moves, id, month, 'Joined', d.id), left: movesIn(a.moves, id, month, 'Left', d.id), replaced: movesIn(a.moves, id, month, 'Replaced', d.id) }; });
   const required = depts.reduce((t: number, d: any) => t + d.required, 0);
   const known = depts.some((d: any) => d.closing !== null);
   const closing = known ? depts.reduce((t: number, d: any) => t + (d.closing || 0), 0) : (month === monthOf(today) ? deptTotal(c, 'deployed') : null);
@@ -408,4 +413,13 @@ export const reportText = (c: any, month: string, r: ClientReport, showMoney: bo
   REPORT_ROLES.forEach(x => { const m = rec?.remarks?.[x.id]; if (m?.text) { L.push('', `${x.label} remarks (${m.by}, ${m.on}): ${m.text}`); if (m.followUp) L.push(`  Follow-up: ${m.followUp}`); } });
   if (rec?.l1?.ackOn) L.push('', `COO reviewed on ${rec.l1.ackOn}${rec.l1.note ? `: ${rec.l1.note}` : ''}`);
   return L.join('\n');
+};
+
+// Every change to deployed numbers is written to the client's history (one entry a day), so past months stay true.
+export const withHeadLog = (before: any, after: any, today: string, by: string): any => {
+  const counts = (c: any) => Object.fromEntries((c?.depts || []).map((d: any) => [d.id, Number(d.deployed) || 0]));
+  const now: Record<string, number> = counts(after); const was: Record<string, number> = counts(before);
+  if (Object.keys(now).every((id) => now[id] === (was[id] || 0))) return after;
+  const entry = { date: today, by, total: Object.values(now).reduce((a, n) => a + n, 0), counts: now };
+  return { ...after, headLog: [...(after.headLog || []).filter((l: any) => l.date !== today), entry].slice(-80) };
 };

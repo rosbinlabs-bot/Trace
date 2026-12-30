@@ -44,7 +44,7 @@ export default function StaffHiring() {
     const added = out.filled - (old ? Number(old.filled) || 0 : 0);
     const c = clients.list.find(x => x.id === out.clientId); const d = (c?.depts || []).find((x: any) => String(x.name).trim().toLowerCase() === out.dept.toLowerCase());
     if (added > 0 && c && d && capCli.edit && capDep.edit && window.confirm(`${added} position${added === 1 ? '' : 's'} filled. Add ${added} to the deployed count of ${d.name} at ${c.name}?`)) {
-      clients.upsert({ ...c, depts: c.depts.map((x: any) => x.id === d.id ? { ...x, deployed: (Number(x.deployed) || 0) + added } : x), updatedAt: today });
+      clients.upsert(T.withHeadLog(c, { ...c, depts: c.depts.map((x: any) => x.id === d.id ? { ...x, deployed: (Number(x.deployed) || 0) + added } : x), updatedAt: today }, today, me));
       moves.upsert({ id: S.uid('MOV'), clientId: c.id, deptId: d.id, type: 'Joined', count: added, date: today, note: `Opening filled: ${out.position}`, by: me });
       logActivity({ module: 'Staffing', action: `Added ${added} to deployed count of ${d.name} at ${c.name} (opening filled)` });
     }

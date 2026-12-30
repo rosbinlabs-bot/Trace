@@ -19,7 +19,7 @@ export default function StaffDeployment() {
   const client = clients.list.find(c => c.id === (cid || usable[0]?.id));
   const months = T.fyMonths(fy);
   const depts: any[] = client?.depts || [];
-  const cm = (m: string) => { const v = depts.map(d => T.closingAt(client, d.id, m)); return v.every(x => x === null) ? null : v.reduce((a: number, x) => a + (x || 0), 0); };
+  const cm = (m: string) => { const v = depts.map(d => T.closingAt(client, d.id, m, today)); return v.every(x => x === null) ? null : v.reduce((a: number, x) => a + (x || 0), 0); };
   const mv = (m: string, t?: string) => client ? T.movesIn(moves.list, client.id, m, t) : 0;
   const req = T.deptTotal(client, 'required');
   const short = clients.list.filter(c => c.status === 'Active' && T.deptTotal(c, 'deployed') < T.deptTotal(c, 'required'));
@@ -71,7 +71,7 @@ export default function StaffDeployment() {
           <table className="w-full text-sm">
             <thead className="bg-slate-50 border-b border-slate-200"><tr><S.Th>Department</S.Th><S.Th className="text-right">Required</S.Th>{months.map(m => <S.Th key={m} className={`text-right ${m === month ? '!bg-brand-100 !text-brand-700' : ''}`}>{T.monthLabel(m)}</S.Th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {depts.map(d => <tr key={d.id}><td className="px-3 py-1.5 text-slate-700">{d.name}</td><td className={cellCls + ' text-slate-400'}>{d.required || 0}</td>{months.map(m => { const v = m > today.slice(0, 7) ? null : T.closingAt(client, d.id, m); const low = v !== null && Number(d.required) > 0 && v < Number(d.required); return <td key={m} className={cellCls + (low ? ' text-red-600 font-medium' : '')}>{v ?? '—'}</td>; })}</tr>)}
+              {depts.map(d => <tr key={d.id}><td className="px-3 py-1.5 text-slate-700">{d.name}</td><td className={cellCls + ' text-slate-400'}>{d.required || 0}</td>{months.map(m => { const v = m > today.slice(0, 7) ? null : T.closingAt(client, d.id, m, today); const low = v !== null && Number(d.required) > 0 && v < Number(d.required); return <td key={m} className={cellCls + (low ? ' text-red-600 font-medium' : '')}>{v ?? '—'}</td>; })}</tr>)}
               {!depts.length && <tr><td colSpan={14} className="px-3 py-6 text-center text-xs text-slate-400">This client has no departments yet. Add them on the Clients page.</td></tr>}
             </tbody>
           </table>

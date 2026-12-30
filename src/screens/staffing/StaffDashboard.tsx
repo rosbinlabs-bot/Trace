@@ -129,7 +129,7 @@ export default function StaffDashboard() {
   const hc = (s: string) => health.filter(x => x.h?.report?.satisfaction === s).length; const hNone = health.filter(x => !x.h).length;
   const happyPct = health.length - hNone > 0 ? Math.round(hc('Green') / (health.length - hNone) * 100) : 0;
 
-  const trend = months.map(m => m > month ? null : (() => { const vals = active.flatMap(c => (c.depts || []).map((d: any) => T.closingAt(c, d.id, m))); return vals.every(v => v === null) ? null : vals.reduce((a: number, v: any) => a + (v || 0), 0); })());
+  const trend = months.map(m => m > month ? null : (() => { const vals = active.flatMap(c => (c.depts || []).map((d: any) => T.closingAt(c, d.id, m, today))); return vals.every(v => v === null) ? null : vals.reduce((a: number, v: any) => a + (v || 0), 0); })());
   const trendVals = trend.filter(v => v !== null) as number[];
 
   const missingVisit = T.clientsWithoutVisit(clients, visits, month).filter(c => c.status === 'Active');

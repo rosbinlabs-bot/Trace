@@ -1964,3 +1964,16 @@ language sql stable security definer set search_path to 'public' as $$
   select coalesce(jsonb_agg(data order by seq), '[]'::jsonb) from public.staff_rows
   where list = k and tenant_id = public.current_tenant_id()::text
 $$;
+
+-- from 20261230j_staff_lists_lock_old.sql
+drop trigger if exists staff_list_mirror on public.admin_data;
+drop function if exists public.staff_list_mirror();
+-- A tab still running the old app gets "A change was not saved" with a Reload button.
+create function public.staff_old_list_locked() returns trigger language plpgsql as $$
+begin
+  raise exception 'permission denied: Staffing records moved, reload the page' using errcode = '42501';
+end $$;
+create trigger staff_old_lists_locked before insert or update on public.admin_data
+  for each row when (new.key in ('staff:clients','staff:onboarding','staff:openings','staff:moves','staff:visits',
+    'staff:visitplans','staff:payrolls','staff:invoices','staff:receipts','staff:reports','staff:worklog'))
+  execute function public.staff_old_list_locked();

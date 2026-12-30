@@ -39,7 +39,7 @@ export default function PortalView({ data, tickets, ticketError, email, admin, p
   const thisMonth = T.monthOf(today);
   const months = Array.from({ length: 12 }, (_, i) => T.addMonth(thisMonth, -i)).filter(m => m >= T.monthOf(c.contractStart || c.createdAt || today));
   const history = months.map(m => {
-    const known = depts.map(d => T.closingAt(c, d.id, m)).filter((n): n is number => n !== null);
+    const known = depts.map(d => T.closingAt(c, d.id, m, today)).filter((n): n is number => n !== null);
     return { m, count: known.length ? known.reduce((a, b) => a + b, 0) : (m === thisMonth ? deployed : null), joined: T.movesIn(data.moves || [], c.id, m, 'Joined'), left: T.movesIn(data.moves || [], c.id, m, 'Left'), replaced: T.movesIn(data.moves || [], c.id, m, 'Replaced') };
   });
   const top = Math.max(required, ...history.map(h => h.count || 0), 1);
