@@ -118,6 +118,18 @@ Deno.serve(async (req: Request) => {
 
     if (!isAuthorized) return json({ error: 'Not authorized -- Admin, Super Admin or tenant owner required.' }, 403);
 
+    // Every action on an existing account must stay inside the caller's own company. This database is
+    // shared with other apps, so an email alone says nothing about who the account belongs to.
+    if (['resetPassword', 'setBan', 'updateProfile', 'delete'].includes(action) && !isPlatformSuperadmin) {
+      const email = String(body.email || '').toLowerCase();
+      const { data: target, error: targetErr } = await admin.from('platform_users').select('tenant_id, is_platform_superadmin').eq('email', email).maybeSingle();
+      if (targetErr) return json({ error: targetErr.message }, 500);
+      const inCompany = !!target && target.tenant_id === targetTenantId && !target.is_platform_superadmin;
+      // A listed person with no login anywhere can still be removed or deactivated.
+      const noAccount = !target && (action === 'setBan' || action === 'delete') && !(await findUserIdByEmail(admin, email));
+      if (!inCompany && !noAccount) return json({ error: 'You can only manage accounts that belong to your own company.' }, 403);
+    }
+
     if (action === 'create') {
       const { email, password, name } = body;
       if (!email || !password || password.length < 8) return json({ error: 'Email and an 8+ character password are required.' }, 400);
