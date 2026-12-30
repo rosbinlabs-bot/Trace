@@ -164,6 +164,8 @@ async function loadRowList(table: string): Promise<any[]> {
 }
 
 export async function loadAll() {
+  const rowListsLoading = Promise.all(Object.entries(ROW_LISTS).map(async ([key, table]) => [key, await loadRowList(table)] as const));
+  rowListsLoading.catch(() => {}); // reported where it is awaited below
   const [projects, phaseTrees, risks, issues, changes, events, docs, deliverables, team, admin, settings, notifications, invoices, monthlyPlans, channelMessages, channelSeenRows] = await Promise.all([
     supabase.from('projects').select('*').order('created_at'),
     supabase.from('phase_trees').select('*'),
@@ -215,7 +217,7 @@ export async function loadAll() {
   // the Administration and Project Master screens read these fields unguarded.
   const adminData: any = { ...DEFAULT_ADMIN_DATA };
   (admin.data || []).forEach((row: any) => { adminData[row.key] = row.value; });
-  const rowLists = await Promise.all(Object.entries(ROW_LISTS).map(async ([key, table]) => [key, await loadRowList(table)] as const));
+  const rowLists = await rowListsLoading;
   rowLists.forEach(([key, list]) => { adminData[key] = list; });
   // Clients can't read the full 'users' row (it lists every account in the tenant) -- the database
   // hides it from them and serves just themselves + their own project's people through this RPC.
@@ -570,7 +572,7 @@ async function callManageUser(payload: any) {
 export type RealtimeTable =
   | 'projects' | 'phase_trees' | 'risks' | 'issues' | 'change_requests' | 'calendar_events'
   | 'library_docs' | 'deliverables' | 'team' | 'admin_data' | 'app_settings' | 'notifications' | 'invoices'
-  | 'monthly_plans' | 'channel_messages' | 'channel_seen' | 'crm_leads';
+  | 'monthly_plans' | 'channel_messages' | 'channel_seen' | `crm_${string}`;
 
 export function subscribeRealtime(tenantId: string, handlers: Partial<Record<RealtimeTable, (payload: any) => void>>) {
   const channel = supabase.channel(`tenant-live-${tenantId}`);

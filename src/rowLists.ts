@@ -2,8 +2,10 @@
 // Screens still see an ordinary array under the same admin key; only loading and saving differ (see db.ts).
 import { merge3 } from './merge';
 
-export const ROW_LISTS: Record<string, string> = { 'crm:leads': 'crm_leads' };
-export const rowListKey = (table: string) => Object.keys(ROW_LISTS).find((k) => ROW_LISTS[k] === table) || '';
+export const ROW_LISTS: Record<string, string> = {
+  'crm:leads': 'crm_leads', 'crm:opps': 'crm_opps', 'crm:contacts': 'crm_contacts', 'crm:clients': 'crm_clients',
+  'crm:proposals': 'crm_proposals', 'crm:mous': 'crm_mous', 'crm:events': 'crm_events',
+};
 
 const same = (a: any, b: any) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const byId = (list: any) => new Map<string, any>((Array.isArray(list) ? list : []).filter((x) => x && x.id).map((x) => [x.id, x]));
