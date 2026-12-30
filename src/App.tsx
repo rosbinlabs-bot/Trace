@@ -5,6 +5,7 @@ import { crmReminders } from './crmReminders'
 import { crmSettings as CRM_SET } from './crm'
 import CrmReminderPrompt from './CrmReminderPrompt';
 import * as db from './db';
+import { createSaveChannel, saveOnce, saveState, retryAll, resetSaves } from './saveQueue';
 import { supabase } from './supabaseClient';
 import Login from './Login';
 import OnsitePrompt from './OnsitePrompt';
@@ -911,24 +912,36 @@ function wrapSetter<T>(setState: React.Dispatch<React.SetStateAction<T>>, sync: 
 // last edit in a burst, diffed against the state from BEFORE the burst started (not the
 // second-to-last keystroke) so nothing in between is lost. `markEdited` runs on every call,
 // undebounced, to stamp recentLocalEditRef (see below) immediately.
-function useDebouncedSync<T>(setState: React.Dispatch<React.SetStateAction<T>>, sync: (prev: T, next: T) => Promise<void>, markEdited: (prev: T, next: T) => void, delay = 700, isLockedRef?: React.MutableRefObject<boolean>) {
-  const pendingRef = React.useRef<{ base: T; timer: any } | null>(null);
+function useDebouncedSync<T>(setState: React.Dispatch<React.SetStateAction<T>>, sync: (prev: T, next: T) => Promise<void>, markEdited: (prev: T, next: T) => void, flatten: (v: T) => Record<string, any>, unflatten: (m: Record<string, any>) => T, isLockedRef?: React.MutableRefObject<boolean>) {
+  const [channel] = useState(() => createSaveChannel((entries) => {
+    const before: Record<string, any> = {}, after: Record<string, any> = {};
+    entries.forEach((c, k) => { if (c.base !== undefined) before[k] = c.base; if (c.mine !== undefined) after[k] = c.mine; });
+    return sync(unflatten(before), unflatten(after));
+  }));
   return (updater: React.SetStateAction<T>) => {
     setState((prev) => {
       if (isLockedRef?.current) return prev; // subscription overdue -- see isLockedRef above, no-op
       const next = typeof updater === 'function' ? (updater as any)(prev) : updater;
       markEdited(prev, next);
-      if (!pendingRef.current) pendingRef.current = { base: prev, timer: null };
-      if (pendingRef.current.timer) clearTimeout(pendingRef.current.timer);
-      const base = pendingRef.current.base;
-      pendingRef.current.timer = setTimeout(() => {
-        pendingRef.current = null;
-        sync(base, next).catch((e) => console.error('Supabase sync failed:', e));
-      }, delay);
+      const a = flatten(prev), b = flatten(next);
+      changedKeys(a, b).forEach((k) => channel.record(k, a[k], b[k]));
       return next;
     });
   };
 }
+
+// Monthly Plan is nested project -> month -> rows; the save queue works on one flat key per project+month.
+const flattenPlan = (plan: any) => {
+  const out: Record<string, any> = {};
+  Object.keys(plan || {}).forEach((pid) => Object.keys(plan[pid] || {}).forEach((m) => { out[`${pid}::${m}`] = plan[pid][m]; }));
+  return out;
+};
+const unflattenPlan = (flat: Record<string, any>) => {
+  const out: any = {};
+  Object.keys(flat).forEach((k) => { const [pid, m] = k.split('::'); (out[pid] = out[pid] || {})[m] = flat[k]; });
+  return out;
+};
+const sameShape = (v: any) => v || {};
 
 // Which top-level keys differ between two { key: value } snapshots -- used both to stamp
 // recentLocalEditRef (below) and mirrors the same diff db.syncTree/db.syncMonthlyPlan do server-side,
@@ -949,8 +962,12 @@ function changedKeys(prev: any, next: any): string[] {
 // object (a slot inside recentLocalEditRef, passed by reference so mutating it here is visible to the
 // Realtime handler below without needing a re-render) that gets stamped per changed row id,
 // undebounced, on every call.
-function useDebouncedArraySync<T extends { [k: string]: any }>(setState: React.Dispatch<React.SetStateAction<T[]>>, sync: (prev: T[], next: T[]) => Promise<void>, idKey: string, echoBucket: Record<string, number>, delay = 700, isLockedRef?: React.MutableRefObject<boolean>) {
-  const pendingRef = React.useRef<{ base: T[]; timer: any } | null>(null);
+function useDebouncedArraySync<T extends { [k: string]: any }>(setState: React.Dispatch<React.SetStateAction<T[]>>, sync: (prev: T[], next: T[]) => Promise<void>, idKey: string, echoBucket: Record<string, number>, isLockedRef?: React.MutableRefObject<boolean>) {
+  const [channel] = useState(() => createSaveChannel((entries) => {
+    const before: T[] = [], after: T[] = [];
+    entries.forEach((c) => { if (c.base !== undefined) before.push(c.base); if (c.mine !== undefined) after.push(c.mine); });
+    return sync(before, after);
+  }));
   return (updater: React.SetStateAction<T[]>) => {
     setState((prev) => {
       if (isLockedRef?.current) return prev; // subscription overdue -- see isLockedRef above, no-op
@@ -958,14 +975,11 @@ function useDebouncedArraySync<T extends { [k: string]: any }>(setState: React.D
       const prevMap = new Map(prev.map((x) => [x[idKey], x]));
       const nextMap = new Map(next.map((x: T) => [x[idKey], x]));
       const ids = new Set([...prevMap.keys(), ...nextMap.keys()]);
-      ids.forEach((id) => { if (prevMap.get(id) !== nextMap.get(id)) echoBucket[id] = Date.now(); });
-      if (!pendingRef.current) pendingRef.current = { base: prev, timer: null };
-      if (pendingRef.current.timer) clearTimeout(pendingRef.current.timer);
-      const base = pendingRef.current.base;
-      pendingRef.current.timer = setTimeout(() => {
-        pendingRef.current = null;
-        sync(base, next).catch((e) => console.error('Supabase sync failed:', e));
-      }, delay);
+      ids.forEach((id) => {
+        if (prevMap.get(id) === nextMap.get(id)) return;
+        echoBucket[id] = Date.now();
+        channel.record(String(id), prevMap.get(id), nextMap.get(id));
+      });
       return next;
     });
   };
@@ -1118,7 +1132,13 @@ export default function App() {
     const { data: sub } = supabase.auth.onAuthStateChange((_event, sess) => setSession(sess));
     return () => { mounted = false; sub.subscription.unsubscribe(); };
   }, []);
-  const signOut = () => supabase.auth.signOut();
+  // Sign-out first tries to send anything still waiting, and asks before dropping what will not save.
+  const signOut = async () => {
+    await retryAll();
+    if (saveState().waiting && !window.confirm('Some changes are not saved yet. Sign out and lose them?')) return;
+    resetSaves();
+    await supabase.auth.signOut();
+  };
 
   // ---- Tenant resolution: every signed-in account maps to exactly one platform_users row, which
   // says whether this is the platform superadmin (hello@rosbinlabs.com -- routed to the Super Admin
@@ -1128,6 +1148,9 @@ export default function App() {
   const [platformUser, setPlatformUser] = useState<any>(undefined);
   const [platformUserError, setPlatformUserError] = useState<string | null>(null);
   const userId = session?.user?.id;
+  // Unsaved changes belong to whoever made them: never send them under a different account.
+  const lastUserRef = React.useRef<string | undefined>(undefined);
+  if (userId && lastUserRef.current !== userId) { if (lastUserRef.current) resetSaves(); lastUserRef.current = userId; }
   useEffect(() => {
     if (!userId) { setPlatformUser(undefined); return; }
     let cancelled = false;
@@ -1397,18 +1420,18 @@ export default function App() {
   // field today or in the future (Risks.tsx/Issues.tsx/Changes.tsx detail fields and ProjectMaster's
   // Payment Receipts already were).
   const echo = recentLocalEditRef.current.rows;
-  const setProjects = useDebouncedArraySync(setProjectsState, db.syncProjects, 'id', echo.projects, 700, isLockedRef);
+  const setProjects = useDebouncedArraySync(setProjectsState, db.syncProjects, 'id', echo.projects, isLockedRef);
   const setPhaseTree = useDebouncedSync(setPhaseTreeState, db.syncTree, (prev, next) => {
     changedKeys(prev, next).forEach((k) => { recentLocalEditRef.current.tree[k] = Date.now(); });
-  }, 700, isLockedRef);
-  const setRisks = useDebouncedArraySync(setRisksState, db.syncRisks, 'id', echo.risks, 700, isLockedRef);
-  const setIssues = useDebouncedArraySync(setIssuesState, db.syncIssues, 'id', echo.issues, 700, isLockedRef);
-  const setChanges = useDebouncedArraySync(setChangesState, db.syncChanges, 'id', echo.changes, 700, isLockedRef);
-  const setCalendarEvents = useDebouncedArraySync(setCalendarEventsState, db.syncEvents, 'id', echo.calendarEvents, 700, isLockedRef);
-  const setLibraryDocs = useDebouncedArraySync(setLibraryDocsState, db.syncDocs, 'id', echo.libraryDocs, 700, isLockedRef);
-  const setDeliverables = useDebouncedArraySync(setDeliverablesState, db.syncDeliverables, 'id', echo.deliverables, 700, isLockedRef);
-  const setInvoices = useDebouncedArraySync(setInvoicesState, db.syncInvoices, 'id', echo.invoices, 700, isLockedRef);
-  const setTeam = useDebouncedArraySync(setTeamState, db.syncTeam, 'name', echo.team, 700, isLockedRef);
+  }, sameShape, sameShape, isLockedRef);
+  const setRisks = useDebouncedArraySync(setRisksState, db.syncRisks, 'id', echo.risks, isLockedRef);
+  const setIssues = useDebouncedArraySync(setIssuesState, db.syncIssues, 'id', echo.issues, isLockedRef);
+  const setChanges = useDebouncedArraySync(setChangesState, db.syncChanges, 'id', echo.changes, isLockedRef);
+  const setCalendarEvents = useDebouncedArraySync(setCalendarEventsState, db.syncEvents, 'id', echo.calendarEvents, isLockedRef);
+  const setLibraryDocs = useDebouncedArraySync(setLibraryDocsState, db.syncDocs, 'id', echo.libraryDocs, isLockedRef);
+  const setDeliverables = useDebouncedArraySync(setDeliverablesState, db.syncDeliverables, 'id', echo.deliverables, isLockedRef);
+  const setInvoices = useDebouncedArraySync(setInvoicesState, db.syncInvoices, 'id', echo.invoices, isLockedRef);
+  const setTeam = useDebouncedArraySync(setTeamState, db.syncTeam, 'name', echo.team, isLockedRef);
   // Same debouncing + self-echo stamping as setPhaseTree above, keyed by project+month.
   const setMonthlyPlan = useDebouncedSync(setMonthlyPlanState, db.syncMonthlyPlan, (prev, next) => {
     const keys = new Set<string>();
@@ -1418,20 +1441,16 @@ export default function App() {
       const [pid, month] = k.split('::');
       if (prev?.[pid]?.[month] !== next?.[pid]?.[month]) recentLocalEditRef.current.monthlyPlan[k] = Date.now();
     });
-  }, 700, isLockedRef);
+  }, flattenPlan, unflattenPlan, isLockedRef);
 
   // Single app_settings row -- debounced the same way, stamping a plain counter (no per-key map
   // needed, there's only ever one row) rather than reusing useDebouncedSync's diff-by-key logic.
-  const settingsPendingRef = React.useRef<{ timer: any } | null>(null);
+  const [settingsChannel] = useState(() => createSaveChannel((entries) => db.saveSettings(entries.get('settings')!.mine)));
   const setSettings = (updater: any) => {
     setSettingsState((prev: any) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       recentLocalEditRef.current.settings = Date.now();
-      if (settingsPendingRef.current?.timer) clearTimeout(settingsPendingRef.current.timer);
-      settingsPendingRef.current = { timer: setTimeout(() => {
-        settingsPendingRef.current = null;
-        db.saveSettings(next).catch((e) => console.error('Supabase sync failed:', e));
-      }, 700) };
+      settingsChannel.record('settings', prev, next);
       return next;
     });
   };
@@ -1450,18 +1469,14 @@ export default function App() {
     db.mergeHandlers.admin = (key, mine, merged) => setAdminState((prev: any) => (prev[key] === mine ? { ...prev, [key]: merged } : prev));
     return () => { db.mergeHandlers.tree = undefined; db.mergeHandlers.plan = undefined; db.mergeHandlers.admin = undefined; };
   }, []);
-  const adminPendingRef = React.useRef<Record<string, { base: any; timer: any } | undefined>>({});
+  const [adminChannel] = useState(() => createSaveChannel(async (entries) => {
+    for (const [key, c] of entries) await db.saveAdminKey(key, c.mine, c.base);
+  }));
   const patchAdmin = (key: string, updater: any) => {
     setAdminState((a: any) => {
       const nextVal = typeof updater === 'function' ? updater(a[key]) : updater;
       recentLocalEditRef.current.admin[key] = Date.now();
-      const pending = adminPendingRef.current[key];
-      if (pending?.timer) clearTimeout(pending.timer);
-      const base = pending ? pending.base : a[key];
-      adminPendingRef.current[key] = { base, timer: setTimeout(() => {
-        adminPendingRef.current[key] = undefined;
-        db.saveAdminKey(key, nextVal, base).catch((e) => console.error('Supabase sync failed:', e));
-      }, 700) };
+      adminChannel.record(key, a[key], nextVal);
       return { ...a, [key]: nextVal };
     });
   };
@@ -1480,7 +1495,7 @@ export default function App() {
     }
     const full = { id: S.uid('NOTIF'), when: S.TODAY_ISO, priority: 'normal', ...n };
     setNotifications((ns) => [full, ...ns]);
-    db.insertNotification(full).then(() => triggerPush(full.id)).catch((e) => console.error('Supabase sync failed:', e));
+    saveOnce(() => db.insertNotification(full).then(() => triggerPush(full.id)));
   };
 
   // Communication (see screens/Communication.tsx): same optimistic-append-then-write-through
@@ -1493,7 +1508,7 @@ export default function App() {
     if (chanProj && S.isProjectTerminated(chanProj)) return;
     const full = { id: S.uid('MSG'), createdAt: new Date().toISOString(), ...m };
     setChannelMessagesState((ms) => [...ms, full]);
-    db.insertChannelMessage(full).catch((e) => console.error('Supabase sync failed:', e));
+    saveOnce(() => db.insertChannelMessage(full));
   };
 
   // Ping unread tracking (see S.pingUnreadCount / S.CommDataContext) -- lifted here rather than kept

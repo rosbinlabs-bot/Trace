@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import ErrorBoundary from './ErrorBoundary'
+import SaveStatusBanner from './SaveStatusBanner'
 import { initErrorLog } from './errorLog'
 import { registerServiceWorker, initInstallCapture } from './pwa'
 import { initBentoHover } from './bentoHover'
@@ -28,5 +29,6 @@ initErrorLog()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary><App /></ErrorBoundary>
+    <SaveStatusBanner />
   </StrictMode>,
 )

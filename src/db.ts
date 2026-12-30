@@ -366,7 +366,8 @@ export async function syncTree(prevTree: any, nextTree: any) {
   if (changed.length) {
     // 3-way merge against what is on the server right now, so a teammate's edit to another sub task / field of the same
     // project saved a moment ago is not overwritten by this save.
-    const { data: serverRows } = await supabase.from('phase_trees').select('project_id,tree').eq('tenant_id', TENANT_ID).in('project_id', changed.map((c) => c.project_id));
+    const { data: serverRows, error: readError } = await supabase.from('phase_trees').select('project_id,tree').eq('tenant_id', TENANT_ID).in('project_id', changed.map((c) => c.project_id));
+    if (readError) throw readError;
     const serverBy: Record<string, any> = {};
     (serverRows || []).forEach((r: any) => { serverBy[r.project_id] = r.tree; });
     const mineBy: Record<string, any> = {};
@@ -395,7 +396,8 @@ export async function syncMonthlyPlan(prevPlan: any, nextPlan: any) {
     if (p !== n && n !== undefined) changed.push({ tenant_id: TENANT_ID, project_id: pid, month, rows: n });
   });
   if (changed.length) {
-    const { data: serverRows } = await supabase.from('monthly_plans').select('project_id,month,rows').eq('tenant_id', TENANT_ID).in('project_id', Array.from(new Set(changed.map((c) => c.project_id))));
+    const { data: serverRows, error: readError } = await supabase.from('monthly_plans').select('project_id,month,rows').eq('tenant_id', TENANT_ID).in('project_id', Array.from(new Set(changed.map((c) => c.project_id))));
+    if (readError) throw readError;
     const serverBy: Record<string, any> = {};
     (serverRows || []).forEach((r: any) => { serverBy[`${r.project_id}::${r.month}`] = r.rows; });
     const mineBy: Record<string, any> = {};
@@ -414,7 +416,8 @@ export async function syncMonthlyPlan(prevPlan: any, nextPlan: any) {
 export async function saveAdminKey(key: string, value: any, base?: any) {
   let out = value;
   if (base !== undefined && value !== null && typeof value === 'object') {
-    const { data } = await supabase.from('admin_data').select('value').eq('tenant_id', TENANT_ID).eq('key', key).maybeSingle();
+    const { data, error: readError } = await supabase.from('admin_data').select('value').eq('tenant_id', TENANT_ID).eq('key', key).maybeSingle();
+    if (readError) throw readError;
     if (data && data.value !== undefined && data.value !== null) out = merge3(base, value, data.value);
   }
   const { error } = await supabase.from('admin_data').upsert({ tenant_id: TENANT_ID, key, value: out });
