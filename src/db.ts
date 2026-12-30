@@ -14,6 +14,7 @@
 // correct, cheap way to find changed/added rows without a full JSON diff.
 import { supabase } from './supabaseClient';
 import { merge3 } from './merge';
+import { selectAll } from './paging';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_ADMIN_DATA } from './shared';
 import { ROW_LISTS, changedIds, planRowSave } from './rowLists';
 
@@ -167,16 +168,16 @@ export async function loadAll() {
   const rowListsLoading = Promise.all(Object.entries(ROW_LISTS).map(async ([key, table]) => [key, await loadRowList(table)] as const));
   rowListsLoading.catch(() => {}); // reported where it is awaited below
   const [projects, phaseTrees, risks, issues, changes, events, docs, deliverables, team, admin, settings, notifications, invoices, monthlyPlans, channelMessages, channelSeenRows] = await Promise.all([
-    supabase.from('projects').select('*').order('created_at'),
-    supabase.from('phase_trees').select('*'),
-    supabase.from('risks').select('*').order('created_at'),
-    supabase.from('issues').select('*').order('created_at'),
-    supabase.from('change_requests').select('*').order('created_at'),
-    supabase.from('calendar_events').select('*').order('created_at'),
-    supabase.from('library_docs').select('*').order('created_at'),
-    supabase.from('deliverables').select('*').order('id'),
-    supabase.from('team').select('*'),
-    supabase.from('admin_data').select('*'),
+    selectAll(() => supabase.from('projects').select('*').order('created_at').order('id')),
+    selectAll(() => supabase.from('phase_trees').select('*').order('project_id')),
+    selectAll(() => supabase.from('risks').select('*').order('created_at').order('id')),
+    selectAll(() => supabase.from('issues').select('*').order('created_at').order('id')),
+    selectAll(() => supabase.from('change_requests').select('*').order('created_at').order('id')),
+    selectAll(() => supabase.from('calendar_events').select('*').order('created_at').order('id')),
+    selectAll(() => supabase.from('library_docs').select('*').order('created_at').order('id')),
+    selectAll(() => supabase.from('deliverables').select('*').order('id')),
+    selectAll(() => supabase.from('team').select('*').order('tenant_id').order('name')),
+    selectAll(() => supabase.from('admin_data').select('*').order('tenant_id').order('key')),
     supabase.from('app_settings').select('*').maybeSingle(),
     // Capped (2026-08-24, perf pass): notifications is the largest and only unboundedly-growing
     // table loaded here (login_logs/activity_logs are already fetched separately with their own
@@ -185,13 +186,13 @@ export async function loadAll() {
     // so capping to the most recent 300 is safe and just protects against this query growing
     // unbounded as the tenant accumulates activity over time.
     supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(300),
-    supabase.from('invoices').select('*').order('created_at'),
-    supabase.from('monthly_plans').select('*'),
+    selectAll(() => supabase.from('invoices').select('*').order('created_at').order('id')),
+    selectAll(() => supabase.from('monthly_plans').select('*').order('project_id').order('month')),
     // Newest 1500 only (2026-12 perf pass): Ping history grows forever and every user downloaded all of it on
     // every load. Fetched newest-first so the cap keeps the recent ones, then flipped back to oldest-first below.
-    supabase.from('channel_messages').select('*').order('created_at', { ascending: false }).limit(1500),
+    selectAll(() => supabase.from('channel_messages').select('*').order('created_at', { ascending: false }).order('id'), 1500),
     // Tiny table (one row per user per project, not per message) -- see channel_seen migration.
-    supabase.from('channel_seen').select('*'),
+    selectAll(() => supabase.from('channel_seen').select('*').order('project_id').order('user_email')),
   ]);
 
   for (const r of [projects, phaseTrees, risks, issues, changes, events, docs, deliverables, team, admin, settings, notifications, invoices, monthlyPlans, channelMessages, channelSeenRows]) {
