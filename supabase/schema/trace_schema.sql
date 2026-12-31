@@ -2142,3 +2142,58 @@ create policy "client limit: read" on public.notifications as restrictive for se
         and coalesce(payload->>'type', '') <> 'Billing Due Soon'
         and (coalesce(jsonb_typeof(payload->'forEmails'), 'null') <> 'array'
              or exists (select 1 from jsonb_array_elements_text(payload->'forEmails') e where lower(e) = lower(auth.jwt()->>'email')))));
+
+-- A login that is not Active (suspended, pending approval, removed) reads nothing but its own user record,
+-- which is what the "account deactivated" screen needs. Database only; no app change.
+create or replace function public.client_visible_users() returns jsonb language sql stable security definer set search_path to 'public' as $$
+  with a as (select value v from public.admin_data
+             where key='users' and tenant_id::text = public.current_tenant_id()::text limit 1),
+  pr as (select p.* from public.projects p
+         where p.tenant_id::text = public.current_tenant_id()::text
+           and p.id::text = public.app_me()->>'project')
+  select coalesce((select jsonb_agg(u - 'password') from a cross join lateral jsonb_array_elements(a.v) u
+      where lower(u->>'email') = lower(auth.jwt()->>'email')
+         or (public.app_me() is not null and (
+              (u->>'name') in (select t->>'name' from pr cross join lateral jsonb_array_elements(coalesce(to_jsonb(pr.team),'[]'::jsonb)) t)
+              or (coalesce(u->>'type','')='Client' and u->>'project' = public.app_me()->>'project')))), '[]'::jsonb);
+$$;
+
+drop policy if exists "active only: read" on public.admin_data;
+create policy "active only: read" on public.admin_data as restrictive for select to authenticated using ((select public.app_active()));
+drop policy if exists "active only: read" on public.app_settings;
+create policy "active only: read" on public.app_settings as restrictive for select to authenticated using ((select public.app_active()));
+drop policy if exists "active only: read" on public.id_counters;
+create policy "active only: read" on public.id_counters as restrictive for select to authenticated using ((select public.app_active()));
+-- Storage is shared with other apps in this database, so only Trace's own buckets are named.
+drop policy if exists "active only: files" on storage.objects;
+create policy "active only: files" on storage.objects as restrictive for select to public
+  using (bucket_id not in ('library-docs','phase-docs','risk-docs','chat-files') or (select public.app_active()));
+
+-- A client's announcements: only the live ones addressed to clients or to everyone, without the author.
+-- Apply before the app change that calls it.
+create or replace function public.client_flash_messages() returns jsonb language sql stable security definer set search_path to 'public' as $$
+  select coalesce(jsonb_agg(m - 'createdBy' order by m->>'createdAt'), '[]'::jsonb)
+  from public.admin_data a cross join lateral jsonb_array_elements(a.value) m
+  where public.app_is_client() and a.key = 'flashMessages' and jsonb_typeof(a.value) = 'array'
+    and a.tenant_id::text = public.current_tenant_id()::text
+    and coalesce(m->>'active', 'true') <> 'false' and m->>'audience' in ('clients', 'all')
+$$;
+revoke all on function public.client_flash_messages() from public, anon;
+grant execute on function public.client_flash_messages() to authenticated;
+
+-- User records never hold a password (sign-in is handled by Supabase Auth). Older records still did:
+-- strip it on every write, so an out-of-date open tab cannot put it back, then clear what is stored.
+create or replace function public.strip_user_passwords() returns trigger language plpgsql set search_path to 'public' as $$
+begin
+  if new.key = 'users' and jsonb_typeof(new.value) = 'array' then
+    new.value := coalesce((select jsonb_agg(case when jsonb_typeof(u) = 'object' then u - 'password' else u end order by i)
+                           from jsonb_array_elements(new.value) with ordinality x(u, i)), '[]'::jsonb);
+  end if;
+  return new;
+end $$;
+drop trigger if exists "strip passwords" on public.admin_data;
+create trigger "strip passwords" before insert or update on public.admin_data
+  for each row execute function public.strip_user_passwords();
+update public.admin_data set value = value
+ where key = 'users' and jsonb_typeof(value) = 'array'
+   and exists (select 1 from jsonb_array_elements(value) u where u ? 'password');

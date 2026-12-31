@@ -239,6 +239,12 @@ export async function loadAll() {
     const r = await supabase.rpc('client_projects');
     if (!r.error && Array.isArray(r.data)) projectRows = r.data;
   }
+  // Same for announcements: clients get only the live ones addressed to clients or everyone, not the row
+  // that also holds the staff-only ones.
+  if (!(admin.data || []).some((row: any) => row.key === 'users')) {
+    const r = await supabase.rpc('client_flash_messages');
+    if (!r.error && Array.isArray(r.data)) adminData.flashMessages = r.data;
+  }
 
   return {
     projects: projectRows.map(projectFromDb),
